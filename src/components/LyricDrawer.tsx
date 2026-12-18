@@ -9,7 +9,7 @@ import {
   type SongMemoryStats,
 } from '../api/netease'
 import { getLiveAudioPlaybackTime, notifyAudioClockSeek } from '../core/audioReactive'
-import { findActiveLyricIndex } from '../core/lyricParser'
+import { findActiveLyricIndex, normalizeLyricSpaces } from '../core/lyricParser'
 import { needsLyricTranslation } from '../core/lyricTranslator'
 import { copyTextWithToast, openActionMenu, openCopyMenu } from '../store/contextMenuStore'
 import { useLyricFxStore, type LyricFxMode } from '../store/lyricFxStore'
@@ -1013,7 +1013,7 @@ export function LyricDrawer({
                             : []),
                         ])
                       }
-                      className={`cursor-pointer origin-center md:origin-left am-lyric-line ${
+                      className={`min-w-0 cursor-pointer origin-center md:origin-left am-lyric-line ${
                         nearFocus ? 'transform-gpu' : ''
                       } ${
                         !browsingLyrics && !active && dist <= 3
@@ -1030,7 +1030,7 @@ export function LyricDrawer({
                         }
                       >
                         <p
-                          className={`text-[clamp(22px,2.45vw,34px)] font-bold text-white leading-[1.3] tracking-[-0.02em] ${
+                          className={`text-[clamp(22px,2.45vw,34px)] font-bold text-white leading-[1.3] tracking-[-0.02em] break-words ${
                             hasWords
                               ? active
                                 ? '[filter:drop-shadow(0_2px_12px_rgba(0,0,0,0.72))_drop-shadow(0_0_16px_rgba(255,255,255,0.2))]'
@@ -1049,18 +1049,18 @@ export function LyricDrawer({
                                   }}
                                   className="am-karaoke-word"
                                 >
-                                  {w.text}
+                                  {normalizeLyricSpaces(w.text)}
                                 </span>
                               ))
-                            : line.text}
+                            : normalizeLyricSpaces(line.text)}
                         </p>
                         {showRomaji && line.romaji && (
                           <p
-                            className={`text-[clamp(12px,1.05vw,15px)] font-normal mt-1 leading-snug tracking-wide ${
+                            className={`text-[clamp(12px,1.05vw,15px)] font-normal mt-1 leading-snug tracking-wide break-words ${
                               active ? 'text-white/65' : 'text-white/45'
                             }`}
                           >
-                            {line.romaji}
+                            {normalizeLyricSpaces(line.romaji)}
                           </p>
                         )}
                         {line.translation && (
@@ -1080,11 +1080,11 @@ export function LyricDrawer({
                           >
                             <div className="overflow-hidden min-h-0">
                               <p
-                                className={`text-[clamp(14px,1.18vw,17px)] font-medium pt-1.5 leading-snug [text-shadow:0_1px_12px_rgba(0,0,0,0.65)] ${
+                                className={`text-[clamp(14px,1.18vw,17px)] font-medium pt-1.5 leading-snug break-words [text-shadow:0_1px_12px_rgba(0,0,0,0.65)] ${
                                   active ? 'text-white/85' : 'text-white/70'
                                 }`}
                               >
-                                {line.translation}
+                                {normalizeLyricSpaces(line.translation)}
                               </p>
                             </div>
                           </div>

@@ -16,6 +16,11 @@ export interface LyricLine {
 const TIME_TAG_RE = /\[(\d{2,}):(\d{2})(?:\.(\d{2,3}))?\]/g
 const YRC_LINE_RE = /^\[(\d+),(\d+)\](.*)$/
 const YRC_WORD_RE = /\((\d+),(\d+),\d+\)([^(]*)/g
+const NBSP_RE = /[\u00a0\u2007\u202f]/g
+
+export function normalizeLyricSpaces(text: string): string {
+  return text.replace(NBSP_RE, ' ')
+}
 
 function parseLrc(lrcText: string): LyricLine[] {
   if (!lrcText) return []
@@ -25,7 +30,7 @@ function parseLrc(lrcText: string): LyricLine[] {
     const matches = [...rawLine.matchAll(TIME_TAG_RE)]
     if (matches.length === 0) continue
 
-    const text = rawLine.replace(TIME_TAG_RE, '').trim()
+    const text = normalizeLyricSpaces(rawLine.replace(TIME_TAG_RE, '')).trim()
     if (!text) continue
 
     for (const m of matches) {
@@ -58,7 +63,7 @@ function parseYrc(yrcText: string): LyricLine[] {
     for (const wm of body.matchAll(YRC_WORD_RE)) {
       const start = Number(wm[1]) / 1000
       const duration = Math.max(0.01, Number(wm[2]) / 1000)
-      const text = wm[3] ?? ''
+      const text = normalizeLyricSpaces(wm[3] ?? '')
       if (text.length > 0) {
         words.push({ start, duration, text })
       }

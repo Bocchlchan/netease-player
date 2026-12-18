@@ -34,6 +34,7 @@ const {
   drawNextFromShuffleBag,
 } = await server.ssrLoadModule('/src/core/lyricFxPresets.ts')
 const { resolveMvVolume, useMvStore } = await server.ssrLoadModule('/src/store/mvStore.ts')
+const { parseLrcWithTranslation } = await server.ssrLoadModule('/src/core/lyricParser.ts')
 const { useLyricFxStore } = await server.ssrLoadModule('/src/store/lyricFxStore.ts')
 
 beforeEach(() => {
@@ -190,4 +191,17 @@ test('mvStore preserves volume and muted across mini-window session changes', ()
   assert.deepEqual(resolveMvVolume(0.5), { volume: 1, muted: false })
   useMvStore.getState().setMvVolume(-0.5, false)
   assert.deepEqual(resolveMvVolume(0.5), { volume: 0, muted: false })
+})
+
+test('parseLrcWithTranslation normalizes non-breaking spaces so long English lines wrap', () => {
+  const lrc = '[00:10.687]Sometimes\u00a0you\u00a0just\u00a0need\u202fto\u00a0kill\u00a0someone'
+  const tlrc = '[00:10.687]有时候\u00a0你需要'
+  const parsed = parseLrcWithTranslation(lrc, tlrc)
+  assert.equal(parsed[0].text, 'Sometimes you just need to kill someone')
+  assert.equal(parsed[0].translation, '有时候 你需要')
+
+  const yrc = '[1000,2000](1000,500,0)Poison,\u00a0(1500,500,0)gunshot'
+  const parsedYrc = parseLrcWithTranslation('', '', '', yrc)
+  assert.equal(parsedYrc[0].text, 'Poison, gunshot')
+  assert.equal(parsedYrc[0].words[0].text, 'Poison, ')
 })
