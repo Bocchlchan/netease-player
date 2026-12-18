@@ -45,6 +45,19 @@ const GITHUB_HANDLE = '@Bocchlchan'
 const GITHUB_REPO_URL = 'https://github.com/Bocchlchan/netease-player'
 const APP_VERSION = pkg.version
 
+function formatVersion(raw: string): string {
+  return `v${raw.trim().replace(/^[vV]+/, '')}`
+}
+
+function summarizeReleaseNotes(notes?: string): string {
+  if (!notes) return ''
+  const firstLine = notes
+    .split(/\r?\n/)
+    .map((line) => line.replace(/\*\*/g, '').replace(/^#+\s*/, '').trim())
+    .find((line) => line && !/^full changelog\s*:/i.test(line))
+  return firstLine ? firstLine.slice(0, 64) : ''
+}
+
 function SettingGroup({
   label,
   children,
@@ -588,9 +601,9 @@ export function SettingsView({
       if (!res.ok) {
         showToastMessage(res.error || '检查更新失败')
       } else if (res.hasUpdate && res.latestVersion) {
-        showToastMessage(`发现新版本 v${res.latestVersion}`)
+        showToastMessage(`发现新版本 ${formatVersion(res.latestVersion)}`)
       } else {
-        showToastMessage(`当前已是最新版本 v${res.currentVersion}`)
+        showToastMessage(`当前已是最新版本 ${formatVersion(res.currentVersion)}`)
       }
     } finally {
       setCheckingUpdate(false)
@@ -603,7 +616,7 @@ export function SettingsView({
     }
     setDownloadingUpdate(true)
     try {
-      const ver = updateInfo.latestVersion || 'latest'
+      const ver = (updateInfo.latestVersion || 'latest').trim().replace(/^[vV]+/, '')
       const fileName = `cTunes_${ver}_x64-setup.exe`
       const res = await window.electronAPI.downloadAndOpenUpdate(updateInfo.downloadUrl, fileName)
       if (res.ok) {
@@ -1399,8 +1412,11 @@ export function SettingsView({
                       updateInfo
                         ? updateInfo.ok
                           ? updateInfo.hasUpdate && updateInfo.latestVersion
-                            ? `发现新版本 v${updateInfo.latestVersion}${updateInfo.releaseNotes ? ` · ${updateInfo.releaseNotes.slice(0, 64)}` : ''}`
-                            : `当前已是最新版本 v${updateInfo.currentVersion}`
+                            ? (() => {
+                                const note = summarizeReleaseNotes(updateInfo.releaseNotes)
+                                return `发现新版本 ${formatVersion(updateInfo.latestVersion)}${note ? ` · ${note}` : ''}`
+                              })()
+                            : `当前已是最新版本 ${formatVersion(updateInfo.currentVersion)}`
                           : updateInfo.error || '检查更新失败'
                         : `当前版本 v${APP_VERSION}`
                     }

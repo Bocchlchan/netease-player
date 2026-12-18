@@ -58,6 +58,7 @@ jobs:
           $tauriConfPath = 'src-tauri/tauri.conf.json'
           $pkgJsonPath = 'package.json'
           $cargoTomlPath = 'src-tauri/Cargo.toml'
+          $cargoLockPath = 'src-tauri/Cargo.lock'
 
           $tauriConf = Get-Content -Raw -Path $tauriConfPath | ConvertFrom-Json
           $baseVer = [version]$tauriConf.version
@@ -110,6 +111,11 @@ jobs:
             $cargoRaw = Get-Content -Raw -Path $cargoResolved
             $cargoRaw = ([regex]'(?m)^(version\s*=\s*")[^"]+(")').Replace($cargoRaw, "`${1}$version`${2}", 1)
             [IO.File]::WriteAllText($cargoResolved, $cargoRaw, [Text.UTF8Encoding]::new($false))
+
+            $lockResolved = (Resolve-Path $cargoLockPath).Path
+            $lockRaw = Get-Content -Raw -Path $lockResolved
+            $lockRaw = ([regex]'(?m)(name = "ctunes"\r?\nversion = ")[^"]+(")').Replace($lockRaw, "`${1}$version`${2}", 1)
+            [IO.File]::WriteAllText($lockResolved, $lockRaw, [Text.UTF8Encoding]::new($false))
           }
 
           Write-Host "Resolved version=$version tag=$tagName release=$shouldRelease"
@@ -150,3 +156,28 @@ jobs:
           make_latest: "true"
           files: src-tauri/target/release/bundle/nsis/*.exe
           generate_release_notes: true
+
+      - name: Commit bumped version back to main
+        if: steps.ver.outputs.should_release == 'true' && github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git config user.name 'bocchichan'
+          git config user.email '364663827+Bocchlchan@users.noreply.github.com'
+          git add package.json src-tauri/tauri.conf.json src-tauri/Cargo.toml src-tauri/Cargo.lock
+          git diff --cached --quiet
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host 'No version file changes to commit.'
+            exit 0
+          }
+          git commit -m "chore: bump version to $env:TAG [skip ci]"
+          git fetch origin main
+          git rebase origin/main
+          if ($LASTEXITCODE -ne 0) {
+            git rebase --abort
+            Write-Host 'Rebase conflict while syncing version bump; skipping writeback.'
+            exit 0
+          }
+          git push origin HEAD:main

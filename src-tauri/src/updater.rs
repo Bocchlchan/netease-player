@@ -35,9 +35,13 @@ pub struct DownloadUpdateResult {
     pub error: Option<String>,
 }
 
+fn normalize_version_label(raw: &str) -> String {
+    raw.trim().trim_start_matches(['v', 'V']).to_string()
+}
+
 fn parse_semver(raw: &str) -> (u64, u64, u64) {
-    let cleaned = raw.trim().trim_start_matches(['v', 'V']);
-    let core = cleaned.split(['-', '+']).next().unwrap_or(cleaned);
+    let cleaned = normalize_version_label(raw);
+    let core = cleaned.split(['-', '+']).next().unwrap_or(&cleaned);
     let mut parts = core.split('.').map(|s| s.parse::<u64>().unwrap_or(0));
     (
         parts.next().unwrap_or(0),
@@ -130,11 +134,11 @@ pub async fn app_check_update(state: State<'_, AppState>) -> Result<UpdateCheckR
             });
         }
     };
-    let tag = data
-        .get("tag_name")
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_string();
+    let tag = normalize_version_label(
+        data.get("tag_name")
+            .and_then(|v| v.as_str())
+            .unwrap_or(""),
+    );
     let release_url = data
         .get("html_url")
         .and_then(|v| v.as_str())
@@ -240,6 +244,8 @@ mod tests {
         assert!(is_newer("v1.0.1", "1.0.0"));
         assert!(is_newer("1.2.0", "1.1.9"));
         assert!(!is_newer("v1.0.0", "1.0.0"));
+        assert_eq!(normalize_version_label("v1.0.2"), "1.0.2");
+        assert_eq!(normalize_version_label("V2.3.4"), "2.3.4");
         assert!(!is_newer("0.9.9", "1.0.0"));
         assert!(is_allowed_download_url(
             "https://github.com/Bocchlchan/netease-player/releases/download/v1.0.1/cTunes.exe"
