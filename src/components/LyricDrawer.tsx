@@ -61,6 +61,7 @@ export function LyricDrawer({
   const currentSong = usePlayerStore((s) => s.currentSong)
   const lyrics = usePlayerStore((s) => s.lyrics)
   const isPlaying = usePlayerStore((s) => s.isPlaying)
+  const isLoadingUrl = usePlayerStore((s) => s.isLoadingUrl)
   const audioInfo = usePlayerStore((s) => s.audioInfo)
   const showTranslation = usePlayerStore((s) => s.showTranslation)
   const showRomaji = usePlayerStore((s) => s.showRomaji)
@@ -69,6 +70,7 @@ export function LyricDrawer({
   const isScrapingLyric = usePlayerStore((s) => s.isScrapingLyric)
   const isTranslatingLyric = usePlayerStore((s) => s.isTranslatingLyric)
   const scrapedLyricSource = usePlayerStore((s) => s.scrapedLyricSource)
+  const bingTranslated = usePlayerStore((s) => s.bingTranslated)
   const setShowTranslation = usePlayerStore((s) => s.setShowTranslation)
   const setShowRomaji = usePlayerStore((s) => s.setShowRomaji)
   const adjustLyricOffset = usePlayerStore((s) => s.adjustLyricOffset)
@@ -83,6 +85,15 @@ export function LyricDrawer({
   const [mounted, setMounted] = useState(open)
   const [visible, setVisible] = useState(false)
   const [browsingLyrics, setBrowsingLyrics] = useState(false)
+  const [scrapeRevealDone, setScrapeRevealDone] = useState(false)
+  const [transRevealDone, setTransRevealDone] = useState(false)
+  const [emptyStage, setEmptyStage] = useState<{
+    visible: boolean
+    mode: 'scraping' | 'empty'
+  }>({
+    visible: false,
+    mode: 'empty',
+  })
   const [activeIdx, setActiveIdx] = useState(() => {
     const st = usePlayerStore.getState()
     return findActiveLyricIndex(st.lyrics, getLiveAudioPlaybackTime(st.currentTime) + st.lyricOffsetSec)
@@ -93,6 +104,8 @@ export function LyricDrawer({
   const lineRefs = useRef<Array<HTMLDivElement | null>>([])
   const wordSpanRefs = useRef<Array<HTMLSpanElement | null>>([])
   const wordProgressCacheRef = useRef<number[]>([])
+  const emptyVisibleRef = useRef(false)
+  const emptySongIdRef = useRef<number | null>(null)
   const lyricsRef = useRef(lyrics)
   const lyricOffsetSecRef = useRef(lyricOffsetSec)
   const activeIdxRef = useRef(activeIdx)
@@ -158,6 +171,72 @@ export function LyricDrawer({
       }
     }
   }, [])
+
+  useEffect(() => {
+    if (!mounted || !scrapedLyricSource || lyrics.length === 0) {
+      const id = window.requestAnimationFrame(() => setScrapeRevealDone(false))
+      return () => window.cancelAnimationFrame(id)
+    }
+    const timer = window.setTimeout(() => {
+      setScrapeRevealDone(true)
+    }, 900)
+    return () => window.clearTimeout(timer)
+  }, [mounted, scrapedLyricSource, lyrics.length, currentSong?.id])
+
+  useEffect(() => {
+    if (!mounted || !bingTranslated || lyrics.length === 0) {
+      const id = window.requestAnimationFrame(() => setTransRevealDone(false))
+      return () => window.cancelAnimationFrame(id)
+    }
+    const timer = window.setTimeout(() => {
+      setTransRevealDone(true)
+    }, 700)
+    return () => window.clearTimeout(timer)
+  }, [mounted, bingTranslated, currentSong?.id, lyrics.length])
+
+  useEffect(() => {
+    emptyVisibleRef.current = emptyStage.visible
+  }, [emptyStage.visible])
+
+  useEffect(() => {
+    if (!mounted || !currentSong) {
+      emptySongIdRef.current = null
+      return
+    }
+    const songChanged = emptySongIdRef.current !== currentSong.id
+    emptySongIdRef.current = currentSong.id
+
+    if (lyrics.length > 0 || isLoadingUrl) {
+      const id = window.requestAnimationFrame(() => {
+        setEmptyStage((prev) => (prev.visible ? { ...prev, visible: false } : prev))
+      })
+      return () => window.cancelAnimationFrame(id)
+    }
+
+    if (isScrapingLyric) {
+      if (!songChanged && emptyVisibleRef.current) {
+        const id = window.requestAnimationFrame(() => {
+          setEmptyStage({ visible: true, mode: 'scraping' })
+        })
+        return () => window.cancelAnimationFrame(id)
+      }
+      const hideId = window.requestAnimationFrame(() => {
+        setEmptyStage((prev) => (prev.visible ? { ...prev, visible: false } : prev))
+      })
+      const timer = window.setTimeout(() => {
+        setEmptyStage({ visible: true, mode: 'scraping' })
+      }, 240)
+      return () => {
+        window.cancelAnimationFrame(hideId)
+        window.clearTimeout(timer)
+      }
+    }
+
+    const id = window.requestAnimationFrame(() => {
+      setEmptyStage({ visible: true, mode: 'empty' })
+    })
+    return () => window.cancelAnimationFrame(id)
+  }, [mounted, currentSong, lyrics.length, isLoadingUrl, isScrapingLyric])
 
   useEffect(() => {
     if (open) {
@@ -266,7 +345,12 @@ export function LyricDrawer({
         st.trackEpoch !== prev.trackEpoch ||
         (!st.isPlaying && st.currentTime !== prev.currentTime)
       ) {
-        if (st.trackEpoch !== prev.trackEpoch || st.lyrics !== prev.lyrics) {
+        const lyricsListReplaced =
+          st.lyrics.length === 0 ||
+          prev.lyrics.length === 0 ||
+          st.lyrics.length !== prev.lyrics.length ||
+          st.lyrics[0]?.text !== prev.lyrics[0]?.text
+        if (st.trackEpoch !== prev.trackEpoch || lyricsListReplaced) {
           snapNextFrameRef.current = true
           currentYRef.current = 0
           velocityYRef.current = 0
@@ -662,23 +746,41 @@ export function LyricDrawer({
           {showSpectrum && <AudioSpectrum isPlaying={isPlaying} />}
         </div>
 
-        <div className="w-[min(86vw,500px)] md:w-[clamp(280px,36vw,480px)] h-full max-h-[min(78vh,680px)] shrink-0 flex items-center justify-center min-h-0">
-          {lyrics.length === 0 ? (
+        <div className="relative w-[min(86vw,500px)] md:w-[clamp(280px,36vw,480px)] h-full max-h-[min(78vh,680px)] shrink-0 min-h-0">
+          <div
+            aria-hidden={!emptyStage.visible}
+            className={`absolute inset-0 z-10 flex items-center justify-center transition-[opacity,transform,scale,filter] duration-[420ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[opacity,transform,filter] ${
+              emptyStage.visible
+                ? 'opacity-100 scale-100 blur-none pointer-events-auto'
+                : 'opacity-0 scale-[0.94] blur-[8px] pointer-events-none'
+            }`}
+          >
             <div className="flex flex-col items-center gap-3 text-center">
               <p className="text-white/55 text-[clamp(18px,1.8vw,24px)] font-medium tracking-wide [text-shadow:0_2px_12px_rgba(0,0,0,0.4)]">
-                {isScrapingLyric ? '正在多源刮削歌词...' : '暂无歌词'}
+                {emptyStage.mode === 'scraping' ? '正在多源刮削歌词...' : '暂无歌词'}
               </p>
               <button
                 type="button"
-                disabled={isScrapingLyric}
+                tabIndex={emptyStage.visible ? 0 : -1}
+                disabled={!emptyStage.visible || emptyStage.mode === 'scraping'}
                 onClick={() => void scrapeCurrentSongLyrics({ force: true, notify: true })}
-                className="h-8 px-3.5 rounded-full bg-white/[0.1] hover:bg-white/[0.18] border border-white/[0.14] text-xs font-medium text-white/85 inline-flex items-center gap-1.5 am-press cursor-pointer disabled:opacity-50"
+                className="h-8 px-3.5 rounded-full bg-white/[0.1] hover:bg-white/[0.18] border border-white/[0.14] text-xs font-medium text-white/85 inline-flex items-center gap-1.5 am-press cursor-pointer disabled:opacity-50 disabled:cursor-default transition-opacity duration-200"
               >
                 <Search className="w-3.5 h-3.5" />
-                <span>{isScrapingLyric ? '刮削中...' : '刮削歌词'}</span>
+                <span>{emptyStage.mode === 'scraping' ? '刮削中...' : '刮削歌词'}</span>
               </button>
             </div>
-          ) : (
+          </div>
+
+          <div
+            className={`absolute inset-0 ${
+              lyrics.length > 0
+                ? `opacity-100 scale-100 pointer-events-auto transition-[opacity,scale] duration-[560ms] ease-[cubic-bezier(0.16,1,0.3,1)] will-change-[opacity,scale] ${
+                    scrapedLyricSource ? 'delay-[90ms]' : 'delay-0'
+                  }`
+                : 'opacity-0 scale-[0.96] pointer-events-none transition-[opacity,scale] duration-300 delay-0 ease-out will-change-[opacity,scale]'
+            }`}
+          >
             <div
               ref={viewportRef}
               onWheel={handleWheel}
@@ -707,6 +809,8 @@ export function LyricDrawer({
                       ? 'blur-none opacity-75 scale-[0.9]'
                       : LYRIC_DISTANCE_CLASSES[Math.min(dist, LYRIC_DISTANCE_CLASSES.length - 1)]
                   const nearFocus = browsingLyrics || active || dist <= 3
+                  const animateEmerge = Boolean(scrapedLyricSource && !scrapeRevealDone && nearFocus)
+                  const animateTrans = Boolean(bingTranslated && !transRevealDone && nearFocus)
 
                   return (
                     <div
@@ -755,53 +859,79 @@ export function LyricDrawer({
                           : ''
                       } ${stateCls}`}
                     >
-                      <p
-                        className={`text-[clamp(22px,2.45vw,34px)] font-bold text-white leading-[1.3] tracking-[-0.015em] ${
-                          hasWords
-                            ? ''
-                            : active
-                              ? '[text-shadow:0_2px_14px_rgba(0,0,0,0.46)]'
-                              : '[text-shadow:0_2px_10px_rgba(0,0,0,0.36)]'
-                        }`}
+                      <div
+                        className={animateEmerge ? 'am-lyric-emerge' : undefined}
+                        style={
+                          animateEmerge
+                            ? { animationDelay: `${85 + Math.min(dist, 4) * 45}ms` }
+                            : undefined
+                        }
                       >
-                        {hasWords
-                          ? line.words!.map((w, wi) => (
-                              <span
-                                key={`${idx}-${wi}`}
-                                ref={(el) => {
-                                  wordSpanRefs.current[wi] = el
-                                }}
-                                className="am-karaoke-word"
+                        <p
+                          className={`text-[clamp(22px,2.45vw,34px)] font-bold text-white leading-[1.3] tracking-[-0.015em] ${
+                            hasWords
+                              ? ''
+                              : active
+                                ? '[text-shadow:0_2px_14px_rgba(0,0,0,0.46)]'
+                                : '[text-shadow:0_2px_10px_rgba(0,0,0,0.36)]'
+                          }`}
+                        >
+                          {hasWords
+                            ? line.words!.map((w, wi) => (
+                                <span
+                                  key={`${idx}-${wi}`}
+                                  ref={(el) => {
+                                    wordSpanRefs.current[wi] = el
+                                  }}
+                                  className="am-karaoke-word"
+                                >
+                                  {w.text}
+                                </span>
+                              ))
+                            : line.text}
+                        </p>
+                        {showRomaji && line.romaji && (
+                          <p
+                            className={`text-[clamp(12px,1.05vw,15px)] font-normal mt-1 leading-snug tracking-wide ${
+                              active ? 'text-white/65' : 'text-white/45'
+                            }`}
+                          >
+                            {line.romaji}
+                          </p>
+                        )}
+                        {line.translation && (
+                          <div
+                            className={`grid transition-[grid-template-rows,opacity,filter] duration-[420ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                              animateTrans ? 'am-trans-enter' : ''
+                            } ${
+                              showTranslation
+                                ? 'grid-rows-[1fr] opacity-100 blur-none'
+                                : 'grid-rows-[0fr] opacity-0 blur-[4px] pointer-events-none'
+                            }`}
+                            style={
+                              animateTrans
+                                ? { animationDelay: `${Math.min(dist, 3) * 32}ms` }
+                                : undefined
+                            }
+                          >
+                            <div className="overflow-hidden min-h-0">
+                              <p
+                                className={`text-[clamp(14px,1.18vw,17px)] font-medium pt-1.5 leading-snug [text-shadow:0_1px_10px_rgba(0,0,0,0.4)] ${
+                                  active ? 'text-white/75' : 'text-white/60'
+                                }`}
                               >
-                                {w.text}
-                              </span>
-                            ))
-                          : line.text}
-                      </p>
-                      {showRomaji && line.romaji && (
-                        <p
-                          className={`text-[clamp(12px,1.05vw,15px)] font-normal mt-1 leading-snug tracking-wide ${
-                            active ? 'text-white/65' : 'text-white/45'
-                          }`}
-                        >
-                          {line.romaji}
-                        </p>
-                      )}
-                      {showTranslation && line.translation && (
-                        <p
-                          className={`text-[clamp(14px,1.18vw,17px)] font-medium mt-1.5 leading-snug [text-shadow:0_1px_10px_rgba(0,0,0,0.4)] ${
-                            active ? 'text-white/75' : 'text-white/60'
-                          }`}
-                        >
-                          {line.translation}
-                        </p>
-                      )}
+                                {line.translation}
+                              </p>
+                            </div>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   )
                 })}
               </div>
             </div>
-          )}
+          </div>
         </div>
       </div>
     </div>
