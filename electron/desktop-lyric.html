@@ -5,6 +5,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>cTunes · 桌面歌词</title>
     <style>
+      @property --mask-l {
+        syntax: '<number>';
+        inherits: false;
+        initial-value: 1;
+      }
+      @property --mask-r {
+        syntax: '<number>';
+        inherits: false;
+        initial-value: 0;
+      }
       * {
         box-sizing: border-box;
         margin: 0;
@@ -27,7 +37,7 @@
         align-items: center;
         justify-content: center;
         border-radius: 14px;
-        padding: 8px 18px 10px;
+        padding: 4px 18px 4px;
         transition: background 180ms ease, border-color 180ms ease;
         border: 1px solid transparent;
         -webkit-app-region: drag;
@@ -40,13 +50,14 @@
         -webkit-app-region: no-drag;
       }
       .toolbar {
+        flex-shrink: 0;
         display: flex;
         align-items: center;
         gap: 6px;
         opacity: 0;
         pointer-events: none;
         transition: opacity 160ms ease;
-        margin-bottom: 6px;
+        margin-bottom: 2px;
         -webkit-app-region: no-drag;
       }
       .shell:not(.locked):hover .toolbar {
@@ -76,71 +87,150 @@
         background: rgba(214, 30, 60, 0.85);
         border-color: rgba(255, 255, 255, 0.22);
       }
-      .unlock-pill {
+      .unlock-hotspot {
         display: none;
         position: fixed;
-        top: 6px;
+        top: 0;
         left: 50%;
         transform: translateX(-50%);
+        padding: 6px 18px 12px;
+        z-index: 10;
+        -webkit-app-region: no-drag;
+      }
+      .shell.locked .unlock-hotspot {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .unlock-pill {
         height: 24px;
-        padding: 0 10px;
+        padding: 0 11px;
         border-radius: 999px;
-        border: 1px solid rgba(255, 255, 255, 0.2);
-        background: rgba(18, 18, 22, 0.78);
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        background: rgba(18, 18, 22, 0.82);
         color: #fff;
         font-size: 11px;
         cursor: pointer;
-        opacity: 0.25;
-        transition: opacity 160ms ease, background 160ms ease;
-        -webkit-app-region: no-drag;
-      }
-      .shell.locked .unlock-pill {
         display: inline-flex;
         align-items: center;
         gap: 4px;
+        opacity: 0;
+        transition: opacity 260ms cubic-bezier(0.22, 1, 0.36, 1), background 160ms ease;
+        -webkit-app-region: no-drag;
+      }
+      .unlock-hotspot:hover .unlock-pill,
+      .unlock-pill:hover,
+      .unlock-pill:focus-visible {
+        opacity: 1;
       }
       .unlock-pill:hover {
-        opacity: 1;
-        background: rgba(214, 30, 60, 0.9);
+        background: rgba(214, 30, 60, 0.92);
       }
-      .lyric-wrap {
+      .lyric-stage {
+        flex-shrink: 0;
+        position: relative;
         width: 100%;
-        text-align: center;
+        padding: 10px 6px;
         overflow: hidden;
-        padding: 0 6px;
+        -webkit-mask-image: linear-gradient(
+          to bottom,
+          transparent 0px,
+          #000 10px,
+          #000 calc(100% - 10px),
+          transparent 100%
+        );
+        mask-image: linear-gradient(
+          to bottom,
+          transparent 0px,
+          #000 10px,
+          #000 calc(100% - 10px),
+          transparent 100%
+        );
+      }
+      .lyric-stage-inner {
+        position: relative;
+        width: 100%;
+      }
+      .lyric-layer {
+        width: 100%;
+        will-change: transform, opacity;
+      }
+      .lyric-layer.is-leaving {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        pointer-events: none;
+      }
+      .line-clip {
+        width: 100%;
+        padding: 1px 0;
+        overflow: hidden;
+      }
+      .line-clip.is-overflowing {
+        -webkit-mask-image: linear-gradient(
+          to right,
+          rgba(0, 0, 0, var(--mask-l, 1)) 0px,
+          #000 18px,
+          #000 calc(100% - 18px),
+          rgba(0, 0, 0, var(--mask-r, 0)) 100%
+        );
+        mask-image: linear-gradient(
+          to right,
+          rgba(0, 0, 0, var(--mask-l, 1)) 0px,
+          #000 18px,
+          #000 calc(100% - 18px),
+          rgba(0, 0, 0, var(--mask-r, 0)) 100%
+        );
+      }
+      .line-track {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        will-change: transform;
+      }
+      .line-clip.is-overflowing .line-track {
+        justify-content: flex-start;
       }
       .line-main {
+        display: inline-block;
+        flex-shrink: 0;
+        padding: 0 4px;
         font-weight: 700;
-        line-height: 1.32;
+        line-height: 1.34;
         letter-spacing: 0.01em;
         white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
         text-shadow:
           0 2px 10px rgba(0, 0, 0, 0.85),
           0 1px 2px rgba(0, 0, 0, 0.95);
         transition: color 180ms ease;
       }
+      .sub-clip {
+        margin-top: 2px;
+      }
+      .sub-clip.is-empty {
+        display: none;
+      }
       .line-sub {
-        margin-top: 3px;
+        display: inline-block;
+        flex-shrink: 0;
+        padding: 0 4px;
         font-weight: 500;
-        line-height: 1.3;
+        line-height: 1.36;
         color: rgba(255, 255, 255, 0.84);
         white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
         text-shadow:
           0 1px 8px rgba(0, 0, 0, 0.85),
           0 1px 2px rgba(0, 0, 0, 0.95);
-      }
-      .line-sub:empty {
-        display: none;
       }
     </style>
   </head>
   <body>
     <div id="shell" class="shell">
-      <button id="unlockBtn" class="unlock-pill" type="button">解锁歌词</button>
+      <div id="unlockHotspot" class="unlock-hotspot">
+        <button id="unlockBtn" class="unlock-pill" type="button">解锁歌词</button>
+      </div>
       <div class="toolbar">
         <button id="prevBtn" class="btn" type="button" title="上一首">◀</button>
         <button id="toggleBtn" class="btn" type="button" title="播放 / 暂停">▶</button>
@@ -152,9 +242,8 @@
         <button id="lockBtn" class="btn" type="button" title="锁定穿透">锁定</button>
         <button id="closeBtn" class="btn" type="button" title="关闭桌面歌词">✕</button>
       </div>
-      <div class="lyric-wrap">
-        <div id="mainLine" class="line-main">cTunes · 桌面歌词</div>
-        <div id="subLine" class="line-sub"></div>
+      <div id="lyricStage" class="lyric-stage">
+        <div id="lyricStageInner" class="lyric-stage-inner"></div>
       </div>
     </div>
     <script>
@@ -169,22 +258,357 @@
         locked: false,
       }
       const shell = document.getElementById('shell')
-      const mainLine = document.getElementById('mainLine')
-      const subLine = document.getElementById('subLine')
+      const toolbar = document.querySelector('.toolbar')
+      const lyricStage = document.getElementById('lyricStage')
+      const lyricStageInner = document.getElementById('lyricStageInner')
       const toggleBtn = document.getElementById('toggleBtn')
       const transBtn = document.getElementById('transBtn')
       const unlockBtn = document.getElementById('unlockBtn')
 
+      let lastReportedHeight = 0
+
+      let currentLayer = null
+      const leavingLayers = new Set()
+      let stageHeightAnim = null
+      let lastLineState = {
+        initialized: false,
+        mainText: '',
+        rawTranslation: '',
+      }
+
+      function createLayer() {
+        const el = document.createElement('div')
+        el.className = 'lyric-layer'
+
+        const mainClip = document.createElement('div')
+        mainClip.className = 'line-clip'
+        const mainTrack = document.createElement('div')
+        mainTrack.className = 'line-track'
+        const mainLine = document.createElement('span')
+        mainLine.className = 'line-main'
+        mainTrack.appendChild(mainLine)
+        mainClip.appendChild(mainTrack)
+
+        const subClip = document.createElement('div')
+        subClip.className = 'line-clip sub-clip is-empty'
+        const subTrack = document.createElement('div')
+        subTrack.className = 'line-track'
+        const subLine = document.createElement('span')
+        subLine.className = 'line-sub'
+        subTrack.appendChild(subLine)
+        subClip.appendChild(subTrack)
+
+        el.appendChild(mainClip)
+        el.appendChild(subClip)
+
+        return {
+          el,
+          mainClip,
+          mainTrack,
+          mainLine,
+          subClip,
+          subTrack,
+          subLine,
+          enterAnim: null,
+          exitAnim: null,
+          marquees: {
+            main: { key: '', anims: [] },
+            sub: { key: '', anims: [] },
+          },
+        }
+      }
+
+      function clearMarqueeSlot(layer, slot) {
+        const ctrl = layer.marquees[slot]
+        ctrl.anims.forEach((a) => a.cancel())
+        ctrl.anims = []
+      }
+
+      function clearLayerMarquees(layer) {
+        clearMarqueeSlot(layer, 'main')
+        clearMarqueeSlot(layer, 'sub')
+      }
+
+      function syncMarqueeSlot(layer, slot, clipEl, trackEl, textEl, textValue, fontSizePx, speed) {
+        const clipW = clipEl.clientWidth
+        const nextKey = `${textValue}|${fontSizePx}|${clipW}`
+        const ctrl = layer.marquees[slot]
+        if (ctrl.key === nextKey) return
+        ctrl.key = nextKey
+        clearMarqueeSlot(layer, slot)
+        clipEl.classList.remove('is-overflowing')
+        trackEl.style.transform = ''
+        if (!textValue || clipW <= 0) return
+
+        const delta = textEl.scrollWidth - clipW
+        if (delta <= 2) return
+
+        const shift = Math.ceil(delta) + 6
+        clipEl.classList.add('is-overflowing')
+
+        const startDwellMs = 620
+        const slideMs = Math.max(1200, (shift / speed) * 1000)
+        const endDwellMs = 1100
+        const returnMs = Math.max(800, slideMs * 0.55)
+        const totalMs = startDwellMs + slideMs + endDwellMs + returnMs
+
+        const o1 = startDwellMs / totalMs
+        const o2 = (startDwellMs + slideMs) / totalMs
+        const o3 = (startDwellMs + slideMs + endDwellMs) / totalMs
+        const step = Math.min(0.03, (o2 - o1) * 0.25)
+
+        const trackAnim = trackEl.animate(
+          [
+            { transform: 'translate3d(0, 0, 0)', offset: 0 },
+            {
+              transform: 'translate3d(0, 0, 0)',
+              offset: o1,
+              easing: 'cubic-bezier(0.35, 0, 0.25, 1)',
+            },
+            { transform: `translate3d(-${shift}px, 0, 0)`, offset: o2 },
+            {
+              transform: `translate3d(-${shift}px, 0, 0)`,
+              offset: o3,
+              easing: 'cubic-bezier(0.35, 0, 0.25, 1)',
+            },
+            { transform: 'translate3d(0, 0, 0)', offset: 1 },
+          ],
+          {
+            duration: totalMs,
+            iterations: Infinity,
+            easing: 'linear',
+          },
+        )
+
+        const maskAnim = clipEl.animate(
+          [
+            { '--mask-l': 1, '--mask-r': 0, offset: 0 },
+            { '--mask-l': 1, '--mask-r': 0, offset: o1 },
+            { '--mask-l': 0, '--mask-r': 0, offset: o1 + step },
+            { '--mask-l': 0, '--mask-r': 0, offset: o2 - step },
+            { '--mask-l': 0, '--mask-r': 1, offset: o2 },
+            { '--mask-l': 0, '--mask-r': 1, offset: o3 },
+            { '--mask-l': 0, '--mask-r': 0, offset: o3 + step },
+            { '--mask-l': 0, '--mask-r': 0, offset: 1 - step },
+            { '--mask-l': 1, '--mask-r': 0, offset: 1 },
+          ],
+          {
+            duration: totalMs,
+            iterations: Infinity,
+            easing: 'linear',
+          },
+        )
+
+        ctrl.anims = [trackAnim, maskAnim]
+      }
+
+      let marqueeRaf = 0
+      function scheduleMarqueeSync() {
+        if (marqueeRaf) cancelAnimationFrame(marqueeRaf)
+        marqueeRaf = requestAnimationFrame(() => {
+          marqueeRaf = 0
+          if (!currentLayer) return
+          const mainText = state.text || 'cTunes · 桌面歌词'
+          const subText = state.showTranslation ? state.translation || '' : ''
+          const subFont = Math.max(13, Math.round(state.fontSize * 0.56))
+          syncMarqueeSlot(
+            currentLayer,
+            'main',
+            currentLayer.mainClip,
+            currentLayer.mainTrack,
+            currentLayer.mainLine,
+            mainText,
+            state.fontSize,
+            52,
+          )
+          syncMarqueeSlot(
+            currentLayer,
+            'sub',
+            currentLayer.subClip,
+            currentLayer.subTrack,
+            currentLayer.subLine,
+            subText,
+            subFont,
+            44,
+          )
+        })
+      }
+
+      function applyLayerContent(layer, mainText, subText) {
+        const subFont = Math.max(13, Math.round(state.fontSize * 0.56))
+        layer.mainLine.textContent = mainText
+        layer.mainLine.style.fontSize = `${state.fontSize}px`
+        layer.mainLine.style.color = COLORS[state.colorIndex % COLORS.length]
+        layer.subLine.textContent = subText
+        layer.subLine.style.fontSize = `${subFont}px`
+        layer.subClip.classList.toggle('is-empty', !subText)
+      }
+
+      function removeLeavingLayer(layer) {
+        if (!leavingLayers.has(layer)) return
+        leavingLayers.delete(layer)
+        layer.exitAnim?.cancel()
+        clearLayerMarquees(layer)
+        layer.el.remove()
+      }
+
+      function transitionToNextLine(mainText, subText) {
+        if (stageHeightAnim) {
+          stageHeightAnim.cancel()
+          stageHeightAnim = null
+        }
+
+        while (leavingLayers.size >= 2) {
+          const oldest = leavingLayers.values().next().value
+          removeLeavingLayer(oldest)
+        }
+
+        const oldLayer = currentLayer
+        const prevHeight = oldLayer ? lyricStageInner.offsetHeight : 0
+
+        if (oldLayer) {
+          const cs = getComputedStyle(oldLayer.el)
+          const startTransform = cs.transform === 'none' ? 'translate3d(0, 0, 0)' : cs.transform
+          const startOpacity = Number.parseFloat(cs.opacity)
+          const fromOpacity = Number.isFinite(startOpacity) ? startOpacity : 1
+          oldLayer.enterAnim?.cancel()
+          oldLayer.enterAnim = null
+          oldLayer.el.classList.add('is-leaving')
+          leavingLayers.add(oldLayer)
+
+          const travelOut = Math.max(22, Math.round(state.fontSize * 0.95))
+          const exitAnim = oldLayer.el.animate(
+            [
+              { transform: startTransform, opacity: fromOpacity },
+              {
+                transform: `translate3d(0, -${Math.round(travelOut * 0.55)}px, 0)`,
+                opacity: Math.min(fromOpacity, 0.32),
+                offset: 0.45,
+              },
+              { transform: `translate3d(0, -${travelOut}px, 0)`, opacity: 0 },
+            ],
+            {
+              duration: 300,
+              easing: 'cubic-bezier(0.32, 0, 0.67, 1)',
+              fill: 'forwards',
+            },
+          )
+          oldLayer.exitAnim = exitAnim
+          exitAnim.onfinish = () => removeLeavingLayer(oldLayer)
+        }
+
+        const nextLayer = createLayer()
+        applyLayerContent(nextLayer, mainText, subText)
+        lyricStageInner.appendChild(nextLayer.el)
+        currentLayer = nextLayer
+
+        const nextHeight = nextLayer.el.offsetHeight
+        if (prevHeight > 0 && nextHeight > 0 && prevHeight !== nextHeight) {
+          stageHeightAnim = lyricStageInner.animate(
+            [{ height: `${prevHeight}px` }, { height: `${nextHeight}px` }],
+            {
+              duration: 320,
+              easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+              fill: 'none',
+            },
+          )
+          stageHeightAnim.onfinish = () => {
+            stageHeightAnim = null
+          }
+        }
+
+        const travelIn = Math.max(22, Math.round(state.fontSize * 0.95))
+        const enterAnim = nextLayer.el.animate(
+          [
+            { transform: `translate3d(0, ${travelIn}px, 0) scale(0.985)`, opacity: 0 },
+            { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1 },
+          ],
+          {
+            duration: 380,
+            delay: 35,
+            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+            fill: 'both',
+          },
+        )
+        nextLayer.enterAnim = enterAnim
+        enterAnim.onfinish = () => {
+          if (nextLayer.enterAnim === enterAnim) {
+            enterAnim.cancel()
+            nextLayer.enterAnim = null
+          }
+        }
+      }
+
+      function reportRequiredHeight() {
+        const shellStyle = getComputedStyle(shell)
+        const stageStyle = getComputedStyle(lyricStage)
+        const padY =
+          (Number.parseFloat(shellStyle.paddingTop) || 0) +
+          (Number.parseFloat(shellStyle.paddingBottom) || 0) +
+          (Number.parseFloat(stageStyle.paddingTop) || 0) +
+          (Number.parseFloat(stageStyle.paddingBottom) || 0)
+        const toolbarStyle = toolbar ? getComputedStyle(toolbar) : null
+        const toolbarMB = toolbarStyle ? Number.parseFloat(toolbarStyle.marginBottom) || 0 : 0
+        const toolbarH = toolbar ? toolbar.offsetHeight + toolbarMB : 0
+        const layerH = currentLayer ? currentLayer.el.offsetHeight : 0
+        let needed = padY + toolbarH + layerH
+        if (state.showTranslation && currentLayer && currentLayer.subClip.classList.contains('is-empty')) {
+          const subFont = Math.max(13, Math.round(state.fontSize * 0.56))
+          needed += Math.ceil(subFont * 1.36) + 6
+        }
+        const rounded = Math.max(80, Math.ceil(needed) + 4)
+        if (rounded !== lastReportedHeight) {
+          lastReportedHeight = rounded
+          window.electronAPI?.fitDesktopLyricHeight?.(rounded)
+        }
+      }
+
       function render() {
         shell.classList.toggle('locked', state.locked)
-        mainLine.textContent = state.text || 'cTunes · 桌面歌词'
-        mainLine.style.fontSize = `${state.fontSize}px`
-        mainLine.style.color = COLORS[state.colorIndex % COLORS.length]
-        subLine.textContent = state.showTranslation ? state.translation || '' : ''
-        subLine.style.fontSize = `${Math.max(13, Math.round(state.fontSize * 0.56))}px`
+        if (!state.locked) {
+          window.electronAPI?.setDesktopLyricIgnoreMouse?.(false)
+        }
+        const mainText = state.text || 'cTunes · 桌面歌词'
+        const rawTranslation = state.translation || ''
+        const subText = state.showTranslation ? rawTranslation : ''
         toggleBtn.textContent = state.isPlaying ? '⏸' : '▶'
         transBtn.classList.toggle('active', state.showTranslation)
+
+        const lineChanged =
+          lastLineState.initialized &&
+          (lastLineState.mainText !== mainText ||
+            (state.showTranslation && lastLineState.rawTranslation !== rawTranslation))
+
+        if (!currentLayer) {
+          currentLayer = createLayer()
+          applyLayerContent(currentLayer, mainText, subText)
+          lyricStageInner.appendChild(currentLayer.el)
+        } else if (lineChanged) {
+          transitionToNextLine(mainText, subText)
+        } else {
+          applyLayerContent(currentLayer, mainText, subText)
+        }
+
+        lastLineState = {
+          initialized: true,
+          mainText,
+          rawTranslation,
+        }
+
+        reportRequiredHeight()
+        scheduleMarqueeSync()
       }
+
+      if (typeof ResizeObserver !== 'undefined') {
+        new ResizeObserver(() => {
+          scheduleMarqueeSync()
+        }).observe(lyricStage)
+      }
+      document.fonts?.ready?.then(() => {
+        reportRequiredHeight()
+        scheduleMarqueeSync()
+      })
+      window.addEventListener('resize', scheduleMarqueeSync)
 
       function persistStyle() {
         window.electronAPI?.updateDesktopLyricStyle?.({

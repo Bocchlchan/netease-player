@@ -54,6 +54,8 @@ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
 
 let mainWindow = null
 let desktopLyricWindow = null
+let desktopLyricBaseHeight = 124
+let desktopLyricProgrammaticResize = null
 let tray = null
 let isQuitting = false
 let cookieJar = {}
@@ -349,6 +351,39 @@ function setDesktopLyricLocked(locked) {
   return Boolean(locked)
 }
 
+function fitDesktopLyricHeight(neededHeight) {
+  if (!desktopLyricWindow || desktopLyricWindow.isDestroyed()) return
+  const numeric = Number(neededHeight)
+  if (!Number.isFinite(numeric) || numeric <= 0) return
+  const targetMin = Math.max(76, Math.min(300, Math.ceil(numeric)))
+  const targetHeight = Math.max(desktopLyricBaseHeight, targetMin)
+  const bounds = desktopLyricWindow.getBounds()
+  const workArea = screen.getDisplayMatching(bounds).workArea
+  const clampedHeight = Math.min(320, targetHeight, Math.max(76, workArea.height))
+  const clampedMin = Math.min(targetMin, clampedHeight)
+
+  if (Math.abs(bounds.height - clampedHeight) <= 1) {
+    desktopLyricWindow.setMinimumSize(360, clampedMin)
+    return
+  }
+
+  const centerY = bounds.y + bounds.height / 2
+  const maxTop = workArea.y + workArea.height - clampedHeight
+  const nextY = Math.max(workArea.y, Math.min(maxTop, Math.round(centerY - clampedHeight / 2)))
+
+  desktopLyricProgrammaticResize = {
+    height: clampedHeight,
+    expiresAt: Date.now() + 400,
+  }
+  desktopLyricWindow.setMinimumSize(360, clampedMin)
+  desktopLyricWindow.setBounds({
+    x: bounds.x,
+    y: nextY,
+    width: bounds.width,
+    height: clampedHeight,
+  })
+}
+
 function toggleDesktopLyric(forceVisible) {
   const currentlyOpen = Boolean(desktopLyricWindow && !desktopLyricWindow.isDestroyed())
   const target = typeof forceVisible === 'boolean' ? forceVisible : !currentlyOpen
@@ -375,7 +410,9 @@ function toggleDesktopLyric(forceVisible) {
   const workArea = screen.getPrimaryDisplay().workArea
   const saved = cfg.desktopLyricBounds || {}
   const width = Math.max(380, Math.min(1200, saved.width || 720))
-  const height = Math.max(80, Math.min(240, saved.height || 124))
+  const height = Math.max(80, Math.min(320, saved.height || 124))
+  desktopLyricBaseHeight = height
+  desktopLyricProgrammaticResize = null
   const x =
     typeof saved.x === 'number'
       ? saved.x
@@ -390,7 +427,7 @@ function toggleDesktopLyric(forceVisible) {
     y,
     minWidth: 360,
     minHeight: 76,
-    maxHeight: 240,
+    maxHeight: 320,
     frame: false,
     transparent: true,
     hasShadow: false,
@@ -409,15 +446,37 @@ function toggleDesktopLyric(forceVisible) {
   desktopLyricWindow.setAlwaysOnTop(true, 'screen-saver')
   desktopLyricWindow.loadFile(path.join(__dirname, 'desktop-lyric.html'))
 
-  const saveBounds = () => {
+  const saveMovedBounds = () => {
     if (!desktopLyricWindow || desktopLyricWindow.isDestroyed()) return
+    const bounds = desktopLyricWindow.getBounds()
     const currentCfg = loadConfig()
-    currentCfg.desktopLyricBounds = desktopLyricWindow.getBounds()
+    currentCfg.desktopLyricBounds = {
+      ...bounds,
+      height: desktopLyricBaseHeight,
+    }
     saveConfig(currentCfg)
   }
 
-  desktopLyricWindow.on('moved', saveBounds)
-  desktopLyricWindow.on('resized', saveBounds)
+  const saveResizedBounds = () => {
+    if (!desktopLyricWindow || desktopLyricWindow.isDestroyed()) return
+    const bounds = desktopLyricWindow.getBounds()
+    const pending = desktopLyricProgrammaticResize
+    if (
+      pending &&
+      Date.now() < pending.expiresAt &&
+      Math.abs(bounds.height - pending.height) <= 2
+    ) {
+      return
+    }
+    desktopLyricProgrammaticResize = null
+    desktopLyricBaseHeight = bounds.height
+    const currentCfg = loadConfig()
+    currentCfg.desktopLyricBounds = bounds
+    saveConfig(currentCfg)
+  }
+
+  desktopLyricWindow.on('moved', saveMovedBounds)
+  desktopLyricWindow.on('resized', saveResizedBounds)
   desktopLyricWindow.webContents.on('did-finish-load', () => {
     const style = getDesktopSettings().desktopLyricStyle
     if (desktopLyricWindow && !desktopLyricWindow.isDestroyed()) {
@@ -1285,6 +1344,10 @@ ipcMain.on('desktop:updateLyricStyle', (_event, style) => {
 })
 
 ipcMain.handle('desktop:setLyricLocked', (_event, locked) => setDesktopLyricLocked(locked))
+
+ipcMain.on('desktop:fitLyricHeight', (_event, height) => {
+  fitDesktopLyricHeight(height)
+})
 
 ipcMain.on('desktop:setLyricIgnoreMouse', (_event, ignore) => {
   if (desktopLyricWindow && !desktopLyricWindow.isDestroyed()) {

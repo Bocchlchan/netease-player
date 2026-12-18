@@ -46,6 +46,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   updateDesktopLyric: (payload) => ipcRenderer.send('desktop:updateLyric', payload),
   updateDesktopLyricStyle: (style) => ipcRenderer.send('desktop:updateLyricStyle', style),
   setDesktopLyricLocked: (locked) => ipcRenderer.invoke('desktop:setLyricLocked', locked),
+  fitDesktopLyricHeight: (height) => ipcRenderer.send('desktop:fitLyricHeight', height),
   setDesktopLyricIgnoreMouse: (ignore) => ipcRenderer.send('desktop:setLyricIgnoreMouse', ignore),
   sendPlayerCommand: (cmd) => ipcRenderer.send('desktop:playerCommand', cmd),
   openExternal: (url) => ipcRenderer.invoke('app:openExternal', url),
