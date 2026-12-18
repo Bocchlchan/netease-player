@@ -234,13 +234,16 @@
 .am-lyric-line {
   contain: layout style;
   transition:
-    opacity 360ms cubic-bezier(0.22, 1, 0.36, 1),
-    filter 360ms cubic-bezier(0.22, 1, 0.36, 1),
-    scale 420ms cubic-bezier(0.22, 1, 0.36, 1);
+    opacity 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    scale 520ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .am-lyric-browsing .am-lyric-line {
-  transition: opacity 180ms ease-out;
+  transition:
+    opacity 200ms ease-out,
+    filter 200ms ease-out,
+    scale 320ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .am-karaoke-word {

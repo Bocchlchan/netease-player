@@ -11,12 +11,12 @@ import { MarqueeText } from './MarqueeText'
 import { SmoothImage } from './SmoothImage'
 
 const LYRIC_DISTANCE_CLASSES = [
-  'blur-none opacity-100 scale-100',
-  'blur-[0.8px] opacity-55 scale-[0.975]',
-  'blur-[1.6px] opacity-32 scale-[0.96]',
-  'blur-[2.4px] opacity-16 scale-[0.95]',
-  'blur-none opacity-[0.045] scale-[0.94]',
-  'blur-none opacity-0 scale-[0.93] pointer-events-none',
+  'blur-none opacity-100 scale-[1]',
+  'blur-[0.8px] opacity-52 scale-[0.84]',
+  'blur-[1.6px] opacity-30 scale-[0.80]',
+  'blur-[2.4px] opacity-15 scale-[0.77]',
+  'blur-none opacity-[0.045] scale-[0.75]',
+  'blur-none opacity-0 scale-[0.73] pointer-events-none',
 ] as const
 
 interface LyricLayoutCache {
@@ -660,7 +660,7 @@ export function LyricDrawer({
             >
               <div
                 ref={listRef}
-                className={`px-3 py-3 will-change-transform transform-gpu flex flex-col gap-[clamp(18px,2.8vh,30px)] ${
+                className={`px-3 py-3 will-change-transform transform-gpu flex flex-col gap-[clamp(16px,2.4vh,26px)] ${
                   browsingLyrics ? 'am-lyric-browsing' : ''
                 }`}
               >
@@ -671,7 +671,7 @@ export function LyricDrawer({
                   const stateCls = active
                     ? LYRIC_DISTANCE_CLASSES[0]
                     : browsingLyrics
-                      ? 'blur-none opacity-75 scale-100'
+                      ? 'blur-none opacity-75 scale-[0.9]'
                       : LYRIC_DISTANCE_CLASSES[Math.min(dist, LYRIC_DISTANCE_CLASSES.length - 1)]
                   const nearFocus = browsingLyrics || active || dist <= 3
 
@@ -718,12 +718,12 @@ export function LyricDrawer({
                         nearFocus ? 'transform-gpu' : ''
                       } ${
                         !browsingLyrics && !active && dist <= 3
-                          ? 'hover:!blur-none hover:opacity-90 hover:scale-100'
+                          ? 'hover:!blur-none hover:opacity-90 hover:scale-[0.94]'
                           : ''
                       } ${stateCls}`}
                     >
                       <p
-                        className={`text-[clamp(20px,2.15vw,30px)] font-bold text-white leading-[1.3] tracking-[-0.015em] ${
+                        className={`text-[clamp(22px,2.45vw,34px)] font-bold text-white leading-[1.3] tracking-[-0.015em] ${
                           hasWords
                             ? ''
                             : active
@@ -747,7 +747,7 @@ export function LyricDrawer({
                       </p>
                       {showRomaji && line.romaji && (
                         <p
-                          className={`text-[clamp(12px,1vw,14px)] font-normal mt-1 leading-snug tracking-wide ${
+                          className={`text-[clamp(12px,1.05vw,15px)] font-normal mt-1 leading-snug tracking-wide ${
                             active ? 'text-white/65' : 'text-white/45'
                           }`}
                         >
@@ -756,7 +756,7 @@ export function LyricDrawer({
                       )}
                       {showTranslation && line.translation && (
                         <p
-                          className={`text-[clamp(13px,1.1vw,16px)] font-medium mt-1.5 leading-snug [text-shadow:0_1px_10px_rgba(0,0,0,0.4)] ${
+                          className={`text-[clamp(14px,1.18vw,17px)] font-medium mt-1.5 leading-snug [text-shadow:0_1px_10px_rgba(0,0,0,0.4)] ${
                             active ? 'text-white/75' : 'text-white/60'
                           }`}
                         >
