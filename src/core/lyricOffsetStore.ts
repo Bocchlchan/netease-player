@@ -26,13 +26,20 @@ function writeMap(map: Record<string, number>) {
   }
 }
 
-export function getSavedLyricOffset(songId?: number | null): number {
-  if (!songId || !Number.isFinite(songId)) return 0
+type OffsetKey = number | `local:${string}`
+
+export function localOffsetKey(filePath: string): OffsetKey {
+  const path = filePath.replaceAll('\\', '/')
+  return `local:${/^(?:[a-z]:\/|\/\/)/i.test(path) ? path.toLowerCase() : path}`
+}
+
+export function getSavedLyricOffset(songId?: OffsetKey | null): number {
+  if (!songId || (typeof songId === 'number' && !Number.isFinite(songId))) return 0
   return readMap()[String(songId)] ?? 0
 }
 
-export function saveSongLyricOffset(songId: number | null | undefined, offsetSec: number): void {
-  if (!songId || !Number.isFinite(songId)) return
+export function saveSongLyricOffset(songId: OffsetKey | null | undefined, offsetSec: number): void {
+  if (!songId || (typeof songId === 'number' && !Number.isFinite(songId))) return
   const rounded = Number(Math.max(-10, Math.min(10, offsetSec)).toFixed(1))
   const map = readMap()
   const key = String(songId)

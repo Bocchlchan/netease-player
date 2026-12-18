@@ -5,7 +5,7 @@ import type { PlayerState } from '../store/player/types'
 export interface LocalFileListProps {
   downloadedFiles: DownloadedFileInfo[]
   onPlayLocal: PlayerState['playLocalFile']
-  onDeleteFile: (file: DownloadedFileInfo) => void
+  onDeleteFile?: (file: DownloadedFileInfo) => void
 }
 
 export function LocalFileList({
@@ -62,13 +62,15 @@ export function LocalFileList({
               >
                 <FolderOpen className="w-3.5 h-3.5" />
               </button>
-              <button
-                onClick={() => onDeleteFile(file)}
-                title="删除文件"
-                className="p-1.5 rounded-md text-[var(--am-text-muted)] hover:text-rose-500 hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
+              {onDeleteFile && file.managedDownload && (
+                <button
+                  onClick={() => onDeleteFile(file)}
+                  title="将下载文件移到回收站"
+                  className="p-1.5 rounded-md text-[var(--am-text-muted)] hover:text-rose-500 hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
           </div>
         )

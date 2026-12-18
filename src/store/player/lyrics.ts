@@ -1,5 +1,6 @@
 import type { Song } from '../../api/types'
 import type { LyricLine } from '../../core/lyricParser'
+import { localOffsetKey } from '../../core/lyricOffsetStore'
 import {
   hasScrapableSources, scrapeLyricsForSong, type LyricScrapeNotifyMode, type LyricScrapeResult,
 } from '../../core/lyricScraper'
@@ -175,5 +176,6 @@ export function createLyricSession(set: PlayerSet, get: PlayerGet) {
     },
   }
 
-  return { actions, reset, onTrackReady, autoScrape, autoTranslate }
+  const offsetKey = () => activeLocalFilePath ? localOffsetKey(activeLocalFilePath) : get().currentSong?.id
+  return { actions, reset, onTrackReady, autoScrape, autoTranslate, offsetKey }
 }

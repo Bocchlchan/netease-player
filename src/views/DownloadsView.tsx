@@ -7,6 +7,7 @@ import {
 import { LocalFileList, type LocalFileListProps } from '../components/LocalFileList'
 
 interface DownloadsViewProps extends LocalFileListProps {
+  onCancelDownload: (id: number) => void
   downloadQuality: AudioQualityLevel
   downloads: Record<number, DownloadProgressPayload>
   onGoToSettings: () => void
@@ -17,6 +18,7 @@ export function DownloadsView({
   downloads,
   downloadedFiles,
   onGoToSettings,
+  onCancelDownload,
   onPlayLocal,
   onDeleteFile,
 }: DownloadsViewProps) {
@@ -57,7 +59,7 @@ export function DownloadsView({
 
       {activeTasks.length > 0 && (
         <section className="space-y-3">
-          <h2 className="text-[17px] font-bold text-[var(--am-text-primary)]">正在下载</h2>
+          <h2 className="text-[17px] font-bold text-[var(--am-text-primary)]">下载任务</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {activeTasks.map((task) => {
               const receivedMb = (task.received / 1024 / 1024).toFixed(1)
@@ -75,10 +77,10 @@ export function DownloadsView({
                       <span className="text-[var(--am-accent)] font-semibold tabular-nums">
                         {task.status === 'error' ? task.error || '失败' : `${task.percent}%`}
                       </span>
-                      {task.status === 'downloading' && window.electronAPI?.cancelDownload && (
+                      {task.status === 'downloading' && (
                         <button
                           type="button"
-                          onClick={() => void window.electronAPI?.cancelDownload?.(task.id)}
+                          onClick={() => onCancelDownload(task.id)}
                           title="取消下载"
                           className="w-5 h-5 rounded inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-rose-500 cursor-pointer"
                         >
@@ -109,7 +111,7 @@ export function DownloadsView({
         </h2>
         {downloadedFiles.length === 0 ? (
           <p className="text-sm text-[var(--am-text-faint)] py-14 text-center rounded-xl border border-dashed border-[var(--am-border)]">
-            当前目录暂无已下载文件，在歌曲或 MV 页面点击下载即可直接保存至此目录
+            当前目录暂无下载记录。旧版下载和其他本地文件可在“本地音乐”中查看。
           </p>
         ) : (
           <LocalFileList

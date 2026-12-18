@@ -6,6 +6,7 @@ import {
   type FxPreset,
 } from '../core/lyricFxPresets'
 import { useLyricFxStore, type LyricFxMode } from '../store/lyricFxStore'
+import { useWebGLCanvas } from './useWebGLCanvas'
 
 export type ActiveLyricFxMode = Exclude<LyricFxMode, 'off'>
 
@@ -659,12 +660,16 @@ function createRenderTarget(gl: WebGLRenderingContext, w: number, h: number): Re
   return { fbo, tex, w, h }
 }
 
+function uploadFallbackCover(gl: WebGLRenderingContext) {
+  const pixels = new Uint8Array([36, 18, 72, 255, 180, 48, 128, 255, 24, 98, 148, 255, 66, 26, 98, 255])
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 2, 2, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+}
+
 function createFallbackCoverTexture(gl: WebGLRenderingContext): WebGLTexture | null {
   const tex = gl.createTexture()
   if (!tex) return null
   gl.bindTexture(gl.TEXTURE_2D, tex)
-  const pixels = new Uint8Array([36, 18, 72, 255, 180, 48, 128, 255, 24, 98, 148, 255, 66, 26, 98, 255])
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 2, 2, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+  uploadFallbackCover(gl)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
@@ -693,7 +698,7 @@ export function LyricPsychedelicCanvas({
   active,
   onUnavailable,
 }: LyricPsychedelicCanvasProps) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const { canvasRef, contextEpoch } = useWebGLCanvas()
   const isPlayingRef = useRef(isPlaying)
   const activeRef = useRef(active)
   const onUnavailableRef = useRef(onUnavailable)
@@ -705,7 +710,7 @@ export function LyricPsychedelicCanvas({
   const coverMixRef = useRef(1.0)
   const loadedCoverUrlRef = useRef('')
   const currentPresetIdRef = useRef<string | null>(null)
-  const lastRandomSongKeyRef = useRef<number | string | undefined>(undefined)
+  const lastRandomSongKeyRef = useRef<number | string | undefined | null>(null)
   const switchToPresetRef = useRef<((presetId: string) => void) | null>(null)
   const wakeLoopRef = useRef<(() => void) | null>(null)
 
@@ -724,7 +729,7 @@ export function LyricPsychedelicCanvas({
 
   useEffect(() => {
     const canvas = canvasRef.current
-    if (!canvas) return
+    if (!canvas || contextEpoch === null) return
     const gl = canvas.getContext('webgl', {
       alpha: false,
       antialias: false,
@@ -831,7 +836,6 @@ export function LyricPsychedelicCanvas({
 
     let rafId = 0
     let disposed = false
-    let contextLost = false
     let lastTime = performance.now()
     let simTime = 0
     let smoothBass = 0
@@ -889,7 +893,7 @@ export function LyricPsychedelicCanvas({
 
     const tick = (now: number) => {
       rafId = 0
-      if (disposed || contextLost || document.hidden || !activeRef.current) return
+      if (disposed || document.hidden || !activeRef.current) return
       const dt = Math.min(0.05, Math.max(0.0001, (now - lastTime) / 1000))
       lastTime = now
 
@@ -956,26 +960,26 @@ export function LyricPsychedelicCanvas({
         }
       }
 
-      if (!disposed && !contextLost && !document.hidden && activeRef.current) {
+      if (!disposed && !document.hidden && activeRef.current) {
         rafId = window.requestAnimationFrame(tick)
       }
     }
 
     const startLoop = () => {
-      if (disposed || contextLost || document.hidden || !activeRef.current || rafId) return
+      if (disposed || document.hidden || !activeRef.current || rafId) return
       lastTime = performance.now()
       rafId = window.requestAnimationFrame(tick)
     }
     wakeLoopRef.current = startLoop
 
     switchToPresetRef.current = (presetId: string) => {
-      if (disposed || contextLost) return
+      if (disposed) return
       if (activeSlot?.preset.id === presetId) return
       const preset = FX_PRESET_MAP.get(presetId)
       if (!preset) return
       const compiled = getCompiledEngine(preset.engine)
       if (!compiled) {
-        if (!activeSlot) onUnavailableRef.current?.()
+        onUnavailableRef.current?.()
         return
       }
       const nextSlot: FxSlot = { preset, compiled }
@@ -995,19 +999,8 @@ export function LyricPsychedelicCanvas({
       if (document.hidden) stopLoop()
       else startLoop()
     }
-    const handleContextLost = (e: Event) => {
-      e.preventDefault()
-      contextLost = true
-      stopLoop()
-    }
-    const handleContextRestored = () => {
-      contextLost = false
-      onUnavailableRef.current?.()
-    }
 
     document.addEventListener('visibilitychange', handleVisibilityChange)
-    canvas.addEventListener('webglcontextlost', handleContextLost)
-    canvas.addEventListener('webglcontextrestored', handleContextRestored)
 
     return () => {
       disposed = true
@@ -1015,8 +1008,6 @@ export function LyricPsychedelicCanvas({
       switchToPresetRef.current = null
       stopLoop()
       document.removeEventListener('visibilitychange', handleVisibilityChange)
-      canvas.removeEventListener('webglcontextlost', handleContextLost)
-      canvas.removeEventListener('webglcontextrestored', handleContextRestored)
       window.removeEventListener('resize', resize)
       observer?.disconnect()
       deleteRT(rtA)
@@ -1030,67 +1021,67 @@ export function LyricPsychedelicCanvas({
       coverPrevTexRef.current = null
       coverTexRef.current = null
       glRef.current = null
-      currentPresetIdRef.current = null
       gl.deleteBuffer(buffer)
       gl.deleteShader(vert)
     }
-  }, [])
+  }, [canvasRef, contextEpoch])
 
   useEffect(() => {
+    if (contextEpoch === null || !switchToPresetRef.current) return
     if (mode === 'random') {
-      const shouldPick =
-        currentPresetIdRef.current === null ||
-        lastRandomSongKeyRef.current !== songKey
-      if (shouldPick) {
-        lastRandomSongKeyRef.current = songKey
-        const nextId = useLyricFxStore.getState().drawRandomMode(currentPresetIdRef.current)
-        switchToPresetRef.current?.(nextId)
-      }
+      const current = currentPresetIdRef.current
+      const nextId = current && lastRandomSongKeyRef.current === songKey
+        ? current
+        : useLyricFxStore.getState().drawRandomMode(current)
+      lastRandomSongKeyRef.current = songKey
+      switchToPresetRef.current(nextId)
       return
     }
-    lastRandomSongKeyRef.current = undefined
-    switchToPresetRef.current?.(mode)
-  }, [mode, songKey])
+    lastRandomSongKeyRef.current = null
+    switchToPresetRef.current(mode)
+  }, [mode, songKey, contextEpoch])
 
   useEffect(() => {
-    if (!coverUrl || coverUrl === loadedCoverUrlRef.current) return
-    let cancelled = false
+    const src = coverUrl ?? ''
+    if (contextEpoch === null || src === loadedCoverUrlRef.current) return
+    const gl = glRef.current
+    const prevTex = coverPrevTexRef.current
+    const currTex = coverTexRef.current
+    if (!gl || !prevTex || !currTex) return
+    const applyCover = (image?: HTMLImageElement) => {
+      gl.activeTexture(gl.TEXTURE2)
+      gl.bindTexture(gl.TEXTURE_2D, prevTex)
+      if (image) {
+        try {
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image)
+          if (gl.getError() !== gl.NO_ERROR) image = undefined
+        } catch {
+          image = undefined
+        }
+      }
+      if (!image) uploadFallbackCover(gl)
+      coverPrevTexRef.current = currTex
+      coverTexRef.current = prevTex
+      coverPrevAspectRef.current = coverAspectRef.current
+      coverAspectRef.current = image ? image.naturalWidth / image.naturalHeight : 1
+      coverMixRef.current = 0
+      loadedCoverUrlRef.current = image ? src : ''
+      wakeLoopRef.current?.()
+    }
+    if (!src) {
+      applyCover()
+      return
+    }
     const img = new Image()
     img.crossOrigin = 'anonymous'
-    img.onload = () => {
-      if (cancelled) return
-      const gl = glRef.current
-      const prevTex = coverPrevTexRef.current
-      const currTex = coverTexRef.current
-      if (!gl || !prevTex || !currTex) return
-      try {
-        gl.activeTexture(gl.TEXTURE2)
-        gl.bindTexture(gl.TEXTURE_2D, prevTex)
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img)
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
-
-        coverPrevTexRef.current = currTex
-        coverTexRef.current = prevTex
-        coverPrevAspectRef.current = coverAspectRef.current
-        if (img.naturalWidth > 0 && img.naturalHeight > 0) {
-          coverAspectRef.current = img.naturalWidth / img.naturalHeight
-        }
-        coverMixRef.current = 0
-        loadedCoverUrlRef.current = coverUrl
-        wakeLoopRef.current?.()
-      } catch {
-        // Keep existing cover or fallback gradient texture when CORS prevents upload.
-      }
-    }
-    img.src = coverUrl
+    img.onload = () => applyCover(img)
+    img.onerror = () => applyCover()
+    img.src = src
     return () => {
-      cancelled = true
       img.onload = null
+      img.onerror = null
     }
-  }, [coverUrl])
+  }, [coverUrl, contextEpoch])
 
   return (
     <canvas

@@ -34,8 +34,9 @@ export function usePlaylists({
 
   const handleOpenPlaylist = (id: number) =>
     void runLoader('playlist', async () => {
-      setActivePlaylist(await getPlaylistDetail(id))
-    })
+      const playlist = await getPlaylistDetail(id)
+      return () => setActivePlaylist(playlist)
+    }, id)
 
   const handleToggleSubscribePlaylist = async (playlist: PlaylistDetail) => {
     if (!user) {

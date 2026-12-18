@@ -122,6 +122,7 @@ export interface PlayerState extends PlayerPreferences {
   prepareSongPayload: (song: Song) => Promise<PreparedSongPayload | null>
   commitAutoMixTrack: (prepared: PreparedSongPayload, currentTime: number) => void
   seekTo: (time: number) => void
+  seekManually: (time: number) => void
   notifyManualSeek: (time: number) => void
   clearSeekTarget: () => void
   restoreLastSession: () => void

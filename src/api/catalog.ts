@@ -682,12 +682,14 @@ export async function getMvDetail(mvid: number): Promise<MvItem | null> {
   return data.data ?? null
 }
 
-export async function getMvUrl(id: number, r = 1080): Promise<string> {
-  const data = await weapiPost<{ code: number; data?: { url?: string } }>(
+export async function getMvSource(id: number, r = 1080) {
+  const { data } = await weapiPost<{ code: number; data?: { url?: string; r?: number } }>(
     '/weapi/song/enhance/play/mv/url',
     { id, r },
   )
-  return data.data?.url ?? ''
+  if (!data?.url) return null
+  const resolution = Number(data.r)
+  return { url: data.url, br: Number.isInteger(resolution) && resolution > 0 ? resolution : r }
 }
 
 export async function getSimilarMvs(mvid: number): Promise<MvItem[]> {

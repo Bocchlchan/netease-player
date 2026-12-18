@@ -44,14 +44,15 @@ declare global {
         id: number,
         url: string,
         fileName: string,
+        requestId: string,
       ) => Promise<{ ok: boolean; filePath?: string; dir?: string }>
-      cancelDownload?: (id: number) => Promise<boolean>
+      cancelDownload: (id: number, requestId: string) => Promise<boolean>
       getDownloadDir: () => Promise<string>
       chooseDownloadDir: () => Promise<{ ok: boolean; dir: string }>
       getLocalMusicDirs?: () => Promise<string[]>
       addLocalMusicDir?: () => Promise<{ ok: boolean; dirs: string[] }>
       removeLocalMusicDir?: (dir: string) => Promise<string[]>
-      listDownloads: () => Promise<DownloadedFileInfo[]>
+      listLocalMusic: () => Promise<DownloadedFileInfo[]>
       showItemInFolder: (filePath: string) => Promise<boolean>
       deleteDownload: (filePath: string) => Promise<boolean>
       openDownloadDir: () => Promise<boolean>

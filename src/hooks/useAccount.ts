@@ -103,8 +103,10 @@ export function useAccount(view: ViewMode, runLoader: ViewLoader) {
       getUserFollows(user.userId).catch(() => [] as UserProfile[]),
       getFollowingEvents(25).catch(() => ({ events: [] as DynamicEventItem[] })),
     ])
-    setFollows(users)
-    setFollowingEvents(feed.events)
+    return () => {
+      setFollows(users)
+      setFollowingEvents(feed.events)
+    }
   }
 
   function openProfile() {
@@ -115,9 +117,11 @@ export function useAccount(view: ViewMode, runLoader: ViewLoader) {
         getPlayRecord(user.userId, 1).catch(() => [] as Song[]),
         getRecentPlayedSongs(100).catch(() => [] as RecentPlayItem[]),
       ])
-      setUserDetail(detail)
-      setRecordSongs(records)
-      applyCloudRecent(recent)
+      return () => {
+        setUserDetail(detail)
+        setRecordSongs(records)
+        applyCloudRecent(recent)
+      }
     })
   }
 
@@ -130,19 +134,17 @@ export function useAccount(view: ViewMode, runLoader: ViewLoader) {
         getPlayRecord(uid, 1).catch(() => [] as Song[]),
         getUserPersonalRelationPrivacy(uid).catch(() => null),
       ])
-      if (!detail?.profile) {
-        showToastMessage('无法加载该用户主页')
-        return
-      }
-      setOtherUserProfile({
-        user: detail.profile,
+      if (!detail?.profile) throw new Error('无法加载该用户主页')
+      const profile = detail.profile
+      return () => setOtherUserProfile({
+        user: profile,
         detail,
         playlists: uPlaylists,
         recentSongs: records,
         canSeeFansOrFollows: relationPrivacy?.canSeeFansOrFollows ?? true,
         fansOrFollowsPrivacyMessage: relationPrivacy?.privacyMessage,
       })
-    })
+    }, uid)
   }
 
   function handleAccountError(err: unknown, fallback: string) {
@@ -330,7 +332,8 @@ export function useAccount(view: ViewMode, runLoader: ViewLoader) {
     }
     setRecordType(tab)
     void runLoader('record', async () => {
-      setRecordSongs(await getPlayRecord(user.userId, tab))
+      const songs = await getPlayRecord(user.userId, tab)
+      return () => setRecordSongs(songs)
     })
   }
 

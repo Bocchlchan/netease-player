@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { getBassEnergy } from '../core/audioReactive'
 import { DEFAULT_FLUID_PALETTE, extractFluidPalette } from '../core/colorExtractor'
+import { useWebGLCanvas } from './useWebGLCanvas'
 
 interface FluidBackgroundProps {
   coverUrl: string
@@ -100,7 +101,7 @@ function compileShader(gl: WebGLRenderingContext, type: number, src: string): We
 }
 
 export function FluidBackground({ coverUrl, isPlaying }: FluidBackgroundProps) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const { canvasRef, contextEpoch } = useWebGLCanvas()
   const targetColorsRef = useRef<[number, number, number][]>(DEFAULT_FLUID_PALETTE)
   const currentColorsRef = useRef<[number, number, number][]>(
     DEFAULT_FLUID_PALETTE.map((c) => [...c] as [number, number, number]),
@@ -112,7 +113,10 @@ export function FluidBackground({ coverUrl, isPlaying }: FluidBackgroundProps) {
   }, [isPlaying])
 
   useEffect(() => {
-    if (!coverUrl) return
+    if (!coverUrl) {
+      targetColorsRef.current = DEFAULT_FLUID_PALETTE
+      return
+    }
     let active = true
     void extractFluidPalette(coverUrl).then((palette) => {
       if (active) {
@@ -126,7 +130,7 @@ export function FluidBackground({ coverUrl, isPlaying }: FluidBackgroundProps) {
 
   useEffect(() => {
     const canvas = canvasRef.current
-    if (!canvas) return
+    if (!canvas || contextEpoch === null) return
 
     const gl = canvas.getContext('webgl', {
       alpha: false,
@@ -281,7 +285,7 @@ export function FluidBackground({ coverUrl, isPlaying }: FluidBackgroundProps) {
       gl.deleteShader(vert)
       gl.deleteShader(frag)
     }
-  }, [])
+  }, [canvasRef, contextEpoch])
 
   return (
     <canvas

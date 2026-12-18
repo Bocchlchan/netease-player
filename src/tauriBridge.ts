@@ -89,13 +89,14 @@ export function initTauriBridge(): void {
     getCheckToken: () => invoke<string>('netease_get_check_token'),
     getCsrfToken: () => invoke<string>('netease_get_csrf'),
     clearCookies: () => invoke<boolean>('netease_clear_cookies'),
-    downloadFile: (id, url, fileName) =>
+    downloadFile: (id, url, fileName, requestId) =>
       invoke<{ ok: boolean; filePath?: string; dir?: string }>('netease_download', {
         id,
         url,
         fileName,
+        requestId,
       }),
-    cancelDownload: (id) => invoke<boolean>('netease_cancel_download', { id }),
+    cancelDownload: (id, requestId) => invoke<boolean>('netease_cancel_download', { id, requestId }),
     getDownloadDir: () => invoke<string>('netease_get_download_dir'),
     chooseDownloadDir: () => invoke<{ ok: boolean; dir: string }>('netease_choose_download_dir'),
     getLocalMusicDirs: () => invoke<string[]>('netease_get_local_music_dirs'),
@@ -103,7 +104,7 @@ export function initTauriBridge(): void {
       invoke<{ ok: boolean; dirs: string[] }>('netease_add_local_music_dir'),
     removeLocalMusicDir: (dir) =>
       invoke<string[]>('netease_remove_local_music_dir', { dirToRemove: dir }),
-    listDownloads: () => invoke<DownloadedFileInfo[]>('netease_list_downloads'),
+    listLocalMusic: () => invoke<DownloadedFileInfo[]>('netease_list_local_music'),
     showItemInFolder: (filePath) =>
       invoke<boolean>('netease_show_item_in_folder', { filePath }),
     deleteDownload: (filePath) => invoke<boolean>('netease_delete_download', { filePath }),

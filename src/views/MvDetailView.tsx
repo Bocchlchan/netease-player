@@ -1,8 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Download, MessageSquare, Share2 } from 'lucide-react'
 import {
   getMvDetail,
-  getMvUrl,
+  getMvSource,
   getSimilarMvs,
   type DownloadProgressPayload,
   type MvItem,
@@ -13,6 +13,12 @@ import { SegmentedTabs } from '../components/SegmentedTabs'
 import type { ShareTarget } from '../components/ShareModal'
 import { resolveMvVolume, useMvStore } from '../store/mvStore'
 import { usePlayerStore } from '../store/playerStore'
+import { showToastMessage } from '../store/toastStore'
+
+function resolutions(detail: MvItem | null) {
+  const rates = detail?.brs?.map((b) => b.br).filter((br) => br > 0)
+  return [...new Set(rates?.length ? rates : [1080, 720, 480])].sort((a, b) => b - a)
+}
 
 export function MvDetailView({
   mvId,
@@ -32,8 +38,11 @@ export function MvDetailView({
   onShare: (target: ShareTarget) => void
 }) {
   const [detail, setDetail] = useState<MvItem | null>(null)
-  const [videoUrl, setVideoUrl] = useState('')
-  const [selectedBr, setSelectedBr] = useState<number>(1080)
+  const [source, setSource] = useState<Awaited<ReturnType<typeof getMvSource>>>(null)
+  const [switching, setSwitching] = useState<number | null>(null)
+  const sourceRequest = useRef(0)
+  const nextRequest = useCallback(() => ++sourceRequest.current, [])
+  const videoUrl = source?.url ?? ''
   const [similarMvs, setSimilarMvs] = useState<MvItem[]>([])
   const [loading, setLoading] = useState(true)
   const videoRef = useRef<HTMLVideoElement | null>(null)
@@ -44,56 +53,36 @@ export function MvDetailView({
     if (usePlayerStore.getState().isPlaying) {
       usePlayerStore.getState().setIsPlaying(false)
     }
-    let cancelled = false
-    const startId = window.requestAnimationFrame(() => {
-      if (cancelled) return
-      setLoading(true)
-      setDetail(null)
-      setVideoUrl('')
-      setSimilarMvs([])
-    })
-    void Promise.all([
-      getMvDetail(mvId).catch(() => null),
-      getMvUrl(mvId, 1080).catch(() => ''),
-      getSimilarMvs(mvId).catch(() => [] as MvItem[]),
-    ]).then(async ([info, url1080, simi]) => {
-      if (cancelled) return
-      window.cancelAnimationFrame(startId)
-      setDetail(info)
-      setSimilarMvs(simi)
-      const sortedBrs = (info?.brs ?? [])
-        .map((b) => b.br)
-        .filter((v, i, a) => a.indexOf(v) === i)
-        .sort((a, b) => b - a)
-      const bestBr = sortedBrs[0] ?? 1080
-      if (url1080) {
-        const initialBr = sortedBrs.includes(1080) ? 1080 : bestBr
-        setSelectedBr(initialBr)
-        setVideoUrl(url1080)
-      } else {
-        const fallbackUrl = await getMvUrl(mvId, bestBr).catch(() => '')
-        if (!cancelled) {
-          setSelectedBr(bestBr)
-          setVideoUrl(fallbackUrl)
-        }
+    const request = nextRequest()
+    let disposed = false
+    void getSimilarMvs(mvId).then((items) => {
+      if (!disposed) setSimilarMvs(items)
+    }).catch(() => {})
+    void getMvDetail(mvId).catch(() => null).then(async (info) => {
+      if (request !== sourceRequest.current) return
+      const rates = resolutions(info)
+      const preferred = rates.includes(1080) ? 1080 : rates[0]
+      let initial = await getMvSource(mvId, preferred).catch(() => null)
+      if (request !== sourceRequest.current) return
+      const fallback = rates.find((br) => br !== preferred)
+      if (!initial && fallback) {
+        initial = await getMvSource(mvId, fallback).catch(() => null)
+        if (request !== sourceRequest.current) return
       }
-      if (!cancelled) setLoading(false)
+      setDetail(info)
+      setSource(initial)
+      setLoading(false)
     })
 
     return () => {
-      cancelled = true
-      window.cancelAnimationFrame(startId)
+      disposed = true
+      nextRequest()
     }
-  }, [mvId])
+  }, [mvId, nextRequest])
 
-  const brList = (
-    detail?.brs && detail.brs.length > 0 ? detail.brs : [{ br: 1080 }, { br: 720 }, { br: 480 }]
-  )
-    .map((b) => b.br)
-    .filter((v, i, a) => a.indexOf(v) === i)
-    .sort((a, b) => b - a)
-
-  const activeBr = brList.includes(selectedBr) ? selectedBr : (brList[0] ?? 1080)
+  const brList = resolutions(detail)
+  if (source && !brList.includes(source.br)) brList.push(source.br)
+  const activeBr = source?.br ?? brList[0]
   const artistId = detail?.artistId ?? detail?.artists?.[0]?.id
   const artistName = detail?.artistName ?? detail?.artists?.map((a) => a.name).join(' / ') ?? ''
 
@@ -122,9 +111,22 @@ export function MvDetailView({
   const isDownloadingMv = mvDownloadTask?.status === 'downloading'
 
   const handleChangeBr = async (br: number) => {
-    setSelectedBr(br)
-    const nextUrl = await getMvUrl(mvId, br).catch(() => '')
-    if (nextUrl) setVideoUrl(nextUrl)
+    if (loading || br === switching) return
+    const request = nextRequest()
+    if (br === source?.br) {
+      setSwitching(null)
+      return
+    }
+    setSwitching(br)
+    const next = await getMvSource(mvId, br).catch(() => null)
+    if (request !== sourceRequest.current) return
+    setSwitching(null)
+    if (!next) {
+      showToastMessage(`无法加载 ${br}P，请稍后重试`)
+      return
+    }
+    if (next.br !== br) showToastMessage(`当前可用清晰度为 ${next.br}P`)
+    setSource(next)
   }
 
   return (
@@ -206,20 +208,19 @@ export function MvDetailView({
           <SegmentedTabs<number>
             size="sm"
             ariaLabel="清晰度切换"
-            items={brList.map((br) => ({ value: br, label: `${br}P` }))}
+            items={brList.map((br) => ({ value: br, label: `${br}P${br === switching ? '…' : ''}` }))}
             value={activeBr}
             onChange={(br) => void handleChangeBr(br)}
           />
           <button
             type="button"
-            disabled={loading || isDownloadingMv}
+            disabled={loading || !source || switching !== null || isDownloadingMv}
             onClick={() =>
-              void onDownloadMv({
+              source && void onDownloadMv({
                 mvId,
                 title: detail?.name ?? 'MV',
                 artist: artistName,
-                br: activeBr,
-                url: videoUrl || undefined,
+                ...source,
               })
             }
             className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-[13px] font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer disabled:opacity-60 disabled:cursor-default"

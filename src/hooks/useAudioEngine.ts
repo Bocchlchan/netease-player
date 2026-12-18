@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
-import { reportPlayStart, scrobblePlayRecord } from '../api/netease'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   attachDualAudioMixer,
   cancelMixAutomation,
@@ -17,6 +16,8 @@ import {
 import { useAudioPrefsStore } from '../store/audioPrefsStore'
 import { useListenTogetherStore } from '../store/listenTogetherStore'
 import { usePlayerStore, type PreparedSongPayload } from '../store/playerStore'
+import { canAutoMix } from '../store/player/queue'
+import { createPlayReports } from '../store/player/playReports'
 import { showToastMessage } from '../store/toastStore'
 
 interface MixSession {
@@ -30,8 +31,15 @@ interface MixSession {
 
 interface PreparedSlot {
   forEpoch: number
+  candidateId?: number
   payload: PreparedSongPayload | null
   status: 'idle' | 'loading' | 'ready' | 'failed'
+}
+
+function isMixCurrent(slot: PreparedSlot) {
+  const state = usePlayerStore.getState()
+  return state.trackEpoch === slot.forEpoch && !useListenTogetherStore.getState().inRoom &&
+    canAutoMix(state, slot.candidateId)
 }
 
 export function useAudioEngine() {
@@ -54,15 +62,7 @@ export function useAudioEngine() {
   })
   const preparedRef = useRef<PreparedSlot>({ forEpoch: -1, payload: null, status: 'idle' })
   const lowEnergySinceRef = useRef(0)
-  const scrobbleStateRef = useRef<{
-    songId: number
-    startReported: boolean
-    endReported: boolean
-  }>({
-    songId: 0,
-    startReported: false,
-    endReported: false,
-  })
+  const [reports] = useState(createPlayReports)
 
   const queue = usePlayerStore((s) => s.queue)
   const currentIndex = usePlayerStore((s) => s.currentIndex)
@@ -70,6 +70,7 @@ export function useAudioEngine() {
   const audioUrl = usePlayerStore((s) => s.audioUrl)
   const trackEpoch = usePlayerStore((s) => s.trackEpoch)
   const automixEnabled = usePlayerStore((s) => s.automixEnabled)
+  const isLoadingUrl = usePlayerStore((s) => s.isLoadingUrl)
   const isPlaying = usePlayerStore((s) => s.isPlaying)
   const volume = usePlayerStore((s) => s.volume)
   const playbackRate = usePlayerStore((s) => s.playbackRate)
@@ -180,7 +181,7 @@ export function useAudioEngine() {
     async (deckIdx: 0 | 1, audio: HTMLAudioElement | null) => {
       if (deckIdx !== activeDeckRef.current) return
       const state = usePlayerStore.getState()
-      if (!state.isPlaying || !state.currentSong || !state.audioUrl) return
+      if (!state.isPlaying || !state.currentSong || !state.audioUrl || state.isLoadingUrl) return
       if (recoveringRef.current) return
 
       const songId = state.currentSong.id
@@ -208,8 +209,12 @@ export function useAudioEngine() {
       }
 
       const latest = usePlayerStore.getState()
-      if (latest.currentSong?.id !== songId || !latest.isPlaying) return
-      if (latest.queue.length > 1) {
+      if (latest.trackEpoch !== state.trackEpoch || latest.isLoadingUrl ||
+          latest.currentSong?.id !== songId || !latest.isPlaying) return
+      if (latest.sleepTimerMode === 'afterTrack') {
+        latest.clearSleepTimer()
+        latest.setIsPlaying(false)
+      } else if (latest.queue.length > 1) {
         await latest.nextSong(true)
       } else {
         latest.setIsPlaying(false)
@@ -278,14 +283,19 @@ export function useAudioEngine() {
 
   useEffect(() => {
     registerAudioDecks(deck0Ref.current, deck1Ref.current, activeDeckRef.current)
+    window.addEventListener('pagehide', reports.finish)
     return () => {
+      window.removeEventListener('pagehide', reports.finish)
+      reports.finish()
+      registerAudioDecks(null, null, 0)
+      loadedEpochRef.current = -1
       clearMixTimers()
       clearPauseFadeTimer()
       clearStallTimer()
       setPlaybackActive(false)
       void window.electronAPI?.setPowerSaveBlocker?.(false)
     }
-  }, [clearMixTimers, clearPauseFadeTimer, clearStallTimer])
+  }, [clearMixTimers, clearPauseFadeTimer, clearStallTimer, reports])
 
   useEffect(() => {
     const activeIdx = activeDeckRef.current
@@ -320,40 +330,21 @@ export function useAudioEngine() {
     const audio = getDeck(activeDeckRef.current)
     if (audio && Number.isFinite(seekTarget.time)) {
       audio.currentTime = seekTarget.time
+      reports.anchor(seekTarget.time)
       notifyAudioClockSeek(seekTarget.time)
     }
     clearSeekTarget()
-  }, [seekTarget, clearSeekTarget, abortCrossfade, getDeck])
+  }, [seekTarget, clearSeekTarget, abortCrossfade, getDeck, reports])
 
   useEffect(() => {
-    if (
-      !automixEnabled ||
-      inListenTogetherRoom ||
-      useListenTogetherStore.getState().inRoom ||
-      playMode === 'loop' ||
-      queue.length <= 1
-    ) {
-      if (mixSessionRef.current && !mixSessionRef.current.handedOver) {
-        abortCrossfade()
-      } else if (!mixSessionRef.current && preparedRef.current.status !== 'idle') {
-        const idleIdx: 0 | 1 = activeDeckRef.current === 0 ? 1 : 0
-        setDeckSource(idleIdx, null)
-        preparedRef.current = { forEpoch: -1, payload: null, status: 'idle' }
-      }
-      return
-    }
-    if (preparedRef.current.status === 'ready' && preparedRef.current.payload) {
-      const preparedId = preparedRef.current.payload.song.id
-      const stillInQueue = queue.some((s) => s.id === preparedId)
-      const expectedNext =
-        playMode === 'sequence' && currentIndex >= 0
-          ? queue[(currentIndex + 1) % queue.length]
-          : null
-      if (!stillInQueue || (expectedNext && expectedNext.id !== preparedId)) {
-        const idleIdx: 0 | 1 = activeDeckRef.current === 0 ? 1 : 0
-        setDeckSource(idleIdx, null)
-        preparedRef.current = { forEpoch: -1, payload: null, status: 'idle' }
-      }
+    const slot = preparedRef.current
+    if (slot.status === 'idle' || isMixCurrent(slot)) return
+    if (mixSessionRef.current) {
+      abortCrossfade()
+    } else {
+      setDeckSource(activeDeckRef.current === 0 ? 1 : 0, null)
+      preparedRef.current = { forEpoch: -1, payload: null, status: 'idle' }
+      lowEnergySinceRef.current = 0
     }
   }, [
     automixEnabled,
@@ -363,6 +354,8 @@ export function useAudioEngine() {
     currentIndex,
     abortCrossfade,
     setDeckSource,
+    sleepTimerMode,
+    isLoadingUrl,
   ])
 
   useEffect(() => {
@@ -371,6 +364,8 @@ export function useAudioEngine() {
     if (!activeEl) return
 
     if (loadedEpochRef.current !== trackEpoch) {
+      const state = usePlayerStore.getState()
+      reports.select(audioUrl ? state.currentSong : null, state.pendingSeekTime ?? 0)
       clearStallTimer()
       clearPauseFadeTimer()
       abortCrossfade()
@@ -396,6 +391,7 @@ export function useAudioEngine() {
     }
 
     if (isPlaying) {
+      if (activeEl.ended) reports.select(usePlayerStore.getState().currentSong, 0)
       const wasFadingOut = pauseFadeTimerRef.current !== null
       clearPauseFadeTimer()
       ensureMixerReady()
@@ -442,76 +438,44 @@ export function useAudioEngine() {
     clearStallTimer,
     ensureMixerReady,
     getDeck,
+    reports,
     safePlayElement,
     setDeckSource,
   ])
 
   useEffect(() => {
     const songId = currentSong?.id ?? 0
-    if (scrobbleStateRef.current.songId !== songId) {
-      scrobbleStateRef.current = { songId, startReported: false, endReported: false }
-    }
     if (recoveryAttemptRef.current.songId !== songId) {
       recoveryAttemptRef.current = { songId, attempts: 0 }
     }
   }, [currentSong?.id])
 
-  const syncPlayReports = useCallback(
-    (song: typeof currentSong, audio: HTMLAudioElement | null, onFinish = false) => {
-      if (!song || song.id < 0 || !audio) return
-      if (scrobbleStateRef.current.songId !== song.id) {
-        scrobbleStateRef.current = { songId: song.id, startReported: false, endReported: false }
-      }
-      const albumId = song.al?.id ?? song.album?.id
-      const sourceId = albumId ? String(albumId) : ''
-
-      if (!scrobbleStateRef.current.startReported && audio.currentTime >= 1) {
-        scrobbleStateRef.current.startReported = true
-        void reportPlayStart(song.id, sourceId).catch(() => {})
-      }
-
-      if (scrobbleStateRef.current.endReported) return
-      const dur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0
-      const threshold = onFinish ? 4 : dur > 0 ? Math.min(12, dur * 0.45) : 12
-      if (audio.currentTime < threshold) return
-      scrobbleStateRef.current.endReported = true
-      void scrobblePlayRecord(
-        song.id,
-        sourceId,
-        Math.max(15, Math.round(dur || audio.currentTime)),
-      ).catch(() => {})
-    },
-    [],
-  )
-
   const completeHandoverNow = useCallback(
     (session: MixSession, incomingEl: HTMLAudioElement) => {
       if (!session.handedOver) {
+        if (!isMixCurrent(preparedRef.current) || !usePlayerStore.getState().isPlaying) {
+          abortCrossfade()
+          return
+        }
         const outgoingEl = getDeck(session.outgoingDeck)
-        syncPlayReports(usePlayerStore.getState().currentSong, outgoingEl, true)
+        if (outgoingEl) reports.sample(outgoingEl)
+        reports.finish()
+        reports.select(session.prepared.song, incomingEl.currentTime)
         session.handedOver = true
         activeDeckRef.current = session.incomingDeck
         setActiveAudioDeck(session.incomingDeck)
         notifyAudioClockSeek(incomingEl.currentTime)
         setDuration(Number.isFinite(incomingEl.duration) ? incomingEl.duration : 0)
         preparedRef.current = { forEpoch: -1, payload: null, status: 'idle' }
-        const incomingSong = session.prepared.song
-        const albumId = incomingSong.al?.id ?? incomingSong.album?.id
-        scrobbleStateRef.current = {
-          songId: incomingSong.id,
-          startReported: true,
-          endReported: false,
-        }
-        void reportPlayStart(incomingSong.id, albumId ? String(albumId) : '').catch(() => {})
         commitAutoMixTrack(session.prepared, incomingEl.currentTime)
       }
     },
-    [commitAutoMixTrack, getDeck, setDuration, syncPlayReports],
+    [abortCrossfade, commitAutoMixTrack, getDeck, reports, setDuration],
   )
 
   const startMixTransition = useCallback(
     async (prepared: PreparedSongPayload, remainingSec: number) => {
-      if (mixSessionRef.current) return
+      if (mixSessionRef.current || !isMixCurrent(preparedRef.current)) return
       const outgoingDeck = activeDeckRef.current
       const incomingDeck: 0 | 1 = outgoingDeck === 0 ? 1 : 0
       const outgoingEl = getDeck(outgoingDeck)
@@ -541,6 +505,7 @@ export function useAudioEngine() {
       try {
         await incomingEl.play()
       } catch {
+        if (mixSessionRef.current !== session) return
         mixSessionRef.current = null
         setIsAutomixing(false)
         setDeckSource(incomingDeck, null)
@@ -588,6 +553,7 @@ export function useAudioEngine() {
         if (mixSessionRef.current !== session) return
         if (!session.handedOver) {
           completeHandoverNow(session, incomingEl)
+          if (!session.handedOver) return
         }
         clearMixTimers()
         cancelMixAutomation(outgoingDeck)
@@ -618,6 +584,7 @@ export function useAudioEngine() {
     if (state.pendingSeekTime !== null && Number.isFinite(state.pendingSeekTime)) {
       const targetTime = Math.min(state.pendingSeekTime, audio.duration || state.pendingSeekTime)
       audio.currentTime = targetTime
+      reports.anchor(targetTime)
       notifyAudioClockSeek(targetTime)
       clearPendingSeek()
       if (state.isPlaying) {
@@ -628,20 +595,18 @@ export function useAudioEngine() {
 
   const handleDeckTimeUpdate = (deckIdx: 0 | 1, audio: HTMLAudioElement) => {
     if (deckIdx !== activeDeckRef.current) return
+    const state = usePlayerStore.getState()
+    if (loadedEpochRef.current !== state.trackEpoch || !state.audioUrl || state.pendingSeekTime !== null || state.seekTarget) return
     clearStallTimer()
     setCurrentTime(audio.currentTime)
-    syncPlayReports(currentSong, audio, false)
+    reports.sample(audio)
 
     const epochAtCall = trackEpoch
     if (
-      !automixEnabled ||
+      !canAutoMix(state) ||
       useListenTogetherStore.getState().inRoom ||
       mixSessionRef.current ||
-      !isPlaying ||
-      playMode === 'loop' ||
-      queue.length <= 1 ||
-      !currentSong ||
-      currentSong.id < 0
+      !state.isPlaying
     ) {
       return
     }
@@ -657,12 +622,13 @@ export function useAudioEngine() {
     ) {
       const nextCandidate = pickNextQueueSong()
       if (nextCandidate) {
-        preparedRef.current = { forEpoch: epochAtCall, payload: null, status: 'loading' }
+        const slot: PreparedSlot = { forEpoch: epochAtCall, candidateId: nextCandidate.id, payload: null, status: 'loading' }
+        preparedRef.current = slot
         void prepareSongPayload(nextCandidate).then((payload) => {
           if (
             loadedEpochRef.current !== epochAtCall ||
-            !usePlayerStore.getState().automixEnabled ||
-            useListenTogetherStore.getState().inRoom ||
+            preparedRef.current !== slot ||
+            !isMixCurrent(slot) ||
             activeDeckRef.current !== deckIdx
           ) {
             return
@@ -674,7 +640,7 @@ export function useAudioEngine() {
           const idleIdx: 0 | 1 = deckIdx === 0 ? 1 : 0
           setDeckSource(idleIdx, payload.url)
           applyDeckMix(idleIdx, 0, 200)
-          preparedRef.current = { forEpoch: epochAtCall, payload, status: 'ready' }
+          preparedRef.current = { ...slot, payload, status: 'ready' }
         })
       } else {
         preparedRef.current = { forEpoch: epochAtCall, payload: null, status: 'failed' }
@@ -713,6 +679,7 @@ export function useAudioEngine() {
   }
 
   const handleDeckEnded = (deckIdx: 0 | 1) => {
+    if (loadedEpochRef.current !== usePlayerStore.getState().trackEpoch) return
     const session = mixSessionRef.current
     if (session && deckIdx === session.outgoingDeck) {
       clearMixTimers()
@@ -724,18 +691,21 @@ export function useAudioEngine() {
           completeHandoverNow(session, incomingEl)
         }
       }
-      applyDeckMix(session.incomingDeck, 1, 18)
-      applyDeckMix(session.outgoingDeck, 0, 18)
-      setDeckSource(session.outgoingDeck, null)
-      mixSessionRef.current = null
-      setIsAutomixing(false)
-      return
+      if (session.handedOver) {
+        applyDeckMix(session.incomingDeck, 1, 18)
+        applyDeckMix(session.outgoingDeck, 0, 18)
+        setDeckSource(session.outgoingDeck, null)
+        mixSessionRef.current = null
+        setIsAutomixing(false)
+        return
+      }
     }
     if (deckIdx !== activeDeckRef.current) return
 
     clearStallTimer()
     const activeEl = getDeck(deckIdx)
-    syncPlayReports(currentSong, activeEl, true)
+    if (activeEl) reports.sample(activeEl)
+    reports.finish()
     if (usePlayerStore.getState().sleepTimerMode === 'afterTrack') {
       clearSleepTimer()
       setIsPlaying(false)
@@ -748,8 +718,7 @@ export function useAudioEngine() {
       return
     }
     if (playMode === 'loop' && activeEl) {
-      scrobbleStateRef.current.startReported = false
-      scrobbleStateRef.current.endReported = false
+      reports.select(currentSong, 0)
       activeEl.currentTime = 0
       safePlayElement(activeEl, deckIdx)
     } else {
@@ -794,15 +763,7 @@ export function useAudioEngine() {
   }
 
   const handleSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const t = Number(e.target.value)
-    abortCrossfade()
-    const activeEl = getDeck(activeDeckRef.current)
-    if (activeEl) {
-      activeEl.currentTime = t
-    }
-    notifyAudioClockSeek(t)
-    setCurrentTime(t)
-    usePlayerStore.getState().notifyManualSeek(t)
+    usePlayerStore.getState().seekManually(Number(e.target.value))
   }
 
   useEffect(() => {

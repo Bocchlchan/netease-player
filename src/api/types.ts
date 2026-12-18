@@ -1,5 +1,6 @@
 export interface DownloadProgressPayload {
   id: number
+  requestId: string
   fileName: string
   received: number
   total: number
@@ -10,6 +11,7 @@ export interface DownloadProgressPayload {
 }
 
 export interface DownloadedFileInfo {
+  managedDownload?: boolean
   fileName: string
   filePath: string
   ext: string

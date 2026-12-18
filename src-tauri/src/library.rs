@@ -2,17 +2,15 @@ use crate::audio_metadata::parse_audio_metadata;
 use crate::config::{save_config_locked, AppState};
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
-use futures_util::StreamExt;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{Instant, UNIX_EPOCH};
-use tauri::{AppHandle, Emitter, Manager, State};
+use std::time::UNIX_EPOCH;
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
-use tokio::io::AsyncWriteExt;
 use tokio::sync::oneshot;
 
 const AUDIO_EXTS: &[&str] = &["mp3", "flac", "m4a", "mp4", "wav", "aac", "ogg"];
@@ -20,6 +18,7 @@ const AUDIO_EXTS: &[&str] = &["mp3", "flac", "m4a", "mp4", "wav", "aac", "ogg"];
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DownloadedFileInfo {
+    pub managed_download: bool,
     pub file_name: String,
     pub file_path: String,
     pub ext: String,
@@ -31,21 +30,6 @@ pub struct DownloadedFileInfo {
     pub artist: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub album: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DownloadProgressPayload {
-    pub id: i64,
-    pub file_name: String,
-    pub received: u64,
-    pub total: u64,
-    pub percent: u32,
-    pub status: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub file_path: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -64,16 +48,6 @@ pub struct DirsResult {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct DownloadResult {
-    pub ok: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub file_path: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub dir: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct SaveImageResult {
     pub ok: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -82,7 +56,7 @@ pub struct SaveImageResult {
     pub error: Option<String>,
 }
 
-fn sanitize_file_name(raw: &str, fallback: &str) -> String {
+pub(crate) fn sanitize_file_name(raw: &str, fallback: &str) -> String {
     let input = if raw.trim().is_empty() { fallback } else { raw };
     input
         .chars()
@@ -270,15 +244,22 @@ pub fn netease_remove_local_music_dir(
 }
 
 #[tauri::command]
-pub fn netease_list_downloads(
+pub async fn netease_list_local_music(
     app: AppHandle,
     state: State<'_, AppState>,
-) -> Vec<DownloadedFileInfo> {
+) -> Result<Vec<DownloadedFileInfo>, String> {
     let dirs = get_local_music_dirs_for_app(&app, &state);
+    let data_dir = state.data_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || scan_local_music(&dirs, &data_dir))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+pub(crate) fn scan_local_music(dirs: &[String], data_dir: &Path) -> Vec<DownloadedFileInfo> {
     let mut seen = HashSet::new();
     let mut items = Vec::new();
-    for dir in dirs {
-        let Ok(entries) = fs::read_dir(&dir) else {
+    for (index, dir) in dirs.iter().enumerate() {
+        let Ok(entries) = fs::read_dir(dir) else {
             continue;
         };
         for entry in entries.flatten() {
@@ -312,7 +293,11 @@ pub fn netease_list_downloads(
                 .unwrap_or(0.0);
             let meta = parse_audio_metadata(&full_path);
             let file_name = entry.file_name().to_string_lossy().to_string();
+            // The default download directory is first. A scan alone never proves ownership.
+            let managed_download = index == 0
+                && crate::downloads::matches_record(data_dir, &full_path, &stat);
             items.push(DownloadedFileInfo {
+                managed_download,
                 file_name,
                 file_path: path_str,
                 ext: ext_lower.to_ascii_uppercase(),
@@ -345,26 +330,6 @@ pub fn netease_show_item_in_folder(file_path: String) -> bool {
         }
     }
     true
-}
-
-#[tauri::command]
-pub fn netease_delete_download(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    file_path: String,
-) -> bool {
-    if file_path.is_empty() {
-        return false;
-    }
-    let path = Path::new(&file_path);
-    if !path.exists() {
-        return false;
-    }
-    let allowed = get_local_music_dirs_for_app(&app, &state);
-    if !is_path_in_allowed_dirs(path, &allowed) {
-        return false;
-    }
-    fs::remove_file(path).is_ok()
 }
 
 #[tauri::command]
@@ -546,6 +511,7 @@ pub fn netease_inspect_local_files(
             allow.insert(canon);
         }
         items.push(DownloadedFileInfo {
+            managed_download: false,
             file_name,
             file_path: path_str,
             ext: ext_lower.to_ascii_uppercase(),
@@ -557,130 +523,4 @@ pub fn netease_inspect_local_files(
         });
     }
     items
-}
-
-#[tauri::command]
-pub fn netease_cancel_download(state: State<'_, AppState>, id: i64) -> bool {
-    let mut map = state.active_downloads.lock().unwrap();
-    if let Some(cancel_tx) = map.remove(&id) {
-        let _ = cancel_tx.send(());
-        return true;
-    }
-    false
-}
-
-#[tauri::command]
-pub async fn netease_download(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    id: i64,
-    url: String,
-    file_name: String,
-) -> Result<DownloadResult, String> {
-    let safe_name = sanitize_file_name(&file_name, "song.mp3");
-    let dir = get_default_download_dir(&app, &state);
-    let dir_str = dir.to_string_lossy().to_string();
-    let file_path = dir.join(&safe_name);
-    let file_path_str = file_path.to_string_lossy().to_string();
-
-    let (cancel_tx, mut cancel_rx) = oneshot::channel::<()>();
-    {
-        let mut map = state.active_downloads.lock().unwrap();
-        map.insert(id, cancel_tx);
-    }
-
-    let result = async {
-        let client = state.http.read().unwrap().clone();
-        let res = client.get(&url).send().await.map_err(|e| e.to_string())?;
-        if !res.status().is_success() {
-            return Err(format!("下载失败: {}", res.status()));
-        }
-        let total = res.content_length().unwrap_or(0);
-        let temp_path = dir.join(format!("{safe_name}.part"));
-        let mut file = tokio::fs::File::create(&temp_path)
-            .await
-            .map_err(|e| e.to_string())?;
-        let mut stream = res.bytes_stream();
-        let mut received = 0u64;
-        let mut last_emit = Instant::now();
-        let mut first_emit = true;
-
-        loop {
-            tokio::select! {
-                _ = &mut cancel_rx => {
-                    drop(file);
-                    let _ = tokio::fs::remove_file(&temp_path).await;
-                    let _ = app.emit("netease:download-progress", DownloadProgressPayload {
-                        id,
-                        file_name: safe_name.clone(),
-                        received: 0,
-                        total: 0,
-                        percent: 0,
-                        status: "error".into(),
-                        file_path: None,
-                        error: Some("已取消下载".into()),
-                    });
-                    return Ok(DownloadResult { ok: false, file_path: None, dir: None });
-                }
-                chunk_opt = stream.next() => {
-                    let Some(chunk_res) = chunk_opt else {
-                        break;
-                    };
-                    let chunk = chunk_res.map_err(|e| e.to_string())?;
-                    file.write_all(&chunk).await.map_err(|e| e.to_string())?;
-                    received = received.saturating_add(chunk.len() as u64);
-                    if first_emit || last_emit.elapsed().as_millis() > 80 || (total > 0 && received >= total) {
-                        first_emit = false;
-                        last_emit = Instant::now();
-                        let percent = if total > 0 {
-                            ((received as f64 / total as f64) * 100.0).round().min(100.0) as u32
-                        } else {
-                            0
-                        };
-                        let _ = app.emit("netease:download-progress", DownloadProgressPayload {
-                            id,
-                            file_name: safe_name.clone(),
-                            received,
-                            total,
-                            percent,
-                            status: "downloading".into(),
-                            file_path: Some(file_path_str.clone()),
-                            error: None,
-                        });
-                    }
-                }
-            }
-        }
-        file.flush().await.map_err(|e| e.to_string())?;
-        drop(file);
-        tokio::fs::rename(&temp_path, &file_path)
-            .await
-            .map_err(|e| {
-                let _ = fs::remove_file(&temp_path);
-                e.to_string()
-            })?;
-
-        let _ = app.emit(
-            "netease:download-progress",
-            DownloadProgressPayload {
-                id,
-                file_name: safe_name,
-                received,
-                total: if total > 0 { total } else { received },
-                percent: 100,
-                status: "done".into(),
-                file_path: Some(file_path_str.clone()),
-                error: None,
-            },
-        );
-        Ok(DownloadResult {
-            ok: true,
-            file_path: Some(file_path_str),
-            dir: Some(dir_str),
-        })
-    }
-    .await;
-
-    state.active_downloads.lock().unwrap().remove(&id);
-    result
 }

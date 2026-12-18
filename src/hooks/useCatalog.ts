@@ -54,16 +54,20 @@ export function useCatalog({ user, openLogin, closeLyrics, runLoader }: CatalogC
 
   async function loadSubscriptions() {
     const [albums, artists] = await Promise.all([getSubAlbums(), getSubArtists()])
-    setSubAlbums(albums)
-    setSubArtists(artists)
+    return () => {
+      setSubAlbums(albums)
+      setSubArtists(artists)
+    }
   }
 
   async function loadFollowedArtists() {
-    setSubArtists(await getSubArtists().catch(() => [] as Artist[]))
+    const artists = await getSubArtists().catch(() => [] as Artist[])
+    return () => setSubArtists(artists)
   }
 
   async function loadPodcasts() {
-    setSubRadios(await getSubDjRadios().catch(() => [] as DjRadio[]))
+    const radios = await getSubDjRadios().catch(() => [] as DjRadio[])
+    return () => setSubRadios(radios)
   }
 
   const handleOpenAlbum = (id: number) => {
@@ -74,25 +78,24 @@ export function useCatalog({ user, openLogin, closeLyrics, runLoader }: CatalogC
         getAlbumDetail(id),
         getAlbumDynamic(id).catch(() => ({ isSub: false, subCount: undefined })),
       ])
-      setActiveAlbum({
+      return () => setActiveAlbum({
         ...detail,
-        isSub: dynamic.isSub || subAlbums.some((a) => a.id === id),
+        isSub: dynamic.isSub,
         subCount: dynamic.subCount,
       })
-    })
+    }, id)
   }
 
   const handleOpenPodcast = (radio: DjRadio) => {
     void runLoader('podcast', async () => {
       const episodes = await getDjPrograms(radio.id)
-      setActivePodcast({ radio, episodes })
-    })
+      return () => setActivePodcast({ radio, episodes })
+    }, radio.id)
   }
 
   const handleOpenArtist = (id: number) => {
     if (!id) return
     closeLyrics()
-    setArtistTab('music')
     void runLoader('artist', async () => {
       const [detail, albums, mvs, similar, profile] = await Promise.all([
         getArtistDetail(id),
@@ -101,8 +104,11 @@ export function useCatalog({ user, openLogin, closeLyrics, runLoader }: CatalogC
         getSimilarArtists(id).catch(() => [] as Artist[]),
         getArtistFullProfile(id).catch(() => null),
       ])
-      setActiveArtist({ ...detail, albums, mvs, similar, profile })
-    })
+      return () => {
+        setArtistTab('music')
+        setActiveArtist({ ...detail, albums, mvs, similar, profile })
+      }
+    }, id)
   }
 
   const handleToggleFollowArtist = async (artist: Artist, currentlyFollowed: boolean) => {
@@ -209,7 +215,10 @@ export function useCatalog({ user, openLogin, closeLyrics, runLoader }: CatalogC
   )
 
   return {
-    activeAlbum, albumSubBusy, subAlbums, handleOpenAlbum, handleToggleSubscribeAlbum,
+    activeAlbum: activeAlbum && !activeAlbum.isSub && subAlbums.some((a) => a.id === activeAlbum.album?.id)
+      ? { ...activeAlbum, isSub: true }
+      : activeAlbum,
+    albumSubBusy, subAlbums, handleOpenAlbum, handleToggleSubscribeAlbum,
     activeArtist, artistTab, setArtistTab, followBusy, subArtists, handleOpenArtist, handleToggleFollowArtist,
     activePodcast, podcastSubBusy, subRadios, handleOpenPodcast, handleToggleSubscribePodcast,
     loadSubscriptions, loadFollowedArtists, loadPodcasts,

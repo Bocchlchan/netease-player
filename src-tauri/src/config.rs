@@ -8,7 +8,6 @@ use std::sync::{Mutex, RwLock};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_autostart::ManagerExt;
-use tokio::sync::oneshot;
 
 pub const CONFIG_FILE: &str = "netease_config.json";
 pub const COOKIES_FILE: &str = "netease_cookies.json";
@@ -139,7 +138,7 @@ pub struct AppState {
     pub http: RwLock<reqwest::Client>,
     pub is_quitting: AtomicBool,
     pub power_save_active: AtomicBool,
-    pub active_downloads: Mutex<HashMap<i64, oneshot::Sender<()>>>,
+    pub active_downloads: Mutex<HashMap<i64, crate::downloads::ActiveDownload>>,
     pub last_playback_state: Mutex<PlaybackState>,
     pub last_lyric_payload: Mutex<LyricPayload>,
     pub lyric_base_height: Mutex<u32>,

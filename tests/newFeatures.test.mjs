@@ -16,7 +16,7 @@ globalThis.localStorage = {
 
 const server = await createServer({
   configFile: false,
-  server: { middlewareMode: true, hmr: false, watch: null },
+  server: { middlewareMode: true, hmr: false, ws: false, watch: null },
   optimizeDeps: { noDiscovery: true },
 })
 after(() => server.close())
@@ -27,7 +27,7 @@ const { getSavedLyricOffset, saveSongLyricOffset } = await server.ssrLoadModule(
 const { findDuplicateSongs, formatPlaylistExport } = await server.ssrLoadModule(
   '/src/core/playlistTools.ts',
 )
-const { buildSongUrlParams } = await server.ssrLoadModule('/src/api/catalog.ts')
+const { buildSongUrlParams, getMvSource } = await server.ssrLoadModule('/src/api/catalog.ts')
 const { parseNeteaseSongId } = await server.ssrLoadModule('/src/core/cloudMatch.ts')
 const {
   FX_PRESETS,
@@ -39,6 +39,17 @@ const { useLyricFxStore } = await server.ssrLoadModule('/src/store/lyricFxStore.
 
 beforeEach(() => {
   storageMap.clear()
+})
+
+test('MV 地址与真实清晰度一起返回，失败时不会误用已选清晰度', async (t) => {
+  globalThis.window = { electronAPI: {} }
+  t.after(() => { delete globalThis.window })
+  window.electronAPI.neteasePost = () => ({ data: { url: 'video.mp4', r: 480 } })
+  assert.deepEqual(await getMvSource(77, 1080), { url: 'video.mp4', br: 480 })
+  window.electronAPI.neteasePost = () => ({ data: { url: 'other.mp4' } })
+  assert.deepEqual(await getMvSource(77, 720), { url: 'other.mp4', br: 720 })
+  window.electronAPI.neteasePost = () => ({ data: { url: '' } })
+  assert.equal(await getMvSource(77, 1080), null)
 })
 
 test('lyricOffsetStore persists, clamps, ignores invalid IDs, and removes zeros', () => {

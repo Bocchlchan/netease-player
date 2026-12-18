@@ -2,6 +2,7 @@ mod audio_metadata;
 mod cloud;
 mod config;
 mod desktop;
+mod downloads;
 mod fonts;
 mod library;
 mod lyrics;
@@ -160,15 +161,15 @@ pub fn run() {
             library::netease_get_local_music_dirs,
             library::netease_add_local_music_dir,
             library::netease_remove_local_music_dir,
-            library::netease_list_downloads,
+            library::netease_list_local_music,
             library::netease_show_item_in_folder,
-            library::netease_delete_download,
+            downloads::netease_delete_download,
             library::netease_open_download_dir,
             library::desktop_save_image,
             library::desktop_save_text_file,
             library::netease_inspect_local_files,
-            library::netease_cancel_download,
-            library::netease_download,
+            downloads::netease_cancel_download,
+            downloads::netease_download,
             cloud::netease_pick_cloud_audio_files,
             cloud::netease_upload_nos_file,
             updater::app_check_update,

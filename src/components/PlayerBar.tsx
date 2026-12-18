@@ -174,7 +174,7 @@ export function PlayerBar({
     setPlayMode,
     setQuality,
     setSongChorus,
-    seekTo,
+    seekManually,
   } = usePlayerStore.getState()
 
   const currentSongId = currentSong?.id ?? 0
@@ -198,7 +198,7 @@ export function PlayerBar({
 
   const jumpToChorus = (sec: number) => {
     notifyAudioClockSeek(sec)
-    seekTo(sec)
+    seekManually(sec)
   }
 
   const {

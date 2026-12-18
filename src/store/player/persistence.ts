@@ -34,8 +34,10 @@ function read(key: string) {
 function write(key: string, value: string) {
   try {
     localStorage.setItem('netease_player_' + key, value)
+    return true
   } catch {
     // Playback must still work when storage is unavailable or full.
+    return false
   }
 }
 
@@ -127,9 +129,38 @@ export function prependRecentSong(list: RecentPlayItem[], song: Song): RecentPla
   return next
 }
 
-export function saveLastSession(song: Song, queue: Song[]): void {
+function compactSong(song: Song): Song {
+  const album = song.al ?? song.album
+  return {
+    id: song.id,
+    name: song.name,
+    ar: (song.ar ?? song.artists)?.map(({ id, name }) => ({ id, name })),
+    al: album && { id: album.id, name: album.name, picUrl: album.picUrl },
+    dt: song.dt ?? song.duration,
+    mv: song.mv ?? song.mvid,
+  }
+}
+
+export function clearLastSession(): void {
   try {
-    write('last_session', JSON.stringify({ song, queue: queue.slice(0, 100) }))
+    localStorage.removeItem('netease_player_last_session')
+  } catch {
+    write('last_session', '')
+  }
+}
+
+export function saveLastSession(song: Song, queue: Song[]): void {
+  if (song.id <= 0) return
+  try {
+    // Preserve the whole order, without storing large API responses for every item.
+    const compact = queue.filter((item) => item.id > 0).map(compactSong)
+    const current = compactSong(song)
+    const save = (items: Song[]) => write('last_session', JSON.stringify({ song: current, queue: items }))
+    if (save(compact)) return
+    // Under storage pressure retain the current track and its neighbours.
+    const index = compact.findIndex((item) => item.id === song.id)
+    const start = Math.max(0, Math.min(index - 50, compact.length - 100))
+    if (!save(compact.slice(start, start + 100)) && !save([current])) clearLastSession()
   } catch {
     // A malformed response should not prevent the track from playing.
   }
@@ -140,8 +171,12 @@ export function loadLastSession(): { song: Song; queue: Song[] } | null {
     const raw = read('last_session')
     if (!raw) return null
     const parsed = JSON.parse(raw) as { song?: Song; queue?: Song[] }
-    if (parsed?.song?.id && parsed.song.id > 0) {
-      return { song: parsed.song, queue: Array.isArray(parsed.queue) ? parsed.queue : [parsed.song] }
+    const song = parsed?.song
+    if (song && song.id > 0) {
+      const queue = Array.isArray(parsed.queue) ? parsed.queue.filter((item) => item?.id > 0) : []
+      // Older versions stored only the first 100 tracks.
+      if (!queue.some((item) => item.id === song.id)) queue.unshift(song)
+      return { song, queue }
     }
   } catch {
   }

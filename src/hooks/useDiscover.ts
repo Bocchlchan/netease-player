@@ -42,7 +42,9 @@ export function useDiscover(runLoader: ViewLoader) {
   }, [])
 
   async function loadHotRadios() {
-    if (hotRadios.length === 0) setHotRadios(await getHotDjRadios(30))
+    if (hotRadios.length) return
+    const radios = await getHotDjRadios(30)
+    return () => setHotRadios(radios)
   }
 
   const handleRefreshDiscover = async () => {
@@ -66,34 +68,54 @@ export function useDiscover(runLoader: ViewLoader) {
 
   const loadFeaturedTab = async (tab: FeaturedTab) => {
     setFeaturedTab(tab)
-    if (tab === 'toplists' && toplists.length === 0) setToplists(await getToplists())
-    else if (tab === 'square' && squarePlaylists.length === 0) {
-      setSquarePlaylists(await getTopPlaylistsByCat(squareCat))
-    } else if (tab === 'artists' && topArtists.length === 0) {
-      setTopArtists(
-        artistArea === -1 && artistType === -1
-          ? await getTopArtists()
-          : await getArtistsByFilter(artistArea, artistType),
-      )
-    } else if (tab === 'newAlbums' && newAlbums.length === 0) setNewAlbums(await getNewAlbums())
-    else if (tab === 'newSongs' && newSongs.length === 0) setNewSongs(await getNewSongs())
-    else if (tab === 'mvs' && topMvs.length === 0) setTopMvs(await getTopMvs())
+    if (tab === 'toplists' && !toplists.length) {
+      const items = await getToplists()
+      return () => setToplists(items)
+    }
+    if (tab === 'square' && !squarePlaylists.length) {
+      const items = await getTopPlaylistsByCat(squareCat)
+      return () => setSquarePlaylists(items)
+    }
+    if (tab === 'artists' && !topArtists.length) {
+      const artists = artistArea === -1 && artistType === -1
+        ? await getTopArtists()
+        : await getArtistsByFilter(artistArea, artistType)
+      return () => setTopArtists(artists)
+    }
+    if (tab === 'newAlbums' && !newAlbums.length) {
+      const items = await getNewAlbums()
+      return () => setNewAlbums(items)
+    }
+    if (tab === 'newSongs' && !newSongs.length) {
+      const items = await getNewSongs()
+      return () => setNewSongs(items)
+    }
+    if (tab === 'mvs' && !topMvs.length) {
+      const items = await getTopMvs()
+      return () => setTopMvs(items)
+    }
   }
 
   const handleSelectSquareCat = (cat: string) => {
-    setSquareCat(cat)
     void runLoader('featured', async () => {
-      setSquarePlaylists(await getTopPlaylistsByCat(cat))
+      const items = await getTopPlaylistsByCat(cat)
+      return () => {
+        setSquareCat(cat)
+        setSquarePlaylists(items)
+      }
     })
   }
 
   const handleSelectArtistFilter = (area: number, type: number) => {
-    setArtistArea(area)
-    setArtistType(type)
     void runLoader('featured', async () => {
-      setTopArtists(await (area === -1 && type === -1
+      const artists = await (area === -1 && type === -1
         ? getTopArtists()
-        : getArtistsByFilter(area, type)))
+        : getArtistsByFilter(area, type))
+      return () => {
+        setArtistArea(area)
+        setArtistType(type)
+        setTopArtists(artists)
+      }
     })
   }
 

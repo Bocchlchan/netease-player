@@ -6,13 +6,13 @@ import {
   extractThemeFromCover,
   type AdaptiveTheme,
 } from '../core/colorExtractor'
-import { getSavedLyricOffset, saveSongLyricOffset } from '../core/lyricOffsetStore'
+import { getSavedLyricOffset, localOffsetKey, saveSongLyricOffset } from '../core/lyricOffsetStore'
 import { toLocalAssetUrl } from '../tauriBridge'
 import { createLyricSession } from './player/lyrics'
 import {
-  loadLastSession, loadPreferences, loadRecentHistory, prependRecentSong, saveLastSession, savePreference,
+  clearLastSession, loadLastSession, loadPreferences, loadRecentHistory, prependRecentSong, saveLastSession, savePreference,
 } from './player/persistence'
-import { createQueueActions } from './player/queue'
+import { canAutoMix, createQueueActions } from './player/queue'
 import { resolveSongPayload, streamState } from './player/tracks'
 import type { PlayerState, PreparedSongPayload, ResolvedTheme, ThemeMode } from './player/types'
 
@@ -39,7 +39,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
   const preferences = loadPreferences()
   const lyrics = createLyricSession(set, get)
   let trackRequest = 0
-  let qualityRequest = 0
+  let playWhenReady = false
 
   function updateCoverTheme(song: Song) {
     if (!get().adaptiveThemeEnabled) return
@@ -95,10 +95,10 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
 
     playSong: async (song, newQueue, options) => {
       const state = get()
-      const queue =
-        newQueue ??
-        (state.queue.some((s) => s.id === song.id) ? state.queue : [song, ...state.queue])
-      const index = queue.findIndex((s) => s.id === song.id)
+      const requested = newQueue ?? state.queue
+      const found = requested.findIndex((s) => s.id === song.id)
+      const queue = found < 0 ? [song, ...requested] : requested
+      const index = Math.max(0, found)
       const isHeartbeatMode = options?.heartbeat ?? (queue === state.queue && state.isHeartbeatMode)
       const activeFmMode =
         options?.fmMode !== undefined
@@ -107,7 +107,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
             ? state.activeFmMode
             : null
       const autoAdvance = Boolean(options?.autoAdvance)
-      const autoPlay = options?.autoPlay !== false
+      playWhenReady = options?.autoPlay !== false
       const consecutiveErrors = options?.consecutiveErrors ?? 0
       const initialTime =
         options?.initialTime !== undefined && Number.isFinite(options.initialTime) && options.initialTime > 0
@@ -128,6 +128,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         isPlaying: false,
         currentTime: initialTime ?? 0,
         pendingSeekTime: initialTime,
+        seekTarget: null,
         errorMsg: null,
         ...lyrics.reset(),
         lyricOffsetSec: getSavedLyricOffset(song.id),
@@ -165,7 +166,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         set({
           ...readyTrack({ ...resolved, url: resolved.url }),
           trackEpoch: get().trackEpoch + 1,
-          isPlaying: autoPlay,
+          isPlaying: playWhenReady,
         })
         lyrics.onTrackReady()
       } catch (err) {
@@ -185,8 +186,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     playLocalFile: (filePath, title, artist, ext, size, album) => {
       const fileUrl = toLocalAssetUrl(filePath)
       trackRequest += 1
-      applyAdaptiveTheme(DEFAULT_THEME, get().resolvedTheme)
+      applyResolvedTheme(get().resolvedTheme, DEFAULT_THEME)
       set({
+        currentIndex: -1,
         currentSong: {
           id: -Date.now(),
           name: title,
@@ -206,8 +208,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         currentTime: 0,
         duration: 0,
         pendingSeekTime: null,
+        seekTarget: null,
         ...lyrics.reset([], false, filePath),
-        lyricOffsetSec: getSavedLyricOffset(-1),
+        lyricOffsetSec: getSavedLyricOffset(localOffsetKey(filePath)),
         errorMsg: null,
         theme: DEFAULT_THEME,
       })
@@ -216,6 +219,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
 
     clearQueue: () => {
       trackRequest += 1
+      clearLastSession()
       set({
         queue: [],
         currentIndex: -1,
@@ -258,13 +262,17 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       set({ isPlaying: !isPlaying })
     },
 
-    setIsPlaying: (playing) => set({ isPlaying: playing }),
+    setIsPlaying: (playing) => {
+      if (get().isLoadingUrl && !get().audioUrl) playWhenReady = playing
+      set({ isPlaying: playing })
+    },
 
     recoverCurrentTrackUrl: async (resumeSec) => {
       const { currentSong, quality } = get()
-      if (!currentSong || currentSong.id < 0) return false
+      if (!currentSong || currentSong.id < 0 || get().isLoadingUrl) return false
       const targetSongId = currentSong.id
-      const request = trackRequest
+      const request = ++trackRequest
+      const initialTime = get().currentTime
       const safeResume = Number.isFinite(resumeSec) && resumeSec > 0 ? resumeSec : 0
       try {
         const { url, level, br, type, size, sr } = await getSongUrl(targetSongId, quality)
@@ -278,7 +286,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
           isAutomixing: false,
           trackEpoch: latest.trackEpoch + 1,
           isLoadingUrl: false,
-          pendingSeekTime: safeResume,
+          pendingSeekTime: initialTime === latest.currentTime ? safeResume : latest.currentTime,
           isPlaying: latest.isPlaying,
           errorMsg: null,
         })
@@ -299,17 +307,18 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
 
     setQuality: async (quality) => {
       savePreference('quality', quality)
-      const { currentSong, currentTime, isPlaying } = get()
       set({ quality, errorMsg: null })
+      const { currentSong, currentTime, isLoadingUrl, audioUrl, playSong, queue } = get()
       if (!currentSong || currentSong.id < 0) return
-
-      const request = ++qualityRequest
-      const track = trackRequest
-      const isCurrent = () => request === qualityRequest && track === trackRequest
+      if (!audioUrl) {
+        // A pending initial load also owns the lyrics, history and available qualities.
+        return playSong(currentSong, queue, { autoPlay: !isLoadingUrl || playWhenReady, initialTime: currentTime })
+      }
+      const request = ++trackRequest
       set({ isLoadingUrl: true })
       try {
         const { url, level, br, type, size, sr } = await getSongUrl(currentSong.id, quality)
-        if (!isCurrent()) return
+        if (request !== trackRequest) return
 
         if (!url) {
           set({
@@ -333,12 +342,11 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
           isAutomixing: false,
           trackEpoch: get().trackEpoch + 1,
           isLoadingUrl: false,
-          pendingSeekTime: currentTime,
-          isPlaying,
+          pendingSeekTime: get().currentTime,
           errorMsg: downgradedMsg,
         })
       } catch (err) {
-        if (!isCurrent()) return
+        if (request !== trackRequest) return
         set({
           isLoadingUrl: false,
           errorMsg: err instanceof Error ? err.message : '切换音质失败',
@@ -421,14 +429,13 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     adjustLyricOffset: (deltaSec) => {
       set((s) => {
         const next = Number(Math.max(-10, Math.min(10, s.lyricOffsetSec + deltaSec)).toFixed(1))
-        saveSongLyricOffset(s.currentSong?.id && s.currentSong.id > 0 ? s.currentSong.id : -1, next)
+        saveSongLyricOffset(lyrics.offsetKey(), next)
         return { lyricOffsetSec: next }
       })
     },
 
     resetLyricOffset: () => {
-      const id = get().currentSong?.id
-      saveSongLyricOffset(id && id > 0 ? id : -1, 0)
+      saveSongLyricOffset(lyrics.offsetKey(), 0)
       set({ lyricOffsetSec: 0 })
     },
 
@@ -444,17 +451,15 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     },
 
     commitAutoMixTrack: (prepared, currentTime) => {
-      trackRequest += 1
       const state = get()
+      if (!canAutoMix(state, prepared.song.id)) return
+      trackRequest += 1
       const idx = state.queue.findIndex((s) => s.id === prepared.song.id)
-      const nextQueue = idx >= 0 ? state.queue : [prepared.song, ...state.queue]
-      const resolvedIdx = idx >= 0 ? idx : 0
-      saveLastSession(prepared.song, nextQueue)
+      saveLastSession(prepared.song, state.queue)
       set({
         ...readyTrack(prepared),
         lyricOffsetSec: getSavedLyricOffset(prepared.song.id),
-        queue: nextQueue,
-        currentIndex: resolvedIdx,
+        currentIndex: idx,
         currentSong: prepared.song,
         isPlaying: true,
         currentTime,
@@ -467,7 +472,17 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
 
     seekTo: (time) => {
       const t = Math.max(0, time)
-      set({ currentTime: t, seekTarget: { time: t, nonce: Date.now() } })
+      const { audioUrl, isLoadingUrl, pendingSeekTime } = get()
+      if (pendingSeekTime !== null || (!audioUrl && isLoadingUrl)) {
+        set({ currentTime: t, pendingSeekTime: t })
+      } else {
+        set({ currentTime: t, seekTarget: { time: t, nonce: Date.now() } })
+      }
+    },
+
+    seekManually: (time) => {
+      get().seekTo(time)
+      get().notifyManualSeek(time)
     },
 
     notifyManualSeek: (time) => {

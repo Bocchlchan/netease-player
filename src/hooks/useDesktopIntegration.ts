@@ -12,7 +12,7 @@ export function useDesktopIntegration() {
     prevSong,
     nextSong,
     setVolume,
-    seekTo,
+    seekManually,
   } = usePlayerStore.getState()
   const [desktopLyricOpen, setDesktopLyricOpen] = useState(false)
 
@@ -123,17 +123,17 @@ export function useDesktopIntegration() {
     safeSet('nexttrack', () => void nextSong())
     safeSet('seekto', (details) => {
       if (typeof details.seekTime === 'number') {
-        seekTo(details.seekTime)
+        seekManually(details.seekTime)
       }
     })
     safeSet('seekbackward', (details) => {
       const offset = details.seekOffset ?? 10
-      seekTo(Math.max(0, usePlayerStore.getState().currentTime - offset))
+      seekManually(Math.max(0, usePlayerStore.getState().currentTime - offset))
     })
     safeSet('seekforward', (details) => {
       const offset = details.seekOffset ?? 10
       const dur = usePlayerStore.getState().duration
-      seekTo(Math.min(dur || 0, usePlayerStore.getState().currentTime + offset))
+      seekManually(Math.min(dur || 0, usePlayerStore.getState().currentTime + offset))
     })
     return () => {
       safeSet('play', null)
@@ -144,7 +144,7 @@ export function useDesktopIntegration() {
       safeSet('seekbackward', null)
       safeSet('seekforward', null)
     }
-  }, [togglePlay, prevSong, nextSong, seekTo])
+  }, [togglePlay, prevSong, nextSong, seekManually])
 
   const handleToggleDesktopLyric = useCallback(async () => {
     if (!window.electronAPI?.toggleDesktopLyric) return

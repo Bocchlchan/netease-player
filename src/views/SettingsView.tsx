@@ -553,7 +553,9 @@ export function SettingsView({
     const res = await window.electronAPI.updateDesktopConfig(patch)
     setDesktopConfig(res.config)
     setProxyDraft(res.config.proxyRules || '')
-    if (successText) {
+    if (patch.openAtLogin !== undefined && patch.openAtLogin !== res.config.openAtLogin) {
+      showToastMessage('开机启动设置未生效，请检查系统权限')
+    } else if (successText) {
       showToastMessage(successText)
     }
   }

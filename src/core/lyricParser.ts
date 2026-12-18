@@ -15,7 +15,7 @@ export interface LyricLine {
 
 const TIME_TAG_RE = /\[(\d{2,}):(\d{2})(?:\.(\d{2,3}))?\]/g
 const YRC_LINE_RE = /^\[(\d+),(\d+)\](.*)$/
-const YRC_WORD_RE = /\((\d+),(\d+),\d+\)([^(]*)/g
+const YRC_WORD_RE = /\((\d+),(\d+),\d+\)(.*?)(?=\(\d+,\d+,\d+\)|$)/g
 const NBSP_RE = /[\u00a0\u2007\u202f]/g
 
 export function normalizeLyricSpaces(text: string): string {
@@ -91,16 +91,25 @@ function alignAuxLines(
   const auxLines = parseLrc(auxText)
   if (auxLines.length === 0) return baseLines
 
+  // Both lists are sorted. Consume each match once and reserve a closer match
+  // for the following lyric when a translation is missing.
+  const distanceMs = (a: LyricLine, b: LyricLine) => Math.round(Math.abs(a.time - b.time) * 1000)
   let aIdx = 0
-  return baseLines.map((line) => {
-    while (aIdx < auxLines.length - 1 && auxLines[aIdx].time < line.time - 0.4) {
-      aIdx += 1
+  let nextIdx = 0
+  return baseLines.map((line, i) => {
+    // Look through simultaneous vocals without discarding equal matches.
+    for (let j = aIdx + 1; j < auxLines.length && auxLines[j - 1].time < line.time; j++) {
+      if (distanceMs(auxLines[j], line) < distanceMs(auxLines[aIdx], line)) aIdx = j
     }
-    const cand = auxLines[aIdx]
-    if (cand && Math.abs(cand.time - line.time) <= 0.45) {
-      return { ...line, [field]: cand.text }
-    }
-    return line
+    const candidate = auxLines[aIdx]
+    if (!candidate) return line
+    const distance = distanceMs(candidate, line)
+    nextIdx = Math.max(nextIdx, i + 1)
+    while (baseLines[nextIdx]?.time === line.time) nextIdx++
+    const next = baseLines[nextIdx]
+    if (distance > 450 || (next && distanceMs(candidate, next) < distance)) return line
+    aIdx++
+    return { ...line, [field]: candidate.text }
   })
 }
 

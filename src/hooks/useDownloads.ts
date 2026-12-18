@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  getMvUrl,
+  getMvSource,
   getSongArtists,
   getSongUrl,
   type AudioQualityLevel,
@@ -10,150 +10,150 @@ import {
 } from '../api/netease'
 import { showToastMessage } from '../store/toastStore'
 
+type DownloadSource = { url: string | null; fileName: string }
+type Task = { requestId: string; stopResolving?: () => void }
+
+// Keep a task alive from the first click, including the URL lookup. A late reply
+// or progress event from a cancelled request cannot mutate a replacement task.
+export function createDownloadManager(
+  update: (id: number, payload?: DownloadProgressPayload) => void,
+  setLibrary: (dir: string, files: DownloadedFileInfo[]) => void,
+) {
+  const active = new Map<number, Task>()
+  let scanVersion = 0
+
+  async function refresh() {
+    if (!window.electronAPI) return
+    const version = ++scanVersion
+    try {
+      const [dir, files] = await Promise.all([
+        window.electronAPI.getDownloadDir(),
+        window.electronAPI.listLocalMusic(),
+      ])
+      if (version === scanVersion) setLibrary(dir, files)
+    } catch {
+      if (version === scanVersion) showToastMessage('读取本地音乐失败，请检查目录权限')
+    }
+  }
+
+  function progress(payload: DownloadProgressPayload) {
+    if (active.get(payload.id)?.requestId !== payload.requestId) return
+    update(payload.id, payload)
+  }
+
+  async function cancel(id: number) {
+    const task = active.get(id)
+    if (!task) return
+    if (task.stopResolving) {
+      active.delete(id)
+      task.stopResolving()
+      update(id)
+      showToastMessage('已取消下载')
+      return
+    }
+    try {
+      // The asynchronous download command may still be entering the Rust task registry.
+      const api = window.electronAPI
+      if (await api?.cancelDownload(id, task.requestId)) return
+      await new Promise((resolve) => window.setTimeout(resolve, 100))
+      if (active.get(id) !== task || await api?.cancelDownload(id, task.requestId)) return
+    } catch {
+      // Leave the task visible so the user can try again.
+    }
+    if (active.get(id) === task) showToastMessage('取消下载未生效，请稍后重试')
+  }
+
+  async function run(id: number, title: string, fileName: string, resolve: () => Promise<DownloadSource>) {
+    if (active.has(id)) return
+    const requestId = crypto.randomUUID()
+    const task: Task = { requestId }
+    const cancelled = new Promise<null>((stop) => { task.stopResolving = () => stop(null) })
+    active.set(id, task)
+    const initial = { id, requestId, fileName, received: 0, total: 0, percent: 0 }
+    update(id, { ...initial, status: 'downloading' })
+    showToastMessage(`开始下载《${title}》，可在菜单「下载管理」查看`)
+    try {
+      const source = await Promise.race([resolve(), cancelled])
+      if (active.get(id) !== task || !source) return
+      if (!source.url) throw new Error(`《${title}》暂无可用下载源`)
+      task.stopResolving = undefined
+      if (!window.electronAPI) {
+        window.open(source.url, '_blank')
+        update(id)
+        return
+      }
+      const res = await window.electronAPI.downloadFile(id, source.url, source.fileName, requestId)
+      update(id)
+      if (!res.ok) {
+        showToastMessage('已取消下载')
+        return
+      }
+      const savedName = res.filePath?.split(/[\\/]/).pop() || source.fileName
+      showToastMessage(`已下载完成：${savedName}`)
+      void refresh()
+    } catch (err) {
+      if (active.get(id) !== task) return
+      const error = err instanceof Error ? err.message : String(err || '下载失败')
+      update(id, { ...initial, status: 'error', error })
+      showToastMessage(error)
+    } finally {
+      if (active.get(id) === task) active.delete(id)
+    }
+  }
+
+  function song(song: Song, quality: AudioQualityLevel) {
+    const name = `${song.name} - ${getSongArtists(song)}`
+    return run(song.id, song.name, name, async () => {
+      const { url, type } = await getSongUrl(song.id, quality)
+      return { url, fileName: `${name}.${(type || 'mp3').toLowerCase()}` }
+    })
+  }
+
+  function mv(mv: { mvId: number; title: string; artist: string; br: number; url?: string }) {
+    const label = mv.artist ? `${mv.title} - ${mv.artist}` : mv.title
+    const fileName = `${label} (${mv.br}P).mp4`
+    return run(-Math.abs(mv.mvId), mv.title, fileName, async () => {
+      if (mv.url) return { url: mv.url, fileName }
+      const source = await getMvSource(mv.mvId, mv.br)
+      if (!source) return { url: null, fileName }
+      return { url: source.url, fileName: `${label} (${source.br}P).mp4` }
+    })
+  }
+
+  return { song, mv, progress, cancel, refresh }
+}
+
 export function useDownloads(downloadQuality: AudioQualityLevel) {
   const [downloads, setDownloads] = useState<Record<number, DownloadProgressPayload>>({})
   const [downloadDir, setDownloadDir] = useState('')
-  const [downloadedFiles, setDownloadedFiles] = useState<DownloadedFileInfo[]>([])
+  const [localFiles, setLocalFiles] = useState<DownloadedFileInfo[]>([])
+  const downloadedFiles = useMemo(() => localFiles.filter((file) => file.managedDownload), [localFiles])
 
-  const refreshDownloads = useCallback(async () => {
-    if (!window.electronAPI) return
-    const [dir, files] = await Promise.all([
-      window.electronAPI.getDownloadDir(),
-      window.electronAPI.listDownloads(),
-    ])
-    setDownloadDir(dir)
-    setDownloadedFiles(files)
-  }, [])
-
-  useEffect(() => {
-    if (!window.electronAPI?.onDownloadProgress) return
-    return window.electronAPI.onDownloadProgress((payload) => {
-      setDownloads((prev) => ({ ...prev, [payload.id]: payload }))
-      if (payload.status === 'done') void refreshDownloads()
+  const [manager] = useState(() => createDownloadManager((id, payload) => {
+    setDownloads((prev) => {
+      const next = { ...prev }
+      if (payload) next[id] = payload
+      else delete next[id]
+      return next
     })
-  }, [refreshDownloads])
+  }, (dir, files) => {
+    setDownloadDir(dir)
+    setLocalFiles(files)
+  }))
+  const refreshDownloads = manager.refresh
+
+  useEffect(() => window.electronAPI?.onDownloadProgress?.(manager.progress), [manager])
 
   const downloadSong = useCallback(
-    async (song: Song) => {
-      try {
-        setDownloads((prev) => ({
-          ...prev,
-          [song.id]: {
-            id: song.id,
-            fileName: `${song.name} - ${getSongArtists(song)}`,
-            received: 0,
-            total: 0,
-            percent: 0,
-            status: 'downloading',
-          },
-        }))
-        showToastMessage(`开始下载《${song.name}》，可在菜单「下载管理」查看`)
-
-        const { url, type } = await getSongUrl(song.id, downloadQuality)
-        if (!url) {
-          setDownloads((prev) => {
-            const next = { ...prev }
-            delete next[song.id]
-            return next
-          })
-          showToastMessage(`《${song.name}》暂无可用下载源`)
-          return
-        }
-        const ext = (type || 'mp3').toLowerCase()
-        const fileName = `${song.name} - ${getSongArtists(song)}.${ext}`
-        if (window.electronAPI) {
-          const res = await window.electronAPI.downloadFile(song.id, url, fileName)
-          if (res.ok) {
-            showToastMessage(`已下载完成：${fileName}`)
-          }
-        } else {
-          window.open(url, '_blank')
-        }
-      } catch (err) {
-        setDownloads((prev) => ({
-          ...prev,
-          [song.id]: {
-            ...(prev[song.id] ?? {
-              id: song.id,
-              fileName: song.name,
-              received: 0,
-              total: 0,
-              percent: 0,
-            }),
-            status: 'error',
-          },
-        }))
-        showToastMessage(err instanceof Error ? err.message : '下载失败')
-      }
-    },
-    [downloadQuality],
-  )
-
-  const downloadMv = useCallback(
-    async (mv: { mvId: number; title: string; artist: string; br: number; url?: string }) => {
-      // Negative task ID prevents colliding with positive NetEase song IDs.
-      const taskId = -Math.abs(mv.mvId)
-      const label = mv.artist ? `${mv.title} - ${mv.artist}` : mv.title
-      const fileName = `${label} (${mv.br}P).mp4`
-      try {
-        setDownloads((prev) => ({
-          ...prev,
-          [taskId]: {
-            id: taskId,
-            fileName,
-            received: 0,
-            total: 0,
-            percent: 0,
-            status: 'downloading',
-          },
-        }))
-        showToastMessage(`开始下载 MV《${mv.title}》，可在菜单「下载管理」查看`)
-
-        const targetUrl = mv.url || (await getMvUrl(mv.mvId, mv.br).catch(() => ''))
-        if (!targetUrl) {
-          setDownloads((prev) => {
-            const next = { ...prev }
-            delete next[taskId]
-            return next
-          })
-          showToastMessage(`《${mv.title}》暂无可用下载源`)
-          return
-        }
-        if (window.electronAPI) {
-          const res = await window.electronAPI.downloadFile(taskId, targetUrl, fileName)
-          if (res.ok) {
-            showToastMessage(`已下载完成：${fileName}`)
-          }
-        } else {
-          window.open(targetUrl, '_blank')
-        }
-      } catch (err) {
-        setDownloads((prev) => ({
-          ...prev,
-          [taskId]: {
-            ...(prev[taskId] ?? {
-              id: taskId,
-              fileName,
-              received: 0,
-              total: 0,
-              percent: 0,
-            }),
-            status: 'error',
-          },
-        }))
-        showToastMessage(err instanceof Error ? err.message : '下载失败')
-      }
-    },
-    [],
+    (song: Song) => manager.song(song, downloadQuality),
+    [manager, downloadQuality],
   )
 
   const downloadBatch = useCallback(
     async (songs: Song[]) => {
       if (songs.length === 0) return
       showToastMessage(`开始依次下载 ${songs.length} 首歌曲`)
-      for (const s of songs) {
-        await downloadSong(s)
-      }
+      for (const s of songs) await downloadSong(s)
     },
     [downloadSong],
   )
@@ -169,10 +169,15 @@ export function useDownloads(downloadQuality: AudioQualityLevel) {
 
   const deleteDownloaded = useCallback(
     async (file: DownloadedFileInfo) => {
-      if (!window.electronAPI?.deleteDownload) return
-      if (await window.electronAPI.deleteDownload(file.filePath)) {
+      if (!file.managedDownload || !window.electronAPI?.deleteDownload) return
+      try {
+        if (await window.electronAPI.deleteDownload(file.filePath)) {
+          showToastMessage(`已移到回收站：${file.fileName}`)
+          await refreshDownloads()
+        }
+      } catch (err) {
+        showToastMessage(err instanceof Error ? err.message : String(err || '移动到回收站失败'))
         await refreshDownloads()
-        showToastMessage(`已删除：${file.fileName}`)
       }
     },
     [refreshDownloads],
@@ -181,10 +186,12 @@ export function useDownloads(downloadQuality: AudioQualityLevel) {
   return {
     downloads,
     downloadDir,
+    localFiles,
     downloadedFiles,
     refreshDownloads,
     downloadSong,
-    downloadMv,
+    downloadMv: manager.mv,
+    cancelDownload: manager.cancel,
     downloadBatch,
     chooseDownloadDir,
     deleteDownloaded,

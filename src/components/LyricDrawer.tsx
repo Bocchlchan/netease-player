@@ -32,16 +32,16 @@ const LYRIC_DISTANCE_CLASSES = [
 interface LyricLayoutCache {
   vpH: number
   listH: number
-  centers: number[]
+  activeCenter: number | null
 }
 
-function computeLyricScrollBounds(layout: LyricLayoutCache, idx: number) {
+function computeLyricScrollBounds(layout: LyricLayoutCache) {
   const introShift = Math.min(44, layout.vpH * 0.08)
   let baseY: number
   if (layout.listH <= layout.vpH * 0.72) {
-    baseY = (layout.vpH - layout.listH) * 0.5 + (idx < 0 ? introShift : 0)
-  } else if (idx >= 0 && idx < layout.centers.length) {
-    baseY = layout.vpH * 0.5 - layout.centers[idx]
+    baseY = (layout.vpH - layout.listH) * 0.5 + (layout.activeCenter === null ? introShift : 0)
+  } else if (layout.activeCenter !== null) {
+    baseY = layout.vpH * 0.5 - layout.activeCenter
   } else {
     baseY = layout.vpH * 0.58
   }
@@ -103,7 +103,7 @@ export function LyricDrawer({
   const resetLyricOffset = usePlayerStore((s) => s.resetLyricOffset)
   const scrapeCurrentSongLyrics = usePlayerStore((s) => s.scrapeCurrentSongLyrics)
   const translateCurrentSongLyrics = usePlayerStore((s) => s.translateCurrentSongLyrics)
-  const seekTo = usePlayerStore((s) => s.seekTo)
+  const seekManually = usePlayerStore((s) => s.seekManually)
   const hasTranslation = lyrics.some((l) => Boolean(l.translation))
   const hasRomaji = lyrics.some((l) => Boolean(l.romaji))
   const canTranslateWithBing = !hasTranslation && needsLyricTranslation(lyrics)
@@ -111,6 +111,7 @@ export function LyricDrawer({
   const [mounted, setMounted] = useState(open)
   const [visible, setVisible] = useState(false)
   const [fxFailedMode, setFxFailedMode] = useState<LyricFxMode | null>(null)
+  if (fxFailedMode && fxFailedMode !== lyricFxMode) setFxFailedMode(null)
   const [memoryBadge, setMemoryBadge] = useState<{
     key: string
     stats: SongMemoryStats | null
@@ -132,7 +133,7 @@ export function LyricDrawer({
 
   const viewportRef = useRef<HTMLDivElement | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
-  const lineRefs = useRef<Array<HTMLDivElement | null>>([])
+  const activeLineRef = useRef<HTMLDivElement | null>(null)
   const wordSpanRefs = useRef<Array<HTMLSpanElement | null>>([])
   const wordProgressCacheRef = useRef<number[]>([])
   const emptyVisibleRef = useRef(false)
@@ -147,19 +148,13 @@ export function LyricDrawer({
   const lastWheelTimeRef = useRef(0)
   const browsingTimerRef = useRef(0)
   const snapNextFrameRef = useRef(true)
-  const layoutCacheRef = useRef<LyricLayoutCache>({ vpH: 0, listH: 0, centers: [] })
+  const layoutCacheRef = useRef<LyricLayoutCache>({ vpH: 0, listH: 0, activeCenter: null })
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     lyricsRef.current = lyrics
-  }, [lyrics])
-
-  useEffect(() => {
     lyricOffsetSecRef.current = lyricOffsetSec
-  }, [lyricOffsetSec])
-
-  useEffect(() => {
     activeIdxRef.current = activeIdx
-  }, [activeIdx])
+  }, [lyrics, lyricOffsetSec, activeIdx])
 
   const memoryKey = open && showLyricMemoryBadge && userId && currentSong && currentSong.id > 0
     ? `${userId}:${currentSong.id}`
@@ -196,18 +191,11 @@ export function LyricDrawer({
     const viewport = viewportRef.current
     const list = listRef.current
     if (!viewport || !list) return
-    const vpH = viewport.clientHeight
-    const listH = list.clientHeight
-    const total = lyricsRef.current.length
-    const centers = new Array<number>(total)
-    for (let i = 0; i < total; i++) {
-      const el = lineRefs.current[i]
-      centers[i] = el ? el.offsetTop + el.clientHeight * 0.5 : 0
-    }
+    const line = activeLineRef.current
     layoutCacheRef.current = {
-      vpH,
-      listH,
-      centers,
+      vpH: viewport.clientHeight,
+      listH: list.clientHeight,
+      activeCenter: line ? line.offsetTop + line.clientHeight * 0.5 : null,
     }
   }, [])
 
@@ -303,6 +291,7 @@ export function LyricDrawer({
   useEffect(() => {
     if (open) {
       const mountId = window.requestAnimationFrame(() => {
+        setFxFailedMode(null)
         setMounted(true)
         window.requestAnimationFrame(() => setVisible(true))
       })
@@ -362,18 +351,21 @@ export function LyricDrawer({
 
   useLayoutEffect(() => {
     if (!mounted) return
-    lineRefs.current.length = lyrics.length
     const activeLine = activeIdx >= 0 ? lyrics[activeIdx] : undefined
     wordSpanRefs.current.length = activeLine?.words?.length ?? 0
     wordProgressCacheRef.current = []
+    if (lyrics.length === 0) {
+      layoutCacheRef.current = { vpH: 0, listH: 0, activeCenter: null }
+      return
+    }
     measureLayout()
     const st = usePlayerStore.getState()
     const adjTime = getLiveAudioPlaybackTime(st.currentTime) + st.lyricOffsetSec
     syncActiveWords(adjTime, true)
-  }, [mounted, visible, activeIdx, lyrics, showTranslation, showRomaji, lyricOffsetSec, measureLayout, syncActiveWords])
+  }, [mounted, visible, activeIdx, lyrics, currentSong?.id, showTranslation, showRomaji, lyricOffsetSec, measureLayout, syncActiveWords])
 
   useEffect(() => {
-    if (!mounted) return
+    if (!mounted || !lyrics.length) return
     const viewport = viewportRef.current
     const list = listRef.current
     if (!viewport || !list || typeof ResizeObserver === 'undefined') return
@@ -470,18 +462,18 @@ export function LyricDrawer({
         activeIdxRef.current = nextIdx
         wordProgressCacheRef.current = []
         setActiveIdx(nextIdx)
+      } else {
+        syncActiveWords(adjTime, false)
       }
-      syncActiveWords(adjTime, false)
 
       const list = listRef.current
       const layout = layoutCacheRef.current
 
-      if (list && layout.vpH > 0) {
+      if (list && layout.vpH > 0 && st.lyrics === lyricsRef.current) {
         if (list !== lastListEl) {
           lastListEl = list
           lastAppliedY = Number.NaN
           snapNextFrameRef.current = true
-          measureLayout()
         }
 
         const isBrowsing = now - lastWheelTimeRef.current <= 900
@@ -490,8 +482,7 @@ export function LyricDrawer({
           if (Math.abs(manualOffsetRef.current) < 0.4) manualOffsetRef.current = 0
         }
 
-        const idx = activeIdxRef.current
-        const { baseY, minY, maxY } = computeLyricScrollBounds(layout, idx)
+        const { baseY, minY, maxY } = computeLyricScrollBounds(layout)
         const targetY = Math.max(minY, Math.min(maxY, baseY + manualOffsetRef.current))
 
         if (snapNextFrameRef.current || Number.isNaN(lastAppliedY)) {
@@ -588,8 +579,7 @@ export function LyricDrawer({
           browsingTimerRef.current = 0
         }, 900)
       }
-      const idx = activeIdxRef.current
-      const { baseY, minY, maxY } = computeLyricScrollBounds(layout, idx)
+      const { baseY, minY, maxY } = computeLyricScrollBounds(layout)
       manualOffsetRef.current = Math.max(
         minY - baseY,
         Math.min(maxY - baseY, manualOffsetRef.current),
@@ -646,7 +636,7 @@ export function LyricDrawer({
             <button
               onClick={() => {
                 notifyAudioClockSeek(songChorus.startSec)
-                seekTo(songChorus.startSec)
+                seekManually(songChorus.startSec)
               }}
               title={`空降副歌（${formatChorusClock(songChorus.startSec)} - ${formatChorusClock(songChorus.endSec)}）`}
               className="h-7 px-2.5 rounded-full inline-flex items-center gap-1 text-[11px] font-medium am-press cursor-pointer transition text-white/65 hover:text-white/95 hover:bg-white/[0.08] focus:outline-none"
@@ -955,9 +945,7 @@ export function LyricDrawer({
                   return (
                     <div
                       key={`${line.time}-${idx}`}
-                      ref={(el) => {
-                        lineRefs.current[idx] = el
-                      }}
+                      ref={active ? activeLineRef : undefined}
                       onClick={() => {
                         const targetTime = Math.max(0, line.time - lyricOffsetSec)
                         manualOffsetRef.current = 0
@@ -970,7 +958,7 @@ export function LyricDrawer({
                         }
                         wordProgressCacheRef.current = []
                         notifyAudioClockSeek(targetTime)
-                        seekTo(targetTime)
+                        seekManually(targetTime)
                       }}
                       onContextMenu={(e) =>
                         openActionMenu(e, [

@@ -228,12 +228,13 @@
     scale 320ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+.am-lyric-line p {
+  overflow-wrap: anywhere;
+}
+
+/* Keep the browser's word boundaries when timing tags split a word. */
 .am-karaoke-word {
-  display: inline-block;
-  white-space: pre-wrap;
-  max-width: 100%;
-  padding-inline: 0.02em;
-  margin-inline: -0.02em;
+  display: inline;
   color: transparent;
   -webkit-background-clip: text;
   background-clip: text;

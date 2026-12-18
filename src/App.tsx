@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useState } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import {
   clearSongListenMemoryCache,
   deleteCloudSong,
@@ -84,7 +84,7 @@ function LoadingView() {
 
 export default function App() {
   const {
-    view, mainRef, loading, runLoader, canGoBack, canGoForward, setView, goBack, goForward,
+    view, mainRef, loading, loadFailed, retry, runLoader, canGoBack, canGoForward, setView, goBack, goForward,
   } = useNavigation('new')
   const [initializing, setInitializing] = useState(true)
   const [activeMvId, setActiveMvId] = useState<number | null>(null)
@@ -106,9 +106,11 @@ export default function App() {
   const [historyDailyDates, setHistoryDailyDates] = useState<string[]>([])
   const [selectedDailyDate, setSelectedDailyDate] = useState<string | null>(null)
   const [loadingHistoryDaily, setLoadingHistoryDaily] = useState(false)
+  const dailyRequest = useRef(0)
   const [fmSongs, setFmSongs] = useState<Song[]>([])
   const [fmMode, setFmMode] = useState<PersonalFmModeId>('DEFAULT')
   const [fmLoading, setFmLoading] = useState(false)
+  const fmRequest = useRef(0)
   const [cloudLibrary, setCloudLibrary] = useState<CloudLibraryResult>({
     songs: [],
     count: 0,
@@ -182,6 +184,8 @@ export default function App() {
     downloads,
     downloadDir,
     downloadedFiles,
+    localFiles,
+    cancelDownload,
     refreshDownloads,
     downloadSong,
     downloadMv,
@@ -272,6 +276,10 @@ export default function App() {
 
   const handleLogout = async () => {
     await logout()
+    dailyRequest.current++
+    fmRequest.current++
+    setLoadingHistoryDaily(false)
+    setFmLoading(false)
     setDailySongs([])
     setHistoryDailyDates([])
     setSelectedDailyDate(null)
@@ -288,30 +296,43 @@ export default function App() {
     }
   }
 
-  const handleLoadFmMode = async (nextMode: PersonalFmModeId, autoPlayFirst = true) => {
-    setFmMode(nextMode)
+  const loadFm = async (nextMode: PersonalFmModeId) => {
+    const request = ++fmRequest.current
+    const songs = await getPersonalFm(nextMode, 3)
+    return () => {
+      if (request !== fmRequest.current) return
+      setFmMode(nextMode)
+      setFmSongs(songs)
+      if (songs.length > 0) void playSong(songs[0], songs, { fmMode: nextMode })
+    }
+  }
+
+  const handleLoadFmMode = async (nextMode: PersonalFmModeId) => {
+    const load = loadFm(nextMode)
+    const request = fmRequest.current
     setFmLoading(true)
     try {
-      const songs = await getPersonalFm(nextMode, 3)
-      setFmSongs(songs)
-      if (autoPlayFirst && songs.length > 0) {
-        void playSong(songs[0], songs, { fmMode: nextMode })
-      }
+      const apply = await load
+      apply()
+    } catch {
+      if (request === fmRequest.current) showToastMessage('加载私人 FM 失败，请稍后重试')
     } finally {
-      setFmLoading(false)
+      if (request === fmRequest.current) setFmLoading(false)
     }
   }
 
   const handleSelectDailyDate = async (date: string | null) => {
+    const request = ++dailyRequest.current
     setSelectedDailyDate(date)
     setLoadingHistoryDaily(true)
     try {
       const songs = date ? await getHistoryRecommendSongs(date) : await getDailyRecommendSongs()
-      setDailySongs(songs)
+      if (request === dailyRequest.current) setDailySongs(songs)
     } catch (err) {
+      if (request !== dailyRequest.current) return
       showToastMessage(err instanceof Error ? err.message : '加载历史日推失败')
     } finally {
-      setLoadingHistoryDaily(false)
+      if (request === dailyRequest.current) setLoadingHistoryDaily(false)
     }
   }
 
@@ -333,7 +354,11 @@ export default function App() {
         break
       case 'following':
         void runLoader(target, async () => {
-          await Promise.all([loadFollowing(), loadFollowedArtists()])
+          const [applyFollowing, applyArtists] = await Promise.all([loadFollowing(), loadFollowedArtists()])
+          return () => {
+            applyFollowing?.()
+            applyArtists()
+          }
         })
         break
       case 'profile':
@@ -341,23 +366,27 @@ export default function App() {
         break
       case 'daily':
         void runLoader(target, async () => {
+          dailyRequest.current++
+          setLoadingHistoryDaily(false)
           setSelectedDailyDate(null)
           const [songs, dates] = await Promise.all([
             getDailyRecommendSongs(),
             getHistoryRecommendDates().catch(() => [] as string[]),
           ])
-          setDailySongs(songs)
-          setHistoryDailyDates(dates)
+          return () => {
+            setDailySongs(songs)
+            setHistoryDailyDates(dates)
+          }
         })
         break
       case 'fm':
-        void runLoader(target, async () => {
-          await handleLoadFmMode(fmMode, true)
-        })
+        setFmLoading(false)
+        void runLoader(target, () => loadFm(fmMode))
         break
       case 'cloud':
         void runLoader(target, async () => {
-          setCloudLibrary(await getCloudLibrary())
+          const library = await getCloudLibrary()
+          return () => setCloudLibrary(library)
         })
         break
       case 'record':
@@ -383,8 +412,7 @@ export default function App() {
   const handleOpenMv = (mvId: number) => {
     if (!mvId) return
     setShowLyrics(false)
-    setActiveMvId(mvId)
-    setView('mv')
+    void runLoader('mv', async () => () => setActiveMvId(mvId), mvId)
   }
 
   const handleOpenUserProfile = (uid: number) => {
@@ -398,10 +426,12 @@ export default function App() {
     const q = (keywordOverride ?? searchInput).trim()
     if (!q) return
     const t = tabOverride ?? searchTab
-    setSearchTab(t)
     await runLoader('search', async () => {
-      setSearchResults(await searchMulti(q, t))
-    })
+      setSearchInput(q)
+      setSearchTab(t)
+      const result = await searchMulti(q, t)
+      return () => setSearchResults(result)
+    }, `${t}:${q}`)
   }
 
   const openSongComments = useCallback(
@@ -596,6 +626,14 @@ export default function App() {
 
   function renderView() {
     if (initializing || loading) return <LoadingView />
+    if (loadFailed) return (
+      <div className="text-center py-20 text-[var(--am-text-muted)]">
+        页面加载失败
+        <button type="button" className="ml-3 cursor-pointer text-[var(--am-accent)]" onClick={() => void retry()}>
+          重试
+        </button>
+      </div>
+    )
     switch (view) {
       case 'new':
         return (
@@ -646,11 +684,10 @@ export default function App() {
         return (
           <LocalMusicView
             downloadDir={downloadDir}
-            downloadedFiles={downloadedFiles}
+            downloadedFiles={localFiles}
             onChooseDownloadDir={chooseDownloadDir}
             onRefreshLocal={refreshDownloads}
             onPlayLocal={playLocalFile}
-            onDeleteFile={deleteDownloaded}
           />
         )
       case 'profile':
@@ -702,6 +739,7 @@ export default function App() {
           <DownloadsView
             downloadQuality={downloadQuality}
             downloads={downloads}
+            onCancelDownload={cancelDownload}
             downloadedFiles={downloadedFiles}
             onGoToSettings={() => setView('settings')}
             onPlayLocal={playLocalFile}
@@ -743,8 +781,8 @@ export default function App() {
             songs={fmSongs}
             fmMode={fmMode}
             fmLoading={fmLoading}
-            onSelectMode={(mode) => void handleLoadFmMode(mode, true)}
-            onRefreshFm={() => void handleLoadFmMode(fmMode, true)}
+            onSelectMode={(mode) => void handleLoadFmMode(mode)}
+            onRefreshFm={() => void handleLoadFmMode(fmMode)}
             onPlayAll={() => {
               if (fmSongs.length > 0) void playSong(fmSongs[0], fmSongs, { fmMode })
             }}

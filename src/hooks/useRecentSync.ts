@@ -32,24 +32,28 @@ export function mergeRecentEntries(
 export function useRecentSync(userId: number | undefined, view: ViewMode, recordType: RecordTab) {
   const [cloudRecentSongs, setCloudRecentSongs] = useState<RecentPlayItem[]>([])
   const lastSyncRef = useRef(0)
+  const syncId = useRef(0)
 
   const syncCloudRecent = useCallback(async (force = false) => {
     const now = Date.now()
     if (!force && now - lastSyncRef.current < 5000) return
     lastSyncRef.current = now
+    const id = ++syncId.current
     try {
       const items = await getRecentPlayedSongs(100)
-      setCloudRecentSongs(items)
+      if (id === syncId.current) setCloudRecentSongs(items)
     } catch {
     }
   }, [])
 
   const applyCloudRecent = useCallback((items: RecentPlayItem[]) => {
+    syncId.current++
     setCloudRecentSongs(items)
     lastSyncRef.current = Date.now()
   }, [])
 
   const clearCloudRecent = useCallback(() => {
+    syncId.current++
     setCloudRecentSongs([])
     lastSyncRef.current = 0
   }, [])

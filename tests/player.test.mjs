@@ -5,7 +5,7 @@ import { createServer } from 'vite'
 // Use the project's TS loader and an in-memory desktop bridge. No account or network required.
 const server = await createServer({
   configFile: false,
-  server: { middlewareMode: true, hmr: false, watch: null },
+  server: { middlewareMode: true, hmr: false, ws: false, watch: null },
   optimizeDeps: { noDiscovery: true },
 })
 after(() => server.close())
@@ -16,6 +16,7 @@ Object.defineProperty(globalThis, 'localStorage', {
   value: {
     getItem: (key) => storage.get(key) ?? null,
     setItem: (key, value) => storage.set(key, value),
+    removeItem: (key) => storage.delete(key),
   },
 })
 const { usePlayerStore: player } = await server.ssrLoadModule('/src/store/playerStore.ts')
@@ -71,6 +72,152 @@ test('单曲循环不预载下一首，顺序播放到末尾回到第一首', ()
   assert.equal(pickNextQueueSong(), null)
   setPlayMode('shuffle')
   assert.notEqual(pickNextQueueSong(), songs[3])
+})
+
+test('自动混音在设置播完暂停、预载歌曲被删除或顺序改变时停止交接', async () => {
+  const { pickNextQueueSong, prepareSongPayload, commitAutoMixTrack, setSleepTimerAfterTrack,
+    clearSleepTimer, reorderQueue, removeFromQueue } = player.getState()
+  const pending = prepareSongPayload(pickNextQueueSong())
+  setSleepTimerAfterTrack()
+  assert.equal(pickNextQueueSong(), null)
+  const prepared = await pending
+  commitAutoMixTrack(prepared, 1)
+  assert.equal(player.getState().currentSong, songs[1])
+  clearSleepTimer()
+  reorderQueue(2, 3)
+  commitAutoMixTrack(prepared, 1)
+  assert.equal(player.getState().currentSong, songs[1])
+  removeFromQueue(3)
+  commitAutoMixTrack(prepared, 1)
+  assert.deepEqual(player.getState().queue.map((song) => song.id), [1, 2, 4])
+  assert.equal(player.getState().currentSong, songs[1])
+  assert.equal(pickNextQueueSong(), songs[3])
+})
+
+test('长队列续播保留当前歌曲和前后顺序，清空后不再恢复', async () => {
+  const list = Array.from({ length: 160 }, (_, i) => ({ id: i + 1, name: 'Song ' + (i + 1) }))
+  const { playSong, restoreLastSession, clearQueue, nextSong, removeFromQueue } = player.getState()
+  await playSong(list[120], list)
+  player.setState({ currentSong: null, queue: [], currentIndex: -1, autoPlayLast: true })
+  restoreLastSession()
+  assert.equal(player.getState().currentIndex, 120)
+  assert.equal(player.getState().queue.length, 160)
+  removeFromQueue(3)
+  assert.equal(player.getState().currentSong.id, 121)
+  await nextSong()
+  assert.equal(player.getState().currentSong.id, 122)
+  clearQueue()
+  restoreLastSession()
+  assert.equal(player.getState().currentSong, null)
+  assert.deepEqual(player.getState().queue, [])
+})
+
+test('兼容老版本漏掉当前歌曲的队列，保存空间不足时保留相邻曲目', async () => {
+  const { saveLastSession, loadLastSession } = await server.ssrLoadModule('/src/store/player/persistence.ts')
+  const key = 'netease_player_last_session'
+  storage.set(key, JSON.stringify({ song: songs[3], queue: songs.slice(0, 2) }))
+  assert.deepEqual(loadLastSession().queue, [songs[3], songs[0], songs[1]])
+  const list = Array.from({ length: 200 }, (_, i) => ({ id: i + 1, name: 'Song ' + (i + 1) }))
+  const set = localStorage.setItem
+  try {
+    localStorage.setItem = (k, v) => {
+      if (JSON.parse(v).queue.length > 100) throw new Error('quota')
+      set(k, v)
+    }
+    saveLastSession(list[155], list)
+    const { queue } = loadLastSession()
+    const index = queue.findIndex((item) => item.id === 156)
+    assert.equal(queue[index - 1].id, 155)
+    assert.equal(queue[index + 1].id, 157)
+  } finally {
+    localStorage.setItem = set
+  }
+})
+
+test('播放队列外的本地文件时，移除队列项保持音源和标题一致，末尾正确停止', async () => {
+  const { playLocalFile, removeFromQueue, nextSong } = player.getState()
+  player.setState({ autoScrapeLyricEnabled: false })
+  playLocalFile('D:/a.mp3', 'Local A', 'Artist', 'mp3', 100)
+  const { currentSong, audioUrl } = player.getState()
+  assert.equal(player.getState().currentIndex, -1)
+  for (const i of [3, 1, 0, 0]) {
+    removeFromQueue(i)
+    assert.equal(player.getState().currentSong, currentSong)
+    assert.equal(player.getState().audioUrl, audioUrl)
+  }
+  await nextSong(true)
+  assert.equal(player.getState().isPlaying, false)
+  playLocalFile('D:/b.mp3', 'Local B', 'Artist', 'mp3', 100)
+  assert.equal(player.getState().playNext(songs[0]), 'added')
+  assert.equal(player.getState().currentSong.name, 'Local B')
+  await nextSong(true)
+  assert.equal(player.getState().currentSong.id, songs[0].id)
+})
+
+test('本地歌词偏移按文件分别保存，可独立重置', () => {
+  const { playLocalFile, adjustLyricOffset, resetLyricOffset } = player.getState()
+  player.setState({ autoScrapeLyricEnabled: false })
+  const local = (path) => playLocalFile(path, 'Song', 'Singer', 'mp3', 100)
+  local('D:/A/song.mp3')
+  adjustLyricOffset(1.5)
+  local('D:/B/song.mp3')
+  assert.equal(player.getState().lyricOffsetSec, 0)
+  adjustLyricOffset(-1)
+  resetLyricOffset()
+  local('d:\\a\\song.mp3')
+  assert.equal(player.getState().lyricOffsetSec, 1.5)
+})
+
+test('加载中切换音质不会丢失歌词或被旧地址覆盖，后续切换保留跳转和暂停', async () => {
+  const { playSong, setQuality, seekManually, togglePlay } = player.getState()
+  const first = Promise.withResolvers()
+  const stream = (level) => ({ data: [{ url: 'https://example.invalid/' + level, type: 'flac', level }] })
+  window.electronAPI.neteasePost = (path) => path.includes('/player/url/') ? first.promise : mockPost(path)
+  const load = playSong(songs[0], songs)
+  window.electronAPI.neteasePost = (path) => path.includes('/player/url/') ? stream('lossless') : mockPost(path)
+  await setQuality('lossless')
+  first.resolve(stream('exhigh'))
+  await load
+  assert.equal(player.getState().actualLevel, 'lossless')
+  assert.equal(player.getState().lyrics[0].text, '测试歌词')
+  assert.equal(player.getState().isPlaying, true)
+  const second = Promise.withResolvers()
+  window.electronAPI.neteasePost = () => second.promise
+  player.setState({ currentTime: 21 })
+  const change = setQuality('hires')
+  togglePlay()
+  seekManually(52)
+  second.resolve(stream('hires'))
+  await change
+  assert.equal(player.getState().pendingSeekTime, 52)
+  assert.equal(player.getState().isPlaying, false)
+  assert.equal(player.getState().actualLevel, 'hires')
+  const event = player.getState().manualSeekEvent
+  assert.equal(event.time, 52)
+  player.getState().seekTo(65)
+  assert.equal(player.getState().pendingSeekTime, 65)
+  assert.equal(player.getState().manualSeekEvent, event)
+})
+
+test('播放上报只统计实际聆听时间，忽略跳转、停顿和重复结束', async () => {
+  const { createPlayReports } = await server.ssrLoadModule('/src/store/player/playReports.ts')
+  const starts = []
+  const ends = []
+  const reports = createPlayReports(async (id) => starts.push(id), async (...args) => ends.push(args))
+  const sample = (time, now, playbackRate = 1) => reports.sample({ currentTime: time, playbackRate }, now * 1000)
+  reports.select(songs[0], 0, 0)
+  sample(12, 12)
+  assert.deepEqual(ends, [])
+  sample(140, 13)
+  sample(140, 40)
+  sample(146, 43, 2)
+  reports.select(songs[1], 0, 44000)
+  reports.anchor(100, 44000)
+  sample(105, 49)
+  reports.finish()
+  reports.finish()
+  assert.deepEqual(starts, [1, 2])
+  assert.deepEqual(ends, [[1, '', 15], [2, '', 5]])
 })
 
 test('手动选歌和 AutoMix 交接使用一致的音质、歌词与历史记录', async () => {
@@ -293,4 +440,25 @@ test('双人房只上报在线歌曲，退出后不再发送本地播放指令',
   assert.deepEqual(reports.map((report) => report.commandType), ['PLAY', 'REPLACE', 'GOTO'])
   assert.deepEqual(reports[1].displayList, ['1', '2', '3', '4'])
   assert.equal(reports[2].progress, 3200)
+})
+
+test('双人房的手动跳转只上报最后位置，远端校准不会回传', async (t) => {
+  const reports = []
+  const timers = new Map()
+  window.setTimeout = (fn) => { timers.set(fn, fn); return fn }
+  window.clearTimeout = (fn) => timers.delete(fn)
+  window.electronAPI.neteaseEapiPost = (_host, _path, params) => {
+    reports.push(JSON.parse(params.commandInfo))
+    return { code: 200 }
+  }
+  const session = createLegacyRoomSync('legacy', 1)
+  t.after(session.subscribe())
+  player.getState().seekTo(5)
+  assert.equal(timers.size, 0)
+  player.getState().seekManually(12)
+  player.getState().seekManually(34.5)
+  assert.equal(timers.size, 1)
+  for (const timer of timers.values()) timer()
+  await Promise.resolve()
+  assert.deepEqual(reports.map(({ commandType, progress }) => [commandType, progress]), [['PROGRESS', 34500]])
 })
