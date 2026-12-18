@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
-export interface SegmentedTabItem<T extends string | number> {
+interface SegmentedTabItem<T extends string | number> {
   value: T
   label: ReactNode
 }
 
-export interface SegmentedTabsProps<T extends string | number> {
+interface SegmentedTabsProps<T extends string | number> {
   items: ReadonlyArray<SegmentedTabItem<T>>
   value: T
   onChange: (value: T) => void

@@ -2,7 +2,7 @@ import type React from 'react'
 import { create } from 'zustand'
 import { showToastMessage } from './toastStore'
 
-export interface CopyMenuItem {
+interface CopyMenuItem {
   label: string
   value: string
   toastLabel?: string

@@ -33,6 +33,39 @@ function formatTime(sec: number): string {
   return `${m}:${String(s).padStart(2, '0')}`
 }
 
+function PlaybackTime({ remaining = false }: { remaining?: boolean }) {
+  const time = usePlayerStore((s) => remaining ? Math.max(0, s.duration - s.currentTime) : s.currentTime)
+  return (remaining ? '-' : '') + formatTime(time)
+}
+
+function PlaybackProgress({ handleSeek }: { handleSeek: React.ChangeEventHandler<HTMLInputElement> }) {
+  const currentTime = usePlayerStore((s) => s.currentTime)
+  const duration = usePlayerStore((s) => s.duration)
+  const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0
+  return (
+    <div
+      onClick={(e) => e.stopPropagation()}
+      className="absolute left-9 right-0 bottom-0 h-[2px] bg-[var(--am-slider-track)]"
+    >
+      <div
+        className="h-full bg-[var(--am-accent)] transition-all duration-150 relative"
+        style={{ width: `${progressPct}%` }}
+      >
+        <span className="absolute right-0 -top-[2px] w-[2px] h-[6px] rounded-full bg-[var(--am-text-primary)]" />
+      </div>
+      <input
+        type="range"
+        min={0}
+        max={duration || 0}
+        step={0.5}
+        value={currentTime}
+        onChange={handleSeek}
+        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+      />
+    </div>
+  )
+}
+
 interface TopPlayerBarProps {
   showQueue: boolean
   showListenTogether?: boolean
@@ -75,25 +108,23 @@ export function PlayerBar({
   const [showQualityMenu, setShowQualityMenu] = useState(false)
   const [isMaximized, setIsMaximized] = useState(false)
 
+  const currentSong = usePlayerStore((s) => s.currentSong)
+  const isPlaying = usePlayerStore((s) => s.isPlaying)
+  const isLoadingUrl = usePlayerStore((s) => s.isLoadingUrl)
+  const volume = usePlayerStore((s) => s.volume)
+  const playMode = usePlayerStore((s) => s.playMode)
+  const quality = usePlayerStore((s) => s.quality)
+  const actualLevel = usePlayerStore((s) => s.actualLevel)
+  const audioInfo = usePlayerStore((s) => s.audioInfo)
+  const availableQualities = usePlayerStore((s) => s.availableQualities)
   const {
-    currentSong,
-    isPlaying,
-    isLoadingUrl,
-    currentTime,
-    duration,
-    volume,
-    playMode,
-    quality,
-    actualLevel,
-    audioInfo,
-    availableQualities,
     togglePlay,
     nextSong,
     prevSong,
     setVolume,
     setPlayMode,
     setQuality,
-  } = usePlayerStore()
+  } = usePlayerStore.getState()
 
   const {
     deck0Ref,
@@ -114,7 +145,6 @@ export function PlayerBar({
   }, [])
 
   const cover = currentSong ? getSongCover(currentSong, '100y100') : ''
-  const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0
   const displayLevel = currentSong && actualLevel ? actualLevel : quality
   const currentQualityLabel =
     QUALITY_OPTIONS.find((q) => q.value === displayLevel)?.shortLabel ??
@@ -318,7 +348,7 @@ export function PlayerBar({
             <Shuffle className="w-2.5 h-2.5" />
           </button>
           <span className="text-[9.5px] leading-none text-[var(--am-text-muted)] tabular-nums">
-            {currentSong ? formatTime(currentTime) : '0:00'}
+            {currentSong ? <PlaybackTime /> : '0:00'}
           </span>
         </div>
 
@@ -421,7 +451,7 @@ export function PlayerBar({
             )}
           </button>
           <span className="text-[9.5px] leading-none text-[var(--am-text-muted)] tabular-nums">
-            {currentSong ? `-${formatTime(Math.max(0, duration - currentTime))}` : '0:00'}
+            {currentSong ? <PlaybackTime remaining /> : '0:00'}
           </span>
         </div>
 
@@ -444,26 +474,7 @@ export function PlayerBar({
           )}
         </div>
 
-        <div
-          onClick={(e) => e.stopPropagation()}
-          className="absolute left-9 right-0 bottom-0 h-[2px] bg-[var(--am-slider-track)]"
-        >
-          <div
-            className="h-full bg-[var(--am-accent)] transition-all duration-150 relative"
-            style={{ width: `${progressPct}%` }}
-          >
-            <span className="absolute right-0 -top-[2px] w-[2px] h-[6px] rounded-full bg-[var(--am-text-primary)]" />
-          </div>
-          <input
-            type="range"
-            min={0}
-            max={duration || 0}
-            step={0.5}
-            value={currentTime}
-            onChange={handleSeek}
-            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-          />
-        </div>
+        <PlaybackProgress handleSeek={handleSeek} />
       </div>
 
       <div className="z-10 justify-self-end flex items-center gap-2 min-w-0 relative">

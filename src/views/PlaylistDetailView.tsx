@@ -1,0 +1,367 @@
+import { useMemo, useState } from 'react'
+import {
+  CheckSquare,
+  Download,
+  FolderPlus,
+  Heart,
+  HeartPulse,
+  MessageSquare,
+  Pencil,
+  Play,
+  Search,
+  Share2,
+  Shuffle,
+  Trash2,
+} from 'lucide-react'
+import {
+  getSongArtists,
+  getSongDurationMs,
+  normalizeImgUrl,
+  type PlaylistDetail,
+  type Song,
+} from '../api/netease'
+import type { CommentTarget } from '../components/CommentDrawer'
+import { SegmentedTabs } from '../components/SegmentedTabs'
+import type { ShareTarget } from '../components/ShareModal'
+import { SmoothImage } from '../components/SmoothImage'
+import type { RenderSongListFn } from './types'
+
+export function PlaylistDetailView({
+  activePlaylist,
+  isLikedPlaylist,
+  isOwnedPlaylist,
+  isHeartbeatMode,
+  startingHeartbeat,
+  onPlaySongs,
+  onStartHeartbeat,
+  onToggleSubscribePlaylist,
+  onEditPlaylist,
+  onDeletePlaylist,
+  onRemoveSongsFromPlaylist,
+  onAddSongsToPlaylist,
+  onDownloadAll,
+  onShare,
+  onOpenComments,
+  renderSongList,
+}: {
+  activePlaylist: PlaylistDetail
+  isLikedPlaylist: boolean
+  isOwnedPlaylist: boolean
+  isHeartbeatMode: boolean
+  startingHeartbeat: boolean
+  onPlaySongs: (song: Song, queue: Song[]) => void
+  onStartHeartbeat: () => void
+  onToggleSubscribePlaylist: (playlist: PlaylistDetail) => void
+  onEditPlaylist: (playlist: PlaylistDetail) => void
+  onDeletePlaylist: (playlist: PlaylistDetail) => void
+  onRemoveSongsFromPlaylist: (playlistId: number, songs: Song[]) => void
+  onAddSongsToPlaylist: (songs: Song[]) => void
+  onDownloadAll: (songs: Song[]) => void
+  onShare: (target: ShareTarget) => void
+  onOpenComments: (target: CommentTarget) => void
+  renderSongList: RenderSongListFn
+}) {
+  const [filterText, setFilterText] = useState('')
+  const [sortBy, setSortBy] = useState<'default' | 'name' | 'artist' | 'duration'>('default')
+  const [batchMode, setBatchMode] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
+
+  const displayedTracks = useMemo(() => {
+    const q = filterText.trim().toLowerCase()
+    const filtered = q
+      ? activePlaylist.tracks.filter((s) => {
+          const name = s.name.toLowerCase()
+          const artists = getSongArtists(s).toLowerCase()
+          const album = (s.al?.name ?? s.album?.name ?? '').toLowerCase()
+          return name.includes(q) || artists.includes(q) || album.includes(q)
+        })
+      : activePlaylist.tracks
+    if (sortBy === 'default') return filtered
+    const copy = [...filtered]
+    if (sortBy === 'name') {
+      copy.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
+    } else if (sortBy === 'artist') {
+      copy.sort((a, b) => getSongArtists(a).localeCompare(getSongArtists(b), 'zh-CN'))
+    } else if (sortBy === 'duration') {
+      copy.sort((a, b) => getSongDurationMs(b) - getSongDurationMs(a))
+    }
+    return copy
+  }, [activePlaylist.tracks, filterText, sortBy])
+
+  const selectedSongs = useMemo(
+    () => displayedTracks.filter((s) => selectedIds.has(s.id)),
+    [displayedTracks, selectedIds],
+  )
+
+  const toggleSelect = (songId: number) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(songId)) next.delete(songId)
+      else next.add(songId)
+      return next
+    })
+  }
+
+  return (
+    <div className="w-full">
+      <div className="flex flex-col sm:flex-row sm:items-end gap-7 mb-6">
+        <SmoothImage
+          src={normalizeImgUrl(activePlaylist.coverImgUrl, '400y400')}
+          alt={activePlaylist.name}
+          priority="high"
+          wrapperClassName="w-56 h-56 rounded-2xl ring-1 ring-[var(--am-border)] shrink-0"
+          className="w-full h-full object-cover"
+        />
+        <div className="min-w-0 pb-1 flex-1">
+          <h1 className="text-[26px] sm:text-[30px] font-bold text-[var(--am-text-primary)] tracking-[-0.02em] leading-snug">
+            {activePlaylist.name}
+          </h1>
+          <div className="flex flex-wrap items-center gap-2 text-[13px] mt-1.5">
+            <span className="text-[var(--am-accent)] font-medium">
+              {activePlaylist.creator?.nickname ?? '网易云歌单'}
+            </span>
+            <span className="text-[var(--am-text-faint)]">·</span>
+            <span className="text-[var(--am-text-muted)] tabular-nums">
+              {activePlaylist.tracks.length} 首歌曲
+            </span>
+            {(activePlaylist.tags ?? []).map((tag) => (
+              <span
+                key={tag}
+                className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)] text-[var(--am-text-muted)]"
+              >
+                {tag}
+              </span>
+            ))}
+          </div>
+          <p className="text-xs text-[var(--am-text-muted)] leading-relaxed mt-2.5 line-clamp-2 max-w-2xl">
+            {activePlaylist.description || '暂无简介'}
+          </p>
+          <div className="mt-5 flex flex-wrap items-center gap-2.5">
+            <button
+              onClick={() => {
+                if (displayedTracks.length > 0) {
+                  onPlaySongs(displayedTracks[0], displayedTracks)
+                }
+              }}
+              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[var(--am-accent)] hover:brightness-110 text-[13px] font-semibold text-[var(--am-accent-fg)] shadow-sm am-press cursor-pointer"
+            >
+              <Play className="w-3.5 h-3.5 fill-current" /> 播放
+            </button>
+            <button
+              onClick={() => {
+                if (displayedTracks.length > 0) {
+                  const rand = Math.floor(Math.random() * displayedTracks.length)
+                  onPlaySongs(displayedTracks[rand], displayedTracks)
+                }
+              }}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-[13px] font-semibold text-[var(--am-text-primary)] am-press cursor-pointer"
+            >
+              <Shuffle className="w-3.5 h-3.5 text-[var(--am-accent)]" /> 随机播放
+            </button>
+            {isLikedPlaylist && (
+              <button
+                onClick={onStartHeartbeat}
+                disabled={startingHeartbeat}
+                className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-[13px] font-semibold am-press cursor-pointer disabled:opacity-60 ${
+                  isHeartbeatMode
+                    ? 'bg-[rgba(var(--am-accent-rgb),0.16)] text-[var(--am-accent)] border border-[rgba(var(--am-accent-rgb),0.4)]'
+                    : 'bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-[var(--am-text-primary)]'
+                }`}
+              >
+                <HeartPulse
+                  className={`w-3.5 h-3.5 text-[var(--am-accent)] ${
+                    startingHeartbeat ? 'animate-pulse' : ''
+                  }`}
+                />
+                {isHeartbeatMode ? '心动模式已开启' : '心动模式'}
+              </button>
+            )}
+            {isOwnedPlaylist ? (
+              !isLikedPlaylist && (
+                <>
+                  <button
+                    onClick={() => onEditPlaylist(activePlaylist)}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-[13px] font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer"
+                  >
+                    <Pencil className="w-3.5 h-3.5" /> 编辑歌单
+                  </button>
+                  <button
+                    onClick={() => onDeletePlaylist(activePlaylist)}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--am-bg-surface)] hover:bg-rose-500/15 hover:text-rose-500 border border-[var(--am-border)] text-[13px] font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> 删除
+                  </button>
+                </>
+              )
+            ) : (
+              <button
+                onClick={() => onToggleSubscribePlaylist(activePlaylist)}
+                className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-[13px] font-semibold am-press cursor-pointer ${
+                  activePlaylist.subscribed
+                    ? 'bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)] border border-[rgba(var(--am-accent-rgb),0.3)]'
+                    : 'bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-[var(--am-text-secondary)]'
+                }`}
+              >
+                <Heart className={`w-3.5 h-3.5 ${activePlaylist.subscribed ? 'fill-current' : ''}`} />
+                {activePlaylist.subscribed ? '已收藏歌单' : '收藏歌单'}
+              </button>
+            )}
+            <button
+              onClick={() => onDownloadAll(displayedTracks)}
+              disabled={displayedTracks.length === 0}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-[13px] font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer disabled:opacity-50"
+            >
+              <Download className="w-3.5 h-3.5" /> 下载全部
+            </button>
+            <button
+              onClick={() =>
+                onShare({
+                  type: 'playlist',
+                  id: activePlaylist.id,
+                  title: activePlaylist.name,
+                  subtitle: activePlaylist.creator?.nickname,
+                  cover: activePlaylist.coverImgUrl ?? activePlaylist.picUrl,
+                  url: `https://music.163.com/#/playlist?id=${activePlaylist.id}`,
+                })
+              }
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-[13px] font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer"
+            >
+              <Share2 className="w-3.5 h-3.5" /> 分享
+            </button>
+            <button
+              onClick={() =>
+                onOpenComments({
+                  type: 'playlist',
+                  id: activePlaylist.id,
+                  title: activePlaylist.name,
+                  subtitle: activePlaylist.creator?.nickname,
+                })
+              }
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-[13px] font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer"
+            >
+              <MessageSquare className="w-3.5 h-3.5" /> 评论
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-[var(--am-text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={filterText}
+              onChange={(e) => setFilterText(e.target.value)}
+              placeholder="搜索歌单内歌曲..."
+              className="w-52 h-8 bg-[var(--am-bg-surface)] border border-[var(--am-border)] rounded-lg pl-8 pr-3 text-xs text-[var(--am-text-primary)] placeholder:text-[var(--am-text-faint)] focus:outline-none focus:ring-1 focus:ring-[var(--am-accent)]"
+            />
+          </div>
+          <SegmentedTabs<'default' | 'name' | 'artist' | 'duration'>
+            items={[
+              { value: 'default', label: '默认' },
+              { value: 'name', label: '歌名' },
+              { value: 'artist', label: '歌手' },
+              { value: 'duration', label: '时长' },
+            ]}
+            value={sortBy}
+            onChange={setSortBy}
+            size="sm"
+            ariaLabel="歌单排序"
+          />
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setBatchMode((v) => !v)
+              setSelectedIds(new Set())
+            }}
+            className={`h-8 px-3 rounded-lg inline-flex items-center gap-1.5 text-xs font-medium am-press cursor-pointer border transition ${
+              batchMode
+                ? 'bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)] border-[rgba(var(--am-accent-rgb),0.3)]'
+                : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] border-[var(--am-border)] hover:text-[var(--am-text-primary)]'
+            }`}
+          >
+            <CheckSquare className="w-3.5 h-3.5" />
+            <span>{batchMode ? '退出批量' : '批量操作'}</span>
+          </button>
+        </div>
+      </div>
+
+      {batchMode && (
+        <div className="mb-3 px-3.5 py-2 rounded-xl bg-[var(--am-bg-surface)] border border-[var(--am-border)] flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                if (selectedIds.size === displayedTracks.length) {
+                  setSelectedIds(new Set())
+                } else {
+                  setSelectedIds(new Set(displayedTracks.map((s) => s.id)))
+                }
+              }}
+              className="font-medium text-[var(--am-accent)] hover:opacity-80 cursor-pointer"
+            >
+              {selectedIds.size === displayedTracks.length && displayedTracks.length > 0
+                ? '取消全选'
+                : `全选 (${displayedTracks.length})`}
+            </button>
+            <span className="text-[var(--am-text-muted)]">已选 {selectedSongs.length} 首</span>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              disabled={selectedSongs.length === 0}
+              onClick={() => {
+                if (selectedSongs.length > 0) onPlaySongs(selectedSongs[0], selectedSongs)
+              }}
+              className="h-7 px-2.5 rounded-md bg-[var(--am-accent)] text-[var(--am-accent-fg)] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
+            >
+              <Play className="w-3 h-3 fill-current" /> 播放选中
+            </button>
+            <button
+              type="button"
+              disabled={selectedSongs.length === 0}
+              onClick={() => onAddSongsToPlaylist(selectedSongs)}
+              className="h-7 px-2.5 rounded-md bg-[var(--am-bg-main)] border border-[var(--am-border)] text-[var(--am-text-primary)] font-medium inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
+            >
+              <FolderPlus className="w-3 h-3" /> 收藏到歌单
+            </button>
+            <button
+              type="button"
+              disabled={selectedSongs.length === 0}
+              onClick={() => onDownloadAll(selectedSongs)}
+              className="h-7 px-2.5 rounded-md bg-[var(--am-bg-main)] border border-[var(--am-border)] text-[var(--am-text-primary)] font-medium inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
+            >
+              <Download className="w-3 h-3" /> 下载选中
+            </button>
+            {isOwnedPlaylist && (
+              <button
+                type="button"
+                disabled={selectedSongs.length === 0}
+                onClick={() => {
+                  onRemoveSongsFromPlaylist(activePlaylist.id, selectedSongs)
+                  setSelectedIds(new Set())
+                }}
+                className="h-7 px-2.5 rounded-md bg-rose-500/15 text-rose-500 font-medium inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
+              >
+                <Trash2 className="w-3 h-3" /> 移出歌单
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {renderSongList(displayedTracks, undefined, undefined, {
+        selectable: batchMode,
+        selectedIds,
+        onToggleSelect: toggleSelect,
+        onRemoveFromPlaylist: isOwnedPlaylist
+          ? (song) => onRemoveSongsFromPlaylist(activePlaylist.id, [song])
+          : undefined,
+      })}
+    </div>
+  )
+}

@@ -1,4 +1,4 @@
-export interface LyricWord {
+interface LyricWord {
   start: number
   duration: number
   text: string

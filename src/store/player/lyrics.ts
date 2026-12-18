@@ -1,0 +1,189 @@
+import { getSongArtists, type Song } from '../../api/types'
+import type { LyricLine } from '../../core/lyricParser'
+import {
+  hasScrapableSources, scrapeLyricsForSong, type LyricScrapeNotifyMode, type LyricScrapeResult,
+} from '../../core/lyricScraper'
+import { needsLyricTranslation, translateLyricsWithBing } from '../../core/lyricTranslator'
+import { showToastMessage } from '../toastStore'
+import type { PlayerGet, PlayerSet, PlayerState } from './types'
+
+function dispatchLyricFoundNotification(
+  song: Song,
+  result: LyricScrapeResult,
+  mode: LyricScrapeNotifyMode,
+): void {
+  const detail = result.hasTranslation ? `${result.sourceLabel} · 含翻译` : result.sourceLabel
+  showToastMessage(`已为《${song.name}》找到歌词（${detail}）`)
+
+  if ((mode === 'smart' || mode === 'system') && window.electronAPI?.showNotification) {
+    const artist = getSongArtists(song)
+    const body = `${song.name}${artist && artist !== '未知歌手' ? ` — ${artist}` : ''}\n来源：${detail}`
+    void window.electronAPI.showNotification({
+      title: 'cTunes · 已找到歌词',
+      body,
+      onlyWhenUnfocused: mode === 'smart',
+    })
+  }
+}
+
+export function createLyricSession(set: PlayerSet, get: PlayerGet) {
+  let lyricSessionSeq = 0
+  let activeLocalFilePath: string | null = null
+  let activePureMusicFlag = false
+
+  function reset(lyrics: LyricLine[] = [], pureMusic = false, filePath: string | null = null) {
+    lyricSessionSeq += 1
+    activeLocalFilePath = filePath
+    activePureMusicFlag = pureMusic
+    return {
+      lyrics,
+      isScrapingLyric: false,
+      isTranslatingLyric: false,
+      scrapedLyricSource: null,
+      bingTranslated: false,
+    }
+  }
+
+  function autoTranslate() {
+    const state = get()
+    if (state.showTranslation && state.autoTranslateLyricEnabled && state.lyrics.length > 0) {
+      void state.translateCurrentSongLyrics()
+    }
+  }
+
+  function autoScrape() {
+    const state = get()
+    if (state.currentSong && !activePureMusicFlag && state.autoScrapeLyricEnabled &&
+        !state.isScrapingLyric && !state.isLoadingUrl && state.lyrics.length === 0) {
+      void state.scrapeCurrentSongLyrics()
+    }
+  }
+
+  function onTrackReady() {
+    if (get().lyrics.length) autoTranslate()
+    else autoScrape()
+  }
+
+  const actions: Pick<PlayerState, 'scrapeCurrentSongLyrics' | 'translateCurrentSongLyrics'> = {
+    scrapeCurrentSongLyrics: async (options) => {
+      const force = Boolean(options?.force)
+      const allowNotify = options?.notify !== false
+      const st = get()
+      const targetSong = st.currentSong
+      if (!targetSong) return false
+      if (!hasScrapableSources(st.lyricScrapeSources)) {
+        if (force) showToastMessage('请先在设置中至少启用一个刮削来源')
+        return false
+      }
+
+      if (st.isScrapingLyric && !force) return false
+      const expectedSeq = force ? ++lyricSessionSeq : lyricSessionSeq
+      const expectedSongId = targetSong.id
+      const filePath = targetSong.id < 0 ? activeLocalFilePath : null
+
+      set({ isScrapingLyric: true, isTranslatingLyric: false })
+      try {
+        if (targetSong.id < 0 && get().duration <= 0) {
+          await new Promise((resolve) => window.setTimeout(resolve, 90))
+          if (lyricSessionSeq !== expectedSeq || get().currentSong?.id !== expectedSongId) {
+            return false
+          }
+        }
+
+        const latest = get()
+        const result = await scrapeLyricsForSong(targetSong, {
+          filePath,
+          durationSec: latest.duration,
+          sources: latest.lyricScrapeSources,
+          force,
+        })
+
+        const currentState = get()
+        if (lyricSessionSeq !== expectedSeq || currentState.currentSong?.id !== expectedSongId) {
+          return false
+        }
+
+        if (result && result.lyrics.length > 0) {
+          activePureMusicFlag = false
+          set({
+            lyrics: result.lyrics,
+            isScrapingLyric: false,
+            scrapedLyricSource: result.sourceLabel,
+            bingTranslated: false,
+          })
+          if (allowNotify && (currentState.lyricScrapeNotifyEnabled || force)) {
+            dispatchLyricFoundNotification(targetSong, result, currentState.lyricScrapeNotifyMode)
+          }
+          if (!result.hasTranslation) autoTranslate()
+          return true
+        }
+
+        set({ isScrapingLyric: false })
+        if (force) {
+          showToastMessage(`未找到《${targetSong.name}》的可用歌词`)
+        }
+        return false
+      } catch {
+        if (lyricSessionSeq !== expectedSeq || get().currentSong?.id !== expectedSongId) return false
+        set({ isScrapingLyric: false })
+        if (force) {
+          showToastMessage('歌词刮削失败，请稍后重试')
+        }
+        return false
+      }
+    },
+
+    translateCurrentSongLyrics: async (options) => {
+      const manual = Boolean(options?.manual)
+      const st = get()
+      const targetSong = st.currentSong
+      if (!targetSong || st.lyrics.length === 0) return false
+      if (!needsLyricTranslation(st.lyrics)) {
+        if (manual) showToastMessage('当前歌词已有译文或无需翻译')
+        return false
+      }
+      if (st.isTranslatingLyric) return false
+
+      const expectedSeq = lyricSessionSeq
+      const expectedSongId = targetSong.id
+      const sourceLyrics = st.lyrics
+
+      set({ isTranslatingLyric: true })
+      try {
+        const translated = await translateLyricsWithBing(sourceLyrics, String(expectedSongId))
+        const latest = get()
+        if (lyricSessionSeq !== expectedSeq || latest.currentSong?.id !== expectedSongId) {
+          return false
+        }
+        if (translated && translated.translatedCount > 0) {
+          set({
+            lyrics: translated.lyrics,
+            isTranslatingLyric: false,
+            bingTranslated: true,
+          })
+          if (manual) {
+            if (!latest.showTranslation) {
+              latest.setShowTranslation(true)
+            }
+            showToastMessage(`已通过必应翻译补充 ${translated.translatedCount} 句译文`)
+          }
+          return true
+        }
+        set({ isTranslatingLyric: false })
+        if (manual) {
+          showToastMessage('必应翻译暂未获取到可用译文')
+        }
+        return false
+      } catch {
+        if (lyricSessionSeq !== expectedSeq || get().currentSong?.id !== expectedSongId) return false
+        set({ isTranslatingLyric: false })
+        if (manual) {
+          showToastMessage('必应翻译失败，请稍后重试')
+        }
+        return false
+      }
+    },
+  }
+
+  return { actions, reset, onTrackReady, autoScrape, autoTranslate }
+}

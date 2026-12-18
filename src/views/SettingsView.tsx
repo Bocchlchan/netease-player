@@ -26,7 +26,7 @@ import {
   type VideoDecodeMode,
 } from '../api/netease'
 import { SegmentedTabs } from '../components/SegmentedTabs'
-import type { ResolvedTheme, ThemeMode } from '../store/playerStore'
+import { usePlayerStore, type ThemeMode } from '../store/playerStore'
 import { showToastMessage } from '../store/toastStore'
 
 type SettingsSection = 'appearance' | 'playback' | 'downloads' | 'system' | 'about'
@@ -192,35 +192,10 @@ function QualitySelect({
 }
 
 interface SettingsViewProps {
-  quality: AudioQualityLevel
-  downloadQuality: AudioQualityLevel
   downloadDir: string
-  themeMode: ThemeMode
-  resolvedTheme: ResolvedTheme
-  adaptiveThemeEnabled: boolean
-  autoPlayLast: boolean
-  showTranslation: boolean
-  showSpectrum: boolean
-  automixEnabled: boolean
-  mvMiniWindowEnabled: boolean
   desktopLyricOpen: boolean
-  autoScrapeLyricEnabled: boolean
-  lyricScrapeNotifyEnabled: boolean
-  autoTranslateLyricEnabled: boolean
-  onSelectQuality: (q: AudioQualityLevel) => void
-  onSelectDownloadQuality: (q: AudioQualityLevel, label: string) => void
   onChooseDownloadDir: () => void
-  onSelectThemeMode: (mode: ThemeMode) => void
-  onToggleAdaptiveTheme: () => void
-  onToggleAutoPlayLast: () => void
-  onToggleShowTranslation: () => void
-  onToggleShowSpectrum: () => void
-  onToggleAutomix: () => void
-  onToggleMvMiniWindow: () => void
   onToggleDesktopLyric: () => void
-  onToggleAutoScrapeLyric: () => void
-  onToggleLyricScrapeNotify: () => void
-  onToggleAutoTranslateLyric: () => void
 }
 
 function formatBytes(bytes: number): string {
@@ -230,36 +205,79 @@ function formatBytes(bytes: number): string {
 }
 
 export function SettingsView({
-  quality,
-  downloadQuality,
   downloadDir,
-  themeMode,
-  resolvedTheme,
-  adaptiveThemeEnabled,
-  autoPlayLast,
-  showTranslation,
-  showSpectrum,
-  automixEnabled,
-  mvMiniWindowEnabled,
   desktopLyricOpen,
-  autoScrapeLyricEnabled,
-  lyricScrapeNotifyEnabled,
-  autoTranslateLyricEnabled,
-  onSelectQuality,
-  onSelectDownloadQuality,
   onChooseDownloadDir,
-  onSelectThemeMode,
-  onToggleAdaptiveTheme,
-  onToggleAutoPlayLast,
-  onToggleShowTranslation,
-  onToggleShowSpectrum,
-  onToggleAutomix,
-  onToggleMvMiniWindow,
   onToggleDesktopLyric,
-  onToggleAutoScrapeLyric,
-  onToggleLyricScrapeNotify,
-  onToggleAutoTranslateLyric,
 }: SettingsViewProps) {
+  const quality = usePlayerStore((s) => s.quality)
+  const downloadQuality = usePlayerStore((s) => s.downloadQuality)
+  const themeMode = usePlayerStore((s) => s.themeMode)
+  const resolvedTheme = usePlayerStore((s) => s.resolvedTheme)
+  const adaptiveThemeEnabled = usePlayerStore((s) => s.adaptiveThemeEnabled)
+  const autoPlayLast = usePlayerStore((s) => s.autoPlayLast)
+  const showTranslation = usePlayerStore((s) => s.showTranslation)
+  const showSpectrum = usePlayerStore((s) => s.showSpectrum)
+  const automixEnabled = usePlayerStore((s) => s.automixEnabled)
+  const mvMiniWindowEnabled = usePlayerStore((s) => s.mvMiniWindowEnabled)
+  const autoScrapeLyricEnabled = usePlayerStore((s) => s.autoScrapeLyricEnabled)
+  const lyricScrapeNotifyEnabled = usePlayerStore((s) => s.lyricScrapeNotifyEnabled)
+  const autoTranslateLyricEnabled = usePlayerStore((s) => s.autoTranslateLyricEnabled)
+  const {
+    setQuality,
+    setDownloadQuality,
+    setThemeMode,
+    setAdaptiveThemeEnabled,
+    setAutoPlayLast,
+    setShowTranslation,
+    setShowSpectrum,
+    setAutomixEnabled,
+    setMvMiniWindowEnabled,
+    setAutoScrapeLyricEnabled,
+    setLyricScrapeNotifyEnabled,
+    setAutoTranslateLyricEnabled,
+  } = usePlayerStore.getState()
+
+  const onSelectDownloadQuality = (quality: AudioQualityLevel, label: string) => {
+    setDownloadQuality(quality)
+    showToastMessage(`默认下载音质已设为：${label}`)
+  }
+  const onSelectThemeMode = (mode: ThemeMode) => {
+    setThemeMode(mode)
+    const labels = { system: '跟随系统', light: '浅色模式', dark: '深色模式' } as const
+    showToastMessage(`外观模式已切换为：${labels[mode]}`)
+  }
+  const onToggleAutoPlayLast = () => {
+    const next = !autoPlayLast
+    setAutoPlayLast(next)
+    showToastMessage(next ? '已开启启动自动续播上次歌曲' : '已关闭启动自动续播')
+  }
+  const onToggleAutomix = () => {
+    const next = !automixEnabled
+    setAutomixEnabled(next)
+    showToastMessage(next ? '已开启 AutoMix 智能过渡' : '已关闭 AutoMix')
+  }
+  const onToggleMvMiniWindow = () => {
+    const next = !mvMiniWindowEnabled
+    setMvMiniWindowEnabled(next)
+    showToastMessage(next ? '已开启切换界面时小窗播放 MV' : '已关闭切换界面时小窗播放 MV')
+  }
+  const onToggleAutoScrapeLyric = () => {
+    const next = !autoScrapeLyricEnabled
+    setAutoScrapeLyricEnabled(next)
+    showToastMessage(next ? '已开启自动刮削歌词' : '已关闭自动刮削歌词')
+  }
+  const onToggleLyricScrapeNotify = () => {
+    const next = !lyricScrapeNotifyEnabled
+    setLyricScrapeNotifyEnabled(next)
+    showToastMessage(next ? '已开启找到歌词通知' : '已关闭找到歌词通知')
+  }
+  const onToggleAutoTranslateLyric = () => {
+    const next = !autoTranslateLyricEnabled
+    setAutoTranslateLyricEnabled(next)
+    showToastMessage(next ? '已开启必应自动翻译歌词' : '已关闭自动翻译歌词')
+  }
+
   const hasDesktopBridge = Boolean(window.electronAPI?.getDesktopConfig)
   const [section, setSection] = useState<SettingsSection>('appearance')
   const [desktopConfig, setDesktopConfig] = useState<DesktopConfig | null>(null)
@@ -433,7 +451,7 @@ export function SettingsView({
                     <Switch
                       checked={adaptiveThemeEnabled}
                       label="封面自适应主题色"
-                      onToggle={onToggleAdaptiveTheme}
+                      onToggle={() => setAdaptiveThemeEnabled(!adaptiveThemeEnabled)}
                     />
                   }
                 />
@@ -447,7 +465,7 @@ export function SettingsView({
                     <Switch
                       checked={showTranslation}
                       label="显示歌词翻译"
-                      onToggle={onToggleShowTranslation}
+                      onToggle={() => setShowTranslation(!showTranslation)}
                     />
                   }
                 />
@@ -458,7 +476,7 @@ export function SettingsView({
                     <Switch
                       checked={showSpectrum}
                       label="歌词页音频频谱"
-                      onToggle={onToggleShowSpectrum}
+                      onToggle={() => setShowSpectrum(!showSpectrum)}
                     />
                   }
                 />
@@ -518,7 +536,7 @@ export function SettingsView({
                 <SettingRow
                   title="默认播放音质"
                   description="与顶部播放栏音质设置保持同步"
-                  control={<QualitySelect value={quality} onChange={(q) => onSelectQuality(q)} />}
+                  control={<QualitySelect value={quality} onChange={setQuality} />}
                 />
                 <SettingRow
                   title="启动时续播上次歌曲"
@@ -659,20 +677,6 @@ export function SettingsView({
                   />
                 </SettingGroup>
               )}
-
-              <SettingGroup label="MV 播放">
-                <SettingRow
-                  title="切换界面时小窗播放 MV"
-                  description="播放 MV 时切换到其他页面，在右下角保留悬浮小窗继续播放"
-                  control={
-                    <Switch
-                      checked={mvMiniWindowEnabled}
-                      onToggle={onToggleMvMiniWindow}
-                      label="切换界面时小窗播放 MV"
-                    />
-                  }
-                />
-              </SettingGroup>
             </div>
           )}
 

@@ -60,20 +60,20 @@ export function useAudioEngine() {
     endReported: false,
   })
 
+  const queue = usePlayerStore((s) => s.queue)
+  const currentIndex = usePlayerStore((s) => s.currentIndex)
+  const currentSong = usePlayerStore((s) => s.currentSong)
+  const audioUrl = usePlayerStore((s) => s.audioUrl)
+  const trackEpoch = usePlayerStore((s) => s.trackEpoch)
+  const automixEnabled = usePlayerStore((s) => s.automixEnabled)
+  const isPlaying = usePlayerStore((s) => s.isPlaying)
+  const volume = usePlayerStore((s) => s.volume)
+  const playbackRate = usePlayerStore((s) => s.playbackRate)
+  const sleepTimerMode = usePlayerStore((s) => s.sleepTimerMode)
+  const sleepTimerEndAt = usePlayerStore((s) => s.sleepTimerEndAt)
+  const playMode = usePlayerStore((s) => s.playMode)
+  const seekTarget = usePlayerStore((s) => s.seekTarget)
   const {
-    queue,
-    currentIndex,
-    currentSong,
-    audioUrl,
-    trackEpoch,
-    automixEnabled,
-    isPlaying,
-    volume,
-    playbackRate,
-    sleepTimerMode,
-    sleepTimerEndAt,
-    playMode,
-    seekTarget,
     setIsAutomixing,
     setIsPlaying,
     clearSleepTimer,
@@ -85,7 +85,7 @@ export function useAudioEngine() {
     setDuration,
     clearPendingSeek,
     clearSeekTarget,
-  } = usePlayerStore()
+  } = usePlayerStore.getState()
   const inListenTogetherRoom = useListenTogetherStore((s) => s.inRoom)
 
   const getDeck = useCallback((idx: 0 | 1): HTMLAudioElement | null => {
@@ -220,15 +220,15 @@ export function useAudioEngine() {
   )
 
   const abortCrossfade = useCallback(
-    (keepPreload = false) => {
+    () => {
       clearMixTimers()
       cancelMixAutomation(0)
       cancelMixAutomation(1)
       const activeIdx = activeDeckRef.current
       const otherIdx: 0 | 1 = activeIdx === 0 ? 1 : 0
+      setDeckSource(otherIdx, null)
+      applyDeckMix(otherIdx, 0, 18)
       if (mixSessionRef.current) {
-        setDeckSource(otherIdx, null)
-        applyDeckMix(otherIdx, 0, 18)
         applyDeckMix(activeIdx, 1, 18)
         const activeEl = getDeck(activeIdx)
         if (activeEl && Number.isFinite(activeEl.duration) && activeEl.duration > 0) {
@@ -236,13 +236,8 @@ export function useAudioEngine() {
         }
         mixSessionRef.current = null
         setIsAutomixing(false)
-      } else if (!keepPreload) {
-        setDeckSource(otherIdx, null)
-        applyDeckMix(otherIdx, 0, 18)
       }
-      if (!keepPreload) {
-        preparedRef.current = { forEpoch: -1, payload: null, status: 'idle' }
-      }
+      preparedRef.current = { forEpoch: -1, payload: null, status: 'idle' }
       lowEnergySinceRef.current = 0
     },
     [applyDeckMix, clearMixTimers, getDeck, setDeckSource, setDuration, setIsAutomixing],
@@ -295,7 +290,7 @@ export function useAudioEngine() {
 
   useEffect(() => {
     if (!seekTarget) return
-    abortCrossfade(false)
+    abortCrossfade()
     const audio = getDeck(activeDeckRef.current)
     if (audio && Number.isFinite(seekTarget.time)) {
       audio.currentTime = seekTarget.time
@@ -313,7 +308,7 @@ export function useAudioEngine() {
       queue.length <= 1
     ) {
       if (mixSessionRef.current && !mixSessionRef.current.handedOver) {
-        abortCrossfade(false)
+        abortCrossfade()
       } else if (!mixSessionRef.current && preparedRef.current.status !== 'idle') {
         const idleIdx: 0 | 1 = activeDeckRef.current === 0 ? 1 : 0
         setDeckSource(idleIdx, null)
@@ -351,7 +346,7 @@ export function useAudioEngine() {
 
     if (loadedEpochRef.current !== trackEpoch) {
       clearStallTimer()
-      abortCrossfade(false)
+      abortCrossfade()
       loadedEpochRef.current = trackEpoch
       setDeckSource(activeIdx, audioUrl)
       setActiveAudioDeck(activeIdx)
@@ -383,7 +378,7 @@ export function useAudioEngine() {
     } else {
       clearStallTimer()
       if (mixSessionRef.current) {
-        abortCrossfade(false)
+        abortCrossfade()
       }
       activeEl.pause()
     }
@@ -715,7 +710,7 @@ export function useAudioEngine() {
     if (!loadedDeckUrlRef.current[deckIdx]) return
     const session = mixSessionRef.current
     if (session && deckIdx === session.incomingDeck && !session.handedOver) {
-      abortCrossfade(false)
+      abortCrossfade()
       return
     }
     if (deckIdx !== activeDeckRef.current) return
@@ -749,7 +744,7 @@ export function useAudioEngine() {
 
   const handleSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
     const t = Number(e.target.value)
-    abortCrossfade(false)
+    abortCrossfade()
     const activeEl = getDeck(activeDeckRef.current)
     if (activeEl) {
       activeEl.currentTime = t

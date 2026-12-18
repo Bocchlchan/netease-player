@@ -372,7 +372,7 @@ export function loadPrioritizedImage(
   })
 }
 
-export function prefetchImageUrls(
+function prefetchImageUrls(
   entries: Array<{ url: string; maxSize?: number }>,
   signal: AbortSignal,
 ): void {

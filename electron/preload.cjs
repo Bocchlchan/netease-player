@@ -1,5 +1,11 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
+function subscribe(channel, callback) {
+  const handler = (_event, payload) => callback(payload)
+  ipcRenderer.on(channel, handler)
+  return () => ipcRenderer.removeListener(channel, handler)
+}
+
 contextBridge.exposeInMainWorld('electronAPI', {
   neteasePost: (apiPath, body, customCookies) =>
     ipcRenderer.invoke('netease:post', apiPath, body, customCookies),
@@ -20,20 +26,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   showItemInFolder: (filePath) => ipcRenderer.invoke('netease:showItemInFolder', filePath),
   deleteDownload: (filePath) => ipcRenderer.invoke('netease:deleteDownload', filePath),
   openDownloadDir: () => ipcRenderer.invoke('netease:openDownloadDir'),
-  onDownloadProgress: (cb) => {
-    const handler = (_event, payload) => cb(payload)
-    ipcRenderer.on('netease:download-progress', handler)
-    return () => ipcRenderer.removeListener('netease:download-progress', handler)
-  },
+  onDownloadProgress: (cb) => subscribe('netease:download-progress', cb),
   windowMinimize: () => ipcRenderer.invoke('window:minimize'),
   windowToggleMaximize: () => ipcRenderer.invoke('window:toggleMaximize'),
   windowIsMaximized: () => ipcRenderer.invoke('window:isMaximized'),
   windowClose: () => ipcRenderer.invoke('window:close'),
-  onWindowMaximizedChange: (cb) => {
-    const handler = (_event, isMax) => cb(isMax)
-    ipcRenderer.on('window:maximized-change', handler)
-    return () => ipcRenderer.removeListener('window:maximized-change', handler)
-  },
+  onWindowMaximizedChange: (cb) => subscribe('window:maximized-change', cb),
   setPowerSaveBlocker: (active) => ipcRenderer.invoke('app:set-power-save', active),
   getDesktopConfig: () => ipcRenderer.invoke('desktop:getConfig'),
   updateDesktopConfig: (patch) => ipcRenderer.invoke('desktop:updateConfig', patch),
@@ -54,19 +52,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   scrapeExternalLyric: (params) => ipcRenderer.invoke('lyric:scrapeExternal', params),
   translateLyricsBing: (params) => ipcRenderer.invoke('lyric:translateBing', params),
   showNotification: (payload) => ipcRenderer.invoke('desktop:showNotification', payload),
-  onPlayerCommand: (cb) => {
-    const handler = (_event, cmd) => cb(cmd)
-    ipcRenderer.on('desktop:player-command', handler)
-    return () => ipcRenderer.removeListener('desktop:player-command', handler)
-  },
-  onDesktopLyricStateChange: (cb) => {
-    const handler = (_event, visible) => cb(visible)
-    ipcRenderer.on('desktop:lyric-visible-change', handler)
-    return () => ipcRenderer.removeListener('desktop:lyric-visible-change', handler)
-  },
-  onDesktopLyricData: (cb) => {
-    const handler = (_event, payload) => cb(payload)
-    ipcRenderer.on('desktop:lyric-data', handler)
-    return () => ipcRenderer.removeListener('desktop:lyric-data', handler)
-  },
+  onPlayerCommand: (cb) => subscribe('desktop:player-command', cb),
+  onDesktopLyricStateChange: (cb) => subscribe('desktop:lyric-visible-change', cb),
+  onDesktopLyricData: (cb) => subscribe('desktop:lyric-data', cb),
 })

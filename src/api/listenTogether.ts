@@ -1,341 +1,43 @@
-import './client'
+import {
+  type ListenTogetherMode,
+  type ListenTogetherUser,
+  type MultiWaitSongItem,
+  type MultiChatMessage,
+  type ListenTogetherRoomInfo,
+  type LegacyPlayCommandType,
+  type ListenTogetherSyncPlaylistResult,
+  type ListenTogetherStatus,
+  type MultiHeartbeatResult,
+  isRecord,
+  toNumber,
+  toStringVal,
+  parseLegacyPlayCommand,
+  parseUsers,
+  parseMultiPlaybackSnapshot,
+  parseWaitSongItem,
+  parseNumberList,
+  buildLegacyShareUrl,
+  buildMultiShareUrl,
+  parseMultiSnapshotRoomInfo,
+} from './roomData'
 
-export type ListenTogetherMode = 'multi' | 'legacy'
-
-export interface ListenTogetherUser {
-  userId: number
-  nickname: string
-  avatarUrl?: string
-}
-
-export interface MultiRoomSongItem {
-  songId: number
-  songBizId: string
-  songRcmdUid?: number
-}
-
-export interface MultiPlaybackSnapshot {
-  song: MultiRoomSongItem | null
-  nextSongs: MultiRoomSongItem[]
-  version: number
-  playedTimeMs: number
-  durationMs: number
-  sampledAt: number
-  forceSync: boolean
-  waitSongCount: number
-  likeCount: number
-}
-
-export interface MultiWaitSongItem {
-  id: number
-  bizId: string
-  name: string
-  artists: string
-  cover: string
-  rcmdNickname: string
-  selfRcmd: boolean
-  upCnt: number
-  uped: boolean
-}
-
-export interface MultiChatMessage {
-  id: string
-  sendUid: number
-  sendTime: number
-  nickname: string
-  avatarUrl?: string
-  text: string
-  msgType: number
-}
-
-export interface ListenTogetherRoomInfo {
-  roomId: string
-  mode: ListenTogetherMode
-  creatorId?: number
-  status?: string
-  roomUsers?: ListenTogetherUser[]
-  shareUrl?: string
-  text?: string
-  chatRoomId?: string
-  roomBizType?: number
-  onlineCount?: number
-}
-
-export type LegacyPlayCommandType =
-  | 'PLAY'
-  | 'PAUSE'
-  | 'PROGRESS'
-  | 'NEXT'
-  | 'PREVIOUS'
-  | 'GOTO'
-
-export interface LegacyPlayCommand {
-  commandType: LegacyPlayCommandType
-  progress: number
-  playStatus: 'PLAY' | 'PAUSE'
-  formerSongId?: number
-  targetSongId?: number
-  clientSeq?: number
-  serverSeq?: number
-  userId?: number
-  commandTime?: number
-}
-
-export interface ListenTogetherSyncPlaylistResult {
-  songIds: number[]
-  anchorSongId?: number
-  version?: number
-  playMode?: string
-  versionList: { userId: number; version: number }[]
-  playCommand: LegacyPlayCommand | null
-}
-
-export interface ListenTogetherPlaybackSnapshot {
-  songId?: number
-  playStatus?: 'PLAY' | 'PAUSE'
-  progress?: number
-}
-
-export interface ListenTogetherStatus {
-  inRoom: boolean
-  mode: ListenTogetherMode | null
-  roomInfo: ListenTogetherRoomInfo | null
-  multiPlayback: MultiPlaybackSnapshot | null
-  playback: ListenTogetherPlaybackSnapshot | null
-}
-
-export interface MultiHeartbeatResult {
-  ok: boolean
-  code: number
-  message?: string
-  roomEnded: boolean
-  heartBeatDurationSec: number
-  playback: MultiPlaybackSnapshot | null
-}
-
-export interface ParsedListenTogetherInvite {
-  roomId: string
-  inviterId?: string
-  mode: ListenTogetherMode
-  isFollowListen?: boolean
-}
+export {
+  type ListenTogetherMode,
+  type MultiPlaybackSnapshot,
+  type MultiWaitSongItem,
+  type MultiChatMessage,
+  type ListenTogetherRoomInfo,
+  type ListenTogetherSyncPlaylistResult,
+  buildMultiShareUrl,
+  buildLegacyShareUrl,
+  parseListenTogetherInvite,
+} from './roomData'
 
 interface EapiBaseResponse {
   code?: number
   message?: string
   msg?: string
   data?: unknown
-}
-
-function isRecord(val: unknown): val is Record<string, unknown> {
-  return typeof val === 'object' && val !== null && !Array.isArray(val)
-}
-
-function toNumber(val: unknown): number | undefined {
-  if (typeof val === 'number' && Number.isFinite(val)) return val
-  if (typeof val === 'string' && val.trim() !== '') {
-    const parsed = Number(val)
-    if (Number.isFinite(parsed)) return parsed
-  }
-  return undefined
-}
-
-function toStringVal(val: unknown): string | undefined {
-  if (typeof val === 'string' && val.trim() !== '') return val.trim()
-  if (typeof val === 'number' && Number.isFinite(val)) return String(val)
-  return undefined
-}
-
-function parsePlayStatus(val: unknown): 'PLAY' | 'PAUSE' | undefined {
-  if (typeof val !== 'string') return undefined
-  const upper = val.toUpperCase()
-  if (upper === 'PLAY' || upper === 'PLAYING') return 'PLAY'
-  if (upper === 'PAUSE' || upper === 'PAUSED') return 'PAUSE'
-  return undefined
-}
-
-function parseLegacyCommandType(val: unknown): LegacyPlayCommandType | undefined {
-  if (typeof val !== 'string') return undefined
-  const upper = val.trim().toUpperCase()
-  if (
-    upper === 'PLAY' ||
-    upper === 'PAUSE' ||
-    upper === 'PROGRESS' ||
-    upper === 'NEXT' ||
-    upper === 'PREVIOUS' ||
-    upper === 'GOTO'
-  ) {
-    return upper
-  }
-  if (upper === 'PREV') return 'PREVIOUS'
-  if (upper === 'SEEK') return 'PROGRESS'
-  return undefined
-}
-
-function parseLegacyPlayCommand(raw: unknown): LegacyPlayCommand | null {
-  if (!isRecord(raw)) return null
-  const commandType = parseLegacyCommandType(raw.commandType ?? raw.type)
-  const playStatus =
-    parsePlayStatus(raw.playStatus ?? raw.status) ??
-    (commandType === 'PAUSE' ? 'PAUSE' : commandType ? 'PLAY' : undefined)
-  const progress = Math.max(0, toNumber(raw.progress ?? raw.progressMs) ?? 0)
-  const formerSongId = toNumber(raw.formerSongId)
-  const targetSongId = toNumber(raw.targetSongId ?? raw.songId)
-  const clientSeq = toNumber(raw.clientSeq)
-  const serverSeq = toNumber(raw.serverSeq)
-  const userId = toNumber(raw.userId ?? raw.uid)
-  const commandTime = toNumber(raw.commandTime ?? raw.updateTime ?? raw.timestamp)
-  if (!commandType && !playStatus && targetSongId === undefined) {
-    return null
-  }
-  return {
-    commandType: commandType ?? (playStatus === 'PAUSE' ? 'PAUSE' : 'PLAY'),
-    progress,
-    playStatus: playStatus ?? 'PLAY',
-    ...(formerSongId !== undefined ? { formerSongId } : {}),
-    ...(targetSongId !== undefined ? { targetSongId } : {}),
-    ...(clientSeq !== undefined ? { clientSeq } : {}),
-    ...(serverSeq !== undefined ? { serverSeq } : {}),
-    ...(userId !== undefined ? { userId } : {}),
-    ...(commandTime !== undefined ? { commandTime } : {}),
-  }
-}
-
-function parseUsers(raw: unknown): ListenTogetherUser[] {
-  if (!Array.isArray(raw)) return []
-  const users: ListenTogetherUser[] = []
-  const seen = new Set<number>()
-  for (const item of raw) {
-    if (!isRecord(item)) continue
-    const userId = toNumber(item.uid ?? item.userId ?? item.id)
-    if (userId === undefined || seen.has(userId)) continue
-    seen.add(userId)
-    users.push({
-      userId,
-      nickname: toStringVal(item.nickname) ?? `用户 ${userId}`,
-      avatarUrl: toStringVal(item.avatarUrl ?? item.avatar),
-    })
-  }
-  return users
-}
-
-function parsePlaybackFromObject(obj: unknown): ListenTogetherPlaybackSnapshot | null {
-  if (!isRecord(obj)) return null
-  const songId = toNumber(obj.songId ?? obj.targetSongId)
-  const playStatus = parsePlayStatus(obj.playStatus ?? obj.status)
-  const progress = toNumber(obj.progress ?? obj.progressMs)
-  if (songId === undefined && playStatus === undefined && progress === undefined) {
-    return null
-  }
-  return {
-    ...(songId !== undefined ? { songId } : {}),
-    ...(playStatus !== undefined ? { playStatus } : {}),
-    ...(progress !== undefined ? { progress } : {}),
-  }
-}
-
-function parseMultiSongItem(raw: unknown): MultiRoomSongItem | null {
-  if (!isRecord(raw)) return null
-  const songId = toNumber(raw.songId ?? raw.id)
-  if (songId === undefined || songId <= 0) return null
-  const songBizId = toStringVal(raw.songBizId ?? raw.bizId) ?? '0'
-  const songRcmdUid = toNumber(raw.songRcmdUid)
-  return {
-    songId,
-    songBizId,
-    ...(songRcmdUid !== undefined ? { songRcmdUid } : {}),
-  }
-}
-
-function parseMultiPlaybackSnapshot(
-  raw: unknown,
-  sampledAt: number,
-): MultiPlaybackSnapshot | null {
-  if (!isRecord(raw)) return null
-  const song = parseMultiSongItem(raw.playSong)
-  const nextSongsRaw = Array.isArray(raw.nextSongs) ? raw.nextSongs : []
-  const nextSongs: MultiRoomSongItem[] = []
-  for (const item of nextSongsRaw) {
-    const parsed = parseMultiSongItem(item)
-    if (parsed) nextSongs.push(parsed)
-  }
-  const version = toNumber(raw.version) ?? 0
-  const playedTimeMs = Math.max(0, toNumber(raw.playedTime) ?? 0)
-  const durationMs = Math.max(0, toNumber(raw.songDuration) ?? 0)
-  const forceSync = Boolean(raw.forceSync)
-  const waitSongCount = Math.max(0, toNumber(raw.waitSongCount) ?? 0)
-  const likeCount = Math.max(0, toNumber(raw.playingSongZanCnt) ?? 0)
-  if (!song && nextSongs.length === 0 && version === 0 && durationMs === 0) {
-    return null
-  }
-  return {
-    song,
-    nextSongs,
-    version,
-    playedTimeMs,
-    durationMs,
-    sampledAt,
-    forceSync,
-    waitSongCount,
-    likeCount,
-  }
-}
-
-function parseWaitSongItem(raw: unknown): MultiWaitSongItem | null {
-  if (!isRecord(raw)) return null
-  const songInfo = isRecord(raw.songInfo) ? raw.songInfo : raw
-  const id = toNumber(songInfo.resourceId ?? songInfo.songId ?? songInfo.id)
-  if (id === undefined || id <= 0) return null
-  const bizId = toStringVal(songInfo.bizId ?? raw.bizId) ?? '0'
-  const name = toStringVal(songInfo.title ?? songInfo.name) ?? `歌曲 ${id}`
-  let artists = ''
-  if (Array.isArray(songInfo.artistName)) {
-    artists = songInfo.artistName
-      .map((a) => toStringVal(a))
-      .filter((s): s is string => Boolean(s))
-      .join(' / ')
-  } else {
-    artists = toStringVal(songInfo.artistName) ?? ''
-  }
-  const cover = toStringVal(songInfo.coverUrl ?? songInfo.picUrl) ?? ''
-  const rcmdNickname = toStringVal(raw.nickname ?? raw.rcmdNickname) ?? ''
-  const selfRcmd = Boolean(raw.selfRcmd)
-  const upCnt = Math.max(0, toNumber(songInfo.upCnt ?? raw.upCnt) ?? 0)
-  const uped = Boolean(raw.uped || songInfo.uped)
-  return {
-    id,
-    bizId,
-    name,
-    artists,
-    cover,
-    rcmdNickname,
-    selfRcmd,
-    upCnt,
-    uped,
-  }
-}
-
-function parseNumberList(raw: unknown): number[] {
-  if (Array.isArray(raw)) {
-    return raw
-      .map((item) => toNumber(item))
-      .filter((n): n is number => n !== undefined && n > 0)
-  }
-  if (typeof raw === 'string' && raw.trim() !== '') {
-    return raw
-      .split(',')
-      .map((part) => toNumber(part.trim()))
-      .filter((n): n is number => n !== undefined && n > 0)
-  }
-  return []
-}
-
-function buildFallbackShareUrl(roomId: string): string {
-  return `https://st.music.163.com/listen-together/share/?roomId=${encodeURIComponent(roomId)}`
-}
-
-export function buildMultiShareUrl(roomId: string, inviterUid?: number): string {
-  return `https://st.music.163.com/listen-together/multishare/index.html?roomId=${encodeURIComponent(roomId)}&inviterUid=${encodeURIComponent(String(inviterUid || ''))}&isFLT=false`
 }
 
 const MOBILE_EAPI_HEADER = {
@@ -372,44 +74,6 @@ async function eapiListenTogether<T extends EapiBaseResponse = EapiBaseResponse>
   return res
 }
 
-function parseMultiSnapshotRoomInfo(
-  snapshot: Record<string, unknown>,
-  fallbackRoomId?: string,
-): { roomInfo: ListenTogetherRoomInfo | null; multiPlayback: MultiPlaybackSnapshot | null } {
-  const info = isRecord(snapshot.multiRoomInfoDTO)
-    ? snapshot.multiRoomInfoDTO
-    : isRecord(snapshot.roomInfo)
-      ? snapshot.roomInfo
-      : null
-  const roomId = toStringVal(snapshot.roomId ?? info?.roomId ?? fallbackRoomId)
-  if (!roomId) {
-    return { roomInfo: null, multiPlayback: null }
-  }
-  const chatRoomId = toStringVal(info?.chatRoomId)
-  const roomBizType = toNumber(info?.roomBizType)
-  const creatorId = toNumber(info?.creatorId)
-  const usersAgg = isRecord(snapshot.multiLtRoomUserAgg)
-    ? snapshot.multiLtRoomUserAgg
-    : isRecord(snapshot.roomUserList)
-      ? snapshot.roomUserList
-      : null
-  const roomUsers = parseUsers(
-    usersAgg?.onlineUserInfos ?? usersAgg?.users ?? usersAgg?.userList,
-  )
-  const onlineCount = toNumber(usersAgg?.onlineNums ?? usersAgg?.onlineCount) ?? roomUsers.length
-  const roomInfo: ListenTogetherRoomInfo = {
-    roomId,
-    mode: 'multi',
-    creatorId,
-    chatRoomId,
-    roomBizType,
-    onlineCount,
-    roomUsers,
-    shareUrl: buildMultiShareUrl(roomId, creatorId),
-  }
-  return { roomInfo, multiPlayback: null }
-}
-
 export async function getMultiRoomStatus(): Promise<ListenTogetherStatus> {
   const t0 = Date.now()
   const res = await eapiListenTogether('/eapi/listen/together/multi/match/status/get', {})
@@ -423,32 +87,14 @@ export async function getMultiRoomStatus(): Promise<ListenTogetherStatus> {
     data.status === 'OUT_ROOM' ||
     snapshot.roomClosed === true
   ) {
-    return {
-      inRoom: false,
-      mode: null,
-      roomInfo: null,
-      multiPlayback: null,
-      playback: null,
-    }
+    return { inRoom: false, roomInfo: null, multiPlayback: null }
   }
-  const { roomInfo } = parseMultiSnapshotRoomInfo(snapshot, toStringVal(data.roomId))
+  const roomInfo = parseMultiSnapshotRoomInfo(snapshot, toStringVal(data.roomId))
   if (!roomInfo) {
-    return {
-      inRoom: false,
-      mode: null,
-      roomInfo: null,
-      multiPlayback: null,
-      playback: null,
-    }
+    return { inRoom: false, roomInfo: null, multiPlayback: null }
   }
   const multiPlayback = parseMultiPlaybackSnapshot(snapshot.roomPlaySongInfo, sampledAt)
-  return {
-    inRoom: true,
-    mode: 'multi',
-    roomInfo,
-    multiPlayback,
-    playback: null,
-  }
+  return { inRoom: true, roomInfo, multiPlayback }
 }
 
 export async function getListenTogetherStatus(): Promise<ListenTogetherStatus> {
@@ -495,22 +141,7 @@ export async function getListenTogetherStatus(): Promise<ListenTogetherStatus> {
         }
       : null
 
-  const playback =
-    parsePlaybackFromObject(data.status) ??
-    parsePlaybackFromObject(rawRoom?.status) ??
-    parsePlaybackFromObject(data.playback) ??
-    parsePlaybackFromObject(rawRoom?.playback) ??
-    parsePlaybackFromObject(data) ??
-    parsePlaybackFromObject(rawRoom)
-
-  const active = Boolean(inRoom && roomInfo)
-  return {
-    inRoom: active,
-    mode: active ? detectedMode : null,
-    roomInfo,
-    multiPlayback: null,
-    playback,
-  }
+  return { inRoom: Boolean(roomInfo), roomInfo, multiPlayback: null }
 }
 
 export async function createMultiListenTogetherRoom(
@@ -556,7 +187,7 @@ export async function createMultiListenTogetherRoom(
     )
   }
   const shareUrl = buildMultiShareUrl(roomId, inviterUid)
-  const parsed = snapshot ? parseMultiSnapshotRoomInfo(snapshot, roomId).roomInfo : null
+  const parsed = snapshot ? parseMultiSnapshotRoomInfo(snapshot, roomId) : null
   const roomInfo: ListenTogetherRoomInfo = parsed
     ? {
         ...parsed,
@@ -891,7 +522,7 @@ export async function createListenTogetherRoom(): Promise<{
     throw new Error('创建房间成功但未返回房间号')
   }
   const shareUrl =
-    toStringVal(data.shareUrl ?? rawRoom?.shareUrl) ?? buildFallbackShareUrl(roomId)
+    toStringVal(data.shareUrl ?? rawRoom?.shareUrl) ?? buildLegacyShareUrl(roomId)
   const text = toStringVal(data.text ?? rawRoom?.text)
   const roomInfo: ListenTogetherRoomInfo = {
     roomId,
@@ -938,12 +569,11 @@ export async function endListenTogetherRoom(roomId: string): Promise<boolean> {
   return res.code === 200
 }
 
-export interface ListenTogetherHeartbeatResult {
+interface ListenTogetherHeartbeatResult {
   ok: boolean
   code: number
   message?: string
   roomEnded: boolean
-  playback: ListenTogetherPlaybackSnapshot | null
 }
 
 export async function sendListenTogetherHeartbeat(
@@ -960,16 +590,11 @@ export async function sendListenTogetherHeartbeat(
   })
   const code = res.code ?? 0
   const data = isRecord(res.data) ? res.data : null
-  const playback =
-    parsePlaybackFromObject(data?.status) ??
-    parsePlaybackFromObject(data?.playInfo) ??
-    parsePlaybackFromObject(data)
   return {
     ok: code === 200 && data?.result !== false,
     code,
     message: toStringVal(res.message ?? res.msg),
     roomEnded: code === 488 || code === 404,
-    playback,
   }
 }
 
@@ -1052,7 +677,6 @@ export async function getListenTogetherSyncPlaylist(
   const songIds = displayIds.length > 0 ? displayIds : randomIds
 
   const anchorSongId = toNumber(playlist.anchorSongId ?? data.anchorSongId)
-  const playMode = toStringVal(playlist.playMode ?? data.playMode)
   const rawVersionList = Array.isArray(playlist.version)
     ? playlist.version
     : Array.isArray(data.version)
@@ -1078,53 +702,7 @@ export async function getListenTogetherSyncPlaylist(
     songIds,
     anchorSongId,
     version,
-    playMode,
     versionList,
     playCommand,
   }
-}
-
-export function parseListenTogetherInvite(
-  input: string,
-): ParsedListenTogetherInvite | null {
-  const trimmed = input.trim()
-  if (!trimmed) return null
-
-  let candidate = trimmed
-  if (/%3D|listenTogether/i.test(candidate)) {
-    for (let i = 0; i < 2; i += 1) {
-      try {
-        const decoded = decodeURIComponent(candidate)
-        if (decoded === candidate) break
-        candidate = decoded
-      } catch {
-        break
-      }
-    }
-  }
-
-  const isFollowListen = /(?:^|[?&])isFLT=true(?:&|$)/i.test(candidate)
-  const roomMatch = candidate.match(/(?:roomId|room_id)=([A-Za-z0-9_-]+)/i)
-  const inviterMatch = candidate.match(/(?:inviterUid|inviterId|inviter_id|userId|userid|uid)=([0-9]+)/i)
-
-  if (roomMatch?.[1]) {
-    const isMultiUrl = /multishare|multiListenTogether\/joinRoom/i.test(candidate)
-    const isLegacyUrl = /listen-together\/share\/|listenTogether\/joinRoom/i.test(candidate)
-    const mode: ListenTogetherMode = isMultiUrl ? 'multi' : isLegacyUrl ? 'legacy' : 'multi'
-    return {
-      roomId: roomMatch[1],
-      ...(inviterMatch?.[1] ? { inviterId: inviterMatch[1] } : {}),
-      mode,
-      ...(isFollowListen ? { isFollowListen: true } : {}),
-    }
-  }
-
-  if (/^[A-Za-z0-9_-]{4,64}$/.test(trimmed)) {
-    return {
-      roomId: trimmed,
-      mode: 'multi',
-    }
-  }
-
-  return null
 }

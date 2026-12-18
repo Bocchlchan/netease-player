@@ -266,6 +266,14 @@ export async function getSongsByIds(ids: number[]): Promise<Song[]> {
   return results.flatMap((res) => res.songs ?? [])
 }
 
+// Reuse known tracks, fetch each missing ID once, and preserve the requested order and repeats.
+export async function resolveSongList(ids: number[], known: Song[]): Promise<Song[]> {
+  const byId = new Map(known.map((song) => [song.id, song]))
+  const missing = [...new Set(ids.filter((id) => !byId.has(id)))]
+  for (const song of await getSongsByIds(missing)) byId.set(song.id, song)
+  return ids.map((id) => byId.get(id)).filter((song): song is Song => Boolean(song))
+}
+
 export async function getPlaylistDetail(id: number): Promise<PlaylistDetail | null> {
   const data = await weapiPost<{ code: number; playlist?: PlaylistDetail }>(
     '/weapi/v6/playlist/detail',
@@ -280,22 +288,7 @@ export async function getPlaylistDetail(id: number): Promise<PlaylistDetail | nu
     return playlist
   }
 
-  const trackMap = new Map<number, Song>()
-  for (const s of initialTracks) {
-    trackMap.set(s.id, s)
-  }
-  const missingIds = allTrackIds.filter((tid) => !trackMap.has(tid))
-  if (missingIds.length > 0) {
-    const extraSongs = await getSongsByIds(missingIds)
-    for (const s of extraSongs) {
-      trackMap.set(s.id, s)
-    }
-  }
-
-  const orderedTracks = allTrackIds
-    .map((tid) => trackMap.get(tid))
-    .filter((s): s is Song => Boolean(s))
-
+  const orderedTracks = await resolveSongList(allTrackIds, initialTracks)
   return {
     ...playlist,
     tracks: orderedTracks.length > 0 ? orderedTracks : initialTracks,

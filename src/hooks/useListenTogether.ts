@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   acceptListenTogetherInvite,
+  buildLegacyShareUrl,
   buildMultiShareUrl,
   checkListenTogetherRoom,
   createListenTogetherRoom,
@@ -18,30 +19,21 @@ import {
   joinMultiListenTogetherRoom,
   operateMultiSong,
   parseListenTogetherInvite,
-  reportListenTogetherPlayCommand,
-  reportListenTogetherPlaylist,
   sendListenTogetherHeartbeat,
   sendMultiChatMessage,
   sendMultiHeartbeat,
   type ListenTogetherMode,
   type ListenTogetherRoomInfo,
-  type ListenTogetherSyncPlaylistResult,
   type MultiChatMessage,
   type MultiPlaybackSnapshot,
   type MultiWaitSongItem,
   type Song,
   type UserProfile,
 } from '../api/netease'
+import { createLegacyRoomSync } from '../store/legacyRoomSync'
 import { useListenTogetherStore } from '../store/listenTogetherStore'
 import { usePlayerStore } from '../store/playerStore'
 import { showToastMessage } from '../store/toastStore'
-
-function buildLegacyShareUrl(roomId: string, inviterId?: number, songId?: number): string {
-  const params = new URLSearchParams({ roomId })
-  if (inviterId && inviterId > 0) params.set('inviterId', String(inviterId))
-  if (songId && songId > 0) params.set('songId', String(songId))
-  return `https://st.music.163.com/listen-together/share/?${params.toString()}`
-}
 
 function computeMultiTargetMs(snapshot: MultiPlaybackSnapshot): number {
   const raw = snapshot.playedTimeMs + Math.max(0, Date.now() - snapshot.sampledAt)
@@ -51,7 +43,7 @@ function computeMultiTargetMs(snapshot: MultiPlaybackSnapshot): number {
   return Math.max(0, raw)
 }
 
-export interface HeartbeatStatusInfo {
+interface HeartbeatStatusInfo {
   ok: boolean
   code: number
   message?: string
@@ -76,7 +68,7 @@ export interface UseListenTogetherReturn {
   onlineCount: number
   currentRoomSong: Song | null
   createRoom: (
-    options?: { mode?: 'dual' | 'multi'; allowStrangerMatch?: boolean } | boolean,
+    options?: { mode?: 'dual' | 'multi'; allowStrangerMatch?: boolean },
   ) => Promise<void>
   joinByInput: (rawInput: string, manualInviterId?: string) => Promise<boolean>
   leaveRoom: () => Promise<void>
@@ -93,11 +85,12 @@ export function useListenTogether(
   user: UserProfile | null,
   onRequireLogin: () => void,
 ): UseListenTogetherReturn {
-  const [inRoom, setInRoom] = useState(false)
-  const [roomMode, setRoomMode] = useState<ListenTogetherMode | null>(null)
-  const [roomId, setRoomId] = useState<string | null>(null)
   const [roomInfo, setRoomInfo] = useState<ListenTogetherRoomInfo | null>(null)
-  const [shareUrl, setShareUrl] = useState('')
+  const inRoom = roomInfo !== null
+  const roomMode = roomInfo?.mode ?? null
+  const roomId = roomInfo?.roomId ?? null
+  const shareUrl = roomInfo?.shareUrl ?? ''
+  const onlineCount = roomInfo?.onlineCount ?? roomInfo?.roomUsers?.length ?? 0
   const [busy, setBusy] = useState(false)
   const [syncing, setSyncing] = useState(false)
   const [lastSyncAt, setLastSyncAt] = useState<number | null>(null)
@@ -106,42 +99,20 @@ export function useListenTogether(
   const [waitSongs, setWaitSongs] = useState<MultiWaitSongItem[]>([])
   const [playedSongs, setPlayedSongs] = useState<MultiWaitSongItem[]>([])
   const [chatMessages, setChatMessages] = useState<MultiChatMessage[]>([])
-  const [onlineCount, setOnlineCount] = useState(0)
   const [currentRoomSong, setCurrentRoomSong] = useState<Song | null>(null)
 
-  const currentSong = usePlayerStore((s) => s.currentSong)
-  const queue = usePlayerStore((s) => s.queue)
-  const isPlaying = usePlayerStore((s) => s.isPlaying)
-  const manualSeekEvent = usePlayerStore((s) => s.manualSeekEvent)
-
-  const localQueueSig = queue
-    .filter((s) => s.id > 0)
-    .map((s) => s.id)
-    .join(',')
-
-  const clientSeqRef = useRef(0)
-  const playlistVersionRef = useRef(1)
-  const suppressReportUntilRef = useRef(0)
-  const localCommandUntilRef = useRef(0)
-  const prevSongIdRef = useRef<number | null>(null)
-  const prevIsPlayingRef = useRef<boolean | null>(null)
-  const prevManualSeekNonceRef = useRef<number | null>(null)
+  // Async room requests can finish after leaving or switching rooms.
+  const activeRoom = useRef<{
+    id: string
+    userId: number
+    mode: ListenTogetherMode
+    legacy: ReturnType<typeof createLegacyRoomSync> | null
+  } | null>(null)
   const fetchingSongIdRef = useRef<number | null>(null)
-  const lastAppliedServerSeqRef = useRef<number | null>(null)
-  const lastAppliedLegacyCmdSigRef = useRef<string | null>(null)
-  const lastAppliedPlaylistVerRef = useRef<string | null>(null)
-  const lastSyncedLocalQueueSigRef = useRef<string | null>(null)
-  const roomPlaylistIdsRef = useRef<Set<number>>(new Set())
-  const applyingRemoteCountRef = useRef(0)
   const lastAppliedMultiSongKeyRef = useRef<string | null>(null)
-  const heartbeatFailCountRef = useRef(0)
   const multiPlaybackRef = useRef<MultiPlaybackSnapshot | null>(null)
   const syncTokenRef = useRef(0)
-  const userIdRef = useRef<number | undefined>(user?.userId)
-
-  useEffect(() => {
-    userIdRef.current = user?.userId
-  }, [user?.userId])
+  const userId = user?.userId
 
   const handleApiError = useCallback(
     (err: unknown, fallbackMessage: string) => {
@@ -159,49 +130,32 @@ export function useListenTogether(
     syncTokenRef.current += 1
     fetchingSongIdRef.current = null
     multiPlaybackRef.current = null
-    setInRoom(false)
-    setRoomMode(null)
-    setRoomId(null)
+    activeRoom.current = null
     setRoomInfo(null)
-    setShareUrl('')
     setLastSyncAt(null)
     setHeartbeatStatus(null)
     setMultiPlayback(null)
     setWaitSongs([])
     setPlayedSongs([])
     setChatMessages([])
-    setOnlineCount(0)
     setCurrentRoomSong(null)
-    lastAppliedServerSeqRef.current = null
-    lastAppliedLegacyCmdSigRef.current = null
-    lastAppliedPlaylistVerRef.current = null
-    lastSyncedLocalQueueSigRef.current = null
-    roomPlaylistIdsRef.current = new Set()
-    applyingRemoteCountRef.current = 0
     lastAppliedMultiSongKeyRef.current = null
-    heartbeatFailCountRef.current = 0
   }, [])
 
   const refreshMultiAuxiliary = useCallback(
     async (targetRoomId: string, liveBizId = '', includeMembersAndChat = true) => {
-      const waitPromise = getMultiWaitSongs(targetRoomId, liveBizId).catch(() => null)
-      const playedPromise = getMultiPlayedSongs(targetRoomId).catch(() => null)
-      if (!includeMembersAndChat) {
-        const [waitList, playedList] = await Promise.all([waitPromise, playedPromise])
-        if (waitList) setWaitSongs(waitList)
-        if (playedList) setPlayedSongs(playedList)
-        return
-      }
+      const room = activeRoom.current
+      if (room?.mode !== 'multi' || room.id !== targetRoomId) return
       const [waitList, playedList, membersRes, chatList] = await Promise.all([
-        waitPromise,
-        playedPromise,
-        getMultiRoomMembers(targetRoomId).catch(() => null),
-        getMultiChatHistory(targetRoomId, userIdRef.current).catch(() => null),
+        getMultiWaitSongs(targetRoomId, liveBizId).catch(() => null),
+        getMultiPlayedSongs(targetRoomId).catch(() => null),
+        includeMembersAndChat ? getMultiRoomMembers(targetRoomId).catch(() => null) : null,
+        includeMembersAndChat ? getMultiChatHistory(targetRoomId, room.userId).catch(() => null) : null,
       ])
+      if (activeRoom.current !== room) return
       if (waitList) setWaitSongs(waitList)
       if (playedList) setPlayedSongs(playedList)
       if (membersRes) {
-        setOnlineCount(membersRes.onlineCount)
         setRoomInfo((prev) =>
           prev
             ? {
@@ -223,6 +177,7 @@ export function useListenTogether(
       next: MultiPlaybackSnapshot,
       forceAlign = false,
     ) => {
+      if (activeRoom.current?.mode !== 'multi' || activeRoom.current.id !== targetRoomId) return
       const prev = multiPlaybackRef.current
       const isZeroVersionNewer =
         next.version === 0 && Boolean(prev) && next.sampledAt > (prev?.sampledAt ?? 0)
@@ -259,7 +214,8 @@ export function useListenTogether(
             const fetched = await getSongsByIds([targetSongId])
             targetSong = fetched.find((s) => s.id === targetSongId) ?? fetched[0]
           }
-          if (token !== syncTokenRef.current || !targetSong) return
+          if (token !== syncTokenRef.current || !targetSong ||
+              multiPlaybackRef.current?.song?.songId !== targetSongId) return
           lastAppliedMultiSongKeyRef.current = songKey
           setCurrentRoomSong(targetSong)
           const latestSnap = multiPlaybackRef.current ?? next
@@ -270,7 +226,7 @@ export function useListenTogether(
           if (token !== syncTokenRef.current) return
           void refreshMultiAuxiliary(targetRoomId, songItem.songBizId, false)
         } finally {
-          if (fetchingSongIdRef.current === targetSongId) {
+          if (token === syncTokenRef.current) {
             fetchingSongIdRef.current = null
           }
         }
@@ -303,8 +259,11 @@ export function useListenTogether(
 
   const triggerSingleMultiHeartbeat = useCallback(
     async (targetRoomId: string, forceAlign = false) => {
+      const room = activeRoom.current
+      if (room?.mode !== 'multi' || room.id !== targetRoomId) return null
       const t0 = Date.now()
       const hb = await sendMultiHeartbeat(targetRoomId)
+      if (room !== activeRoom.current) return null
       const latencyMs = Math.max(0, Date.now() - t0)
       setHeartbeatStatus({
         ok: hb.ok,
@@ -327,49 +286,42 @@ export function useListenTogether(
     [applyMultiSnapshot, resetRoomState],
   )
 
+  const applyRoomInfo = useCallback((info: ListenTogetherRoomInfo, uid: number) => {
+    const room = activeRoom.current
+    if (room?.id !== info.roomId || room.mode !== info.mode || room.userId !== uid) {
+      if (room) resetRoomState()
+      activeRoom.current = {
+        id: info.roomId,
+        mode: info.mode,
+        userId: uid,
+        legacy: info.mode === 'legacy' ? createLegacyRoomSync(info.roomId, uid) : null,
+      }
+    }
+    const creator = info.creatorId ?? uid
+    const shareUrl = info.shareUrl || (info.mode === 'multi'
+      ? buildMultiShareUrl(info.roomId, creator)
+      : buildLegacyShareUrl(info.roomId, creator, usePlayerStore.getState().currentSong?.id))
+    setRoomInfo({ ...info, shareUrl })
+    setLastSyncAt(Date.now())
+    return activeRoom.current?.legacy
+  }, [resetRoomState])
+
   useEffect(() => {
     let cancelled = false
     void Promise.resolve().then(async () => {
       if (cancelled) return
-      if (!user) {
+      if (!userId) {
         resetRoomState()
         return
       }
+      if (activeRoom.current && activeRoom.current.userId !== userId) resetRoomState()
       if (!window.electronAPI?.neteaseEapiPost) return
       try {
         const status = await getListenTogetherStatus()
         if (cancelled) return
         if (status.inRoom && status.roomInfo?.roomId) {
-          const detectedMode: ListenTogetherMode = status.mode ?? status.roomInfo.mode ?? 'legacy'
-          if (detectedMode === 'legacy') {
-            lastSyncedLocalQueueSigRef.current = usePlayerStore
-              .getState()
-              .queue.filter((s) => s.id > 0)
-              .map((s) => s.id)
-              .join(',')
-          }
-          setInRoom(true)
-          setRoomMode(detectedMode)
-          setRoomId(status.roomInfo.roomId)
-          setRoomInfo(status.roomInfo)
-          setOnlineCount(
-            status.roomInfo.onlineCount ?? status.roomInfo.roomUsers?.length ?? 1,
-          )
-          setShareUrl(
-            status.roomInfo.shareUrl ||
-              (detectedMode === 'multi'
-                ? buildMultiShareUrl(
-                    status.roomInfo.roomId,
-                    status.roomInfo.creatorId ?? user.userId,
-                  )
-                : buildLegacyShareUrl(
-                    status.roomInfo.roomId,
-                    status.roomInfo.creatorId ?? user.userId,
-                    usePlayerStore.getState().currentSong?.id,
-                  )),
-          )
-          setLastSyncAt(Date.now())
-          if (detectedMode === 'multi' && status.multiPlayback) {
+          applyRoomInfo(status.roomInfo, userId)
+          if (status.roomInfo.mode === 'multi' && status.multiPlayback) {
             void applyMultiSnapshot(status.roomInfo.roomId, status.multiPlayback, false)
           }
         } else {
@@ -381,7 +333,7 @@ export function useListenTogether(
     return () => {
       cancelled = true
     }
-  }, [user, resetRoomState, applyMultiSnapshot])
+  }, [userId, resetRoomState, applyMultiSnapshot, applyRoomInfo])
 
   useEffect(() => {
     if (!inRoom || !roomId || roomMode !== 'multi') return
@@ -394,40 +346,16 @@ export function useListenTogether(
       tickCount += 1
       let nextDelayMs = 4500
       try {
-        const t0 = Date.now()
-        const hb = await sendMultiHeartbeat(roomId)
-        if (cancelled) return
-        const latencyMs = Math.max(0, Date.now() - t0)
-        setHeartbeatStatus({
-          ok: hb.ok,
-          code: hb.code,
-          message: hb.message,
-          at: Date.now(),
-          latencyMs,
-        })
-        setLastSyncAt(Date.now())
-        if (hb.roomEnded) {
-          resetRoomState()
-          showToastMessage('一起听房间已结束')
-          return
-        }
+        const hb = await triggerSingleMultiHeartbeat(roomId)
+        if (cancelled || !hb || hb.roomEnded) return
         nextDelayMs = Math.min(8000, Math.max(3000, hb.heartBeatDurationSec * 1000))
-        if (hb.ok) {
-          heartbeatFailCountRef.current = 0
-        } else {
-          heartbeatFailCountRef.current += 1
-        }
-        if (hb.playback) {
-          await applyMultiSnapshot(roomId, hb.playback, false)
-        }
-        if (!cancelled && (tickCount === 1 || tickCount % 3 === 0)) {
+        if (tickCount === 1 || tickCount % 3 === 0) {
           const liveBizId =
             hb.playback?.song?.songBizId ?? multiPlaybackRef.current?.song?.songBizId ?? ''
           void refreshMultiAuxiliary(roomId, liveBizId, true)
         }
       } catch (err) {
         if (!cancelled) {
-          heartbeatFailCountRef.current += 1
           setHeartbeatStatus({
             ok: false,
             code: -1,
@@ -452,254 +380,15 @@ export function useListenTogether(
         window.clearTimeout(timerId)
       }
     }
-  }, [inRoom, roomId, roomMode, resetRoomState, applyMultiSnapshot, refreshMultiAuxiliary])
-
-  const applyLegacySyncResult = useCallback(
-    async (
-      synced: ListenTogetherSyncPlaylistResult,
-      isInitialAlign: boolean,
-      isCancelled: () => boolean,
-    ) => {
-      const remoteIds = synced.songIds.slice(0, 200)
-      const remoteSig = remoteIds.join(',')
-      const verPart =
-        synced.versionList.length > 0
-          ? synced.versionList.map((v) => `${v.userId}:${v.version}`).join(',')
-          : String(synced.version ?? '')
-      const playlistVerKey = `${verPart}|${synced.anchorSongId ?? ''}|${remoteSig}`
-      const playlistChanged =
-        remoteIds.length > 0 && playlistVerKey !== lastAppliedPlaylistVerRef.current
-      if (remoteIds.length > 0) {
-        roomPlaylistIdsRef.current = new Set(remoteIds)
-        lastAppliedPlaylistVerRef.current = playlistVerKey
-      }
-
-      const syncRemoteQueueSilently = async () => {
-        if (!playlistChanged || remoteIds.length === 0) return
-        const state = usePlayerStore.getState()
-        const currentLocalSig = state.queue
-          .filter((s) => s.id > 0)
-          .map((s) => s.id)
-          .slice(0, 200)
-          .join(',')
-        if (remoteSig === currentLocalSig) {
-          lastSyncedLocalQueueSigRef.current = state.queue
-            .filter((s) => s.id > 0)
-            .map((s) => s.id)
-            .join(',')
-          return
-        }
-        applyingRemoteCountRef.current += 1
-        suppressReportUntilRef.current = Date.now() + 4000
-        try {
-          const existingMap = new Map<number, Song>()
-          for (const s of state.queue) {
-            existingMap.set(s.id, s)
-          }
-          const missingIds = remoteIds.filter((id) => !existingMap.has(id))
-          if (missingIds.length > 0) {
-            const fetched = await getSongsByIds(missingIds).catch(() => [] as Song[])
-            if (isCancelled()) return
-            for (const s of fetched) {
-              existingMap.set(s.id, s)
-            }
-          }
-          const ordered = remoteIds
-            .map((id) => existingMap.get(id))
-            .filter((s): s is Song => Boolean(s))
-          if (ordered.length > 0 && !isCancelled()) {
-            suppressReportUntilRef.current = Date.now() + 4000
-            lastSyncedLocalQueueSigRef.current = ordered.map((s) => s.id).join(',')
-            usePlayerStore.getState().syncQueueOnly(ordered)
-          }
-        } finally {
-          applyingRemoteCountRef.current = Math.max(0, applyingRemoteCountRef.current - 1)
-          suppressReportUntilRef.current = Math.max(
-            suppressReportUntilRef.current,
-            Date.now() + 1200,
-          )
-        }
-      }
-
-      const resolveSongAndQueue = async (
-        targetSongId: number,
-        songIds: number[],
-        currentQueue: Song[],
-      ): Promise<{ targetSong: Song | undefined; nextQueue: Song[] | undefined }> => {
-        const existingMap = new Map<number, Song>()
-        for (const s of currentQueue) {
-          existingMap.set(s.id, s)
-        }
-        const inCurrentQueue = existingMap.get(targetSongId)
-        if (inCurrentQueue && !playlistChanged) {
-          return { targetSong: inCurrentQueue, nextQueue: undefined }
-        }
-        if (songIds.length > 0) {
-          const targetIds = songIds.slice(0, 200)
-          if (!targetIds.includes(targetSongId)) {
-            targetIds.unshift(targetSongId)
-          }
-          const missingIds = targetIds.filter((id) => !existingMap.has(id))
-          if (missingIds.length > 0) {
-            const fetched = await getSongsByIds(missingIds).catch(() => [] as Song[])
-            for (const s of fetched) {
-              existingMap.set(s.id, s)
-            }
-          }
-          const ordered = targetIds
-            .map((id) => existingMap.get(id))
-            .filter((s): s is Song => Boolean(s))
-          return {
-            targetSong: existingMap.get(targetSongId),
-            nextQueue: ordered.length > 0 ? ordered : undefined,
-          }
-        }
-        if (inCurrentQueue) {
-          return { targetSong: inCurrentQueue, nextQueue: undefined }
-        }
-        const fetched = await getSongsByIds([targetSongId]).catch(() => [] as Song[])
-        return {
-          targetSong: fetched.find((s) => s.id === targetSongId) ?? fetched[0],
-          nextQueue: undefined,
-        }
-      }
-
-      const cmd = synced.playCommand
-      if (cmd) {
-        const sig = `${cmd.serverSeq ?? ''}|${cmd.clientSeq ?? ''}|${cmd.commandType}|${cmd.targetSongId ?? ''}|${cmd.playStatus}|${cmd.progress}|${cmd.userId ?? ''}`
-        if (
-          cmd.serverSeq !== undefined &&
-          lastAppliedServerSeqRef.current !== null &&
-          cmd.serverSeq <= lastAppliedServerSeqRef.current
-        ) {
-          await syncRemoteQueueSilently()
-          return
-        }
-        if (sig === lastAppliedLegacyCmdSigRef.current) {
-          await syncRemoteQueueSilently()
-          return
-        }
-        if (
-          !isInitialAlign &&
-          cmd.userId !== undefined &&
-          cmd.userId === userIdRef.current &&
-          Date.now() <= localCommandUntilRef.current
-        ) {
-          if (cmd.serverSeq !== undefined) {
-            lastAppliedServerSeqRef.current = cmd.serverSeq
-          }
-          lastAppliedLegacyCmdSigRef.current = sig
-          await syncRemoteQueueSilently()
-          return
-        }
-
-        if (cmd.serverSeq !== undefined) {
-          lastAppliedServerSeqRef.current = cmd.serverSeq
-        }
-        lastAppliedLegacyCmdSigRef.current = sig
-        applyingRemoteCountRef.current += 1
-        suppressReportUntilRef.current = Date.now() + 4000
-        try {
-          const state = usePlayerStore.getState()
-          const targetSongId = cmd.targetSongId
-          if (targetSongId && targetSongId > 0 && targetSongId !== state.currentSong?.id) {
-            const token = ++syncTokenRef.current
-            fetchingSongIdRef.current = targetSongId
-            try {
-              const { targetSong, nextQueue } = await resolveSongAndQueue(
-                targetSongId,
-                synced.songIds,
-                state.queue,
-              )
-              if (isCancelled() || token !== syncTokenRef.current || !targetSong) return
-              suppressReportUntilRef.current = Date.now() + 4000
-              if (nextQueue) {
-                lastSyncedLocalQueueSigRef.current = nextQueue
-                  .filter((s) => s.id > 0)
-                  .map((s) => s.id)
-                  .join(',')
-              }
-              await usePlayerStore.getState().playSong(targetSong, nextQueue, {
-                initialTime: cmd.progress > 0 ? cmd.progress / 1000 : undefined,
-                autoPlay: cmd.playStatus !== 'PAUSE',
-              })
-            } finally {
-              if (fetchingSongIdRef.current === targetSongId) {
-                fetchingSongIdRef.current = null
-              }
-            }
-          } else {
-            await syncRemoteQueueSilently()
-            if (isCancelled()) return
-            const latest = usePlayerStore.getState()
-            if (cmd.playStatus === 'PAUSE' && latest.isPlaying) {
-              latest.setIsPlaying(false)
-            } else if (cmd.playStatus === 'PLAY' && !latest.isPlaying) {
-              latest.setIsPlaying(true)
-            }
-            if (
-              cmd.progress >= 0 &&
-              (cmd.commandType === 'PROGRESS' ||
-                cmd.commandType === 'PAUSE' ||
-                Math.abs(cmd.progress - latest.currentTime * 1000) > 1800)
-            ) {
-              latest.seekTo(cmd.progress / 1000)
-            }
-          }
-        } finally {
-          applyingRemoteCountRef.current = Math.max(0, applyingRemoteCountRef.current - 1)
-          suppressReportUntilRef.current = Math.max(
-            suppressReportUntilRef.current,
-            Date.now() + 1200,
-          )
-        }
-        return
-      }
-
-      if (isInitialAlign && synced.songIds.length > 0) {
-        const anchorId = synced.anchorSongId ?? synced.songIds[0]
-        const state = usePlayerStore.getState()
-        if (anchorId && anchorId > 0 && anchorId !== state.currentSong?.id) {
-          const token = ++syncTokenRef.current
-          applyingRemoteCountRef.current += 1
-          suppressReportUntilRef.current = Date.now() + 4000
-          try {
-            const { targetSong, nextQueue } = await resolveSongAndQueue(
-              anchorId,
-              synced.songIds,
-              state.queue,
-            )
-            if (!isCancelled() && token === syncTokenRef.current && targetSong) {
-              if (nextQueue) {
-                lastSyncedLocalQueueSigRef.current = nextQueue
-                  .filter((s) => s.id > 0)
-                  .map((s) => s.id)
-                  .join(',')
-              }
-              await usePlayerStore.getState().playSong(targetSong, nextQueue)
-            }
-          } finally {
-            applyingRemoteCountRef.current = Math.max(0, applyingRemoteCountRef.current - 1)
-            suppressReportUntilRef.current = Math.max(
-              suppressReportUntilRef.current,
-              Date.now() + 1200,
-            )
-          }
-          return
-        }
-      }
-
-      await syncRemoteQueueSilently()
-    },
-    [],
-  )
+  }, [inRoom, roomId, roomMode, triggerSingleMultiHeartbeat, refreshMultiAuxiliary])
 
   useEffect(() => {
-    if (!inRoom || !roomId || roomMode !== 'legacy') return
+    const session = activeRoom.current?.legacy
+    if (roomMode !== 'legacy' || !roomId || !session || session.userId !== userId) return
+    const unsubscribe = session.subscribe()
     let cancelled = false
     let timerId: number | null = null
     let tickCount = 0
-    let initialAligned = false
 
     const runLoop = async () => {
       if (cancelled) return
@@ -709,9 +398,7 @@ export function useListenTogether(
         if (cancelled) return
         if (synced) {
           setLastSyncAt(Date.now())
-          const isInitial = !initialAligned
-          initialAligned = true
-          await applyLegacySyncResult(synced, isInitial, () => cancelled)
+          await session.apply(synced)
         }
         if (cancelled) return
 
@@ -724,11 +411,8 @@ export function useListenTogether(
               showToastMessage('一起听房间已结束')
               return
             }
-            setRoomInfo(status.roomInfo)
-            setOnlineCount(status.roomInfo.roomUsers?.length ?? 1)
-            if (status.roomInfo.shareUrl) {
-              setShareUrl(status.roomInfo.shareUrl)
-            }
+            applyRoomInfo(status.roomInfo, session.userId)
+            if (activeRoom.current?.legacy !== session) return
           }
 
           const state = usePlayerStore.getState()
@@ -755,14 +439,8 @@ export function useListenTogether(
                 showToastMessage('一起听房间已结束')
                 return
               }
-              if (hb.ok) {
-                heartbeatFailCountRef.current = 0
-              } else {
-                heartbeatFailCountRef.current += 1
-              }
             } catch (err) {
               if (!cancelled) {
-                heartbeatFailCountRef.current += 1
                 setHeartbeatStatus({
                   ok: false,
                   code: -1,
@@ -787,242 +465,46 @@ export function useListenTogether(
 
     return () => {
       cancelled = true
+      unsubscribe()
       if (timerId !== null) {
         window.clearTimeout(timerId)
       }
     }
-  }, [inRoom, roomId, roomMode, resetRoomState, applyLegacySyncResult])
+  }, [roomId, roomMode, userId, resetRoomState, applyRoomInfo])
 
   useEffect(() => {
-    const nextSongId = currentSong?.id ?? null
-    const formerSongId = prevSongIdRef.current
-    prevSongIdRef.current = nextSongId
-
-    if (!inRoom || !roomId || roomMode !== 'legacy' || !nextSongId || nextSongId <= 0) return
-    if (formerSongId === null || formerSongId === nextSongId) return
-    if (applyingRemoteCountRef.current > 0 || Date.now() <= suppressReportUntilRef.current) return
-
-    void (async () => {
-      const state = usePlayerStore.getState()
-      localCommandUntilRef.current = Date.now() + 3000
-      if (!roomPlaylistIdsRef.current.has(nextSongId) && userIdRef.current) {
-        const queueIds = state.queue.map((s) => s.id).filter((id) => id > 0)
-        const targetIds = queueIds.includes(nextSongId)
-          ? queueIds.slice(0, 200)
-          : [nextSongId, ...queueIds].slice(0, 200)
-        playlistVersionRef.current += 1
-        roomPlaylistIdsRef.current = new Set(targetIds)
-        lastSyncedLocalQueueSigRef.current = queueIds.join(',')
-        await reportListenTogetherPlaylist(
-          roomId,
-          userIdRef.current,
-          targetIds,
-          nextSongId,
-          playlistVersionRef.current,
-        ).catch(() => {})
-      }
-      clientSeqRef.current += 1
-      await reportListenTogetherPlayCommand(roomId, {
-        commandType: 'GOTO',
-        progressMs: 0,
-        playStatus: 'PLAY',
-        formerSongId: formerSongId > 0 ? formerSongId : -1,
-        targetSongId: nextSongId,
-        clientSeq: clientSeqRef.current,
-      }).catch(() => {})
-    })()
-  }, [inRoom, roomId, roomMode, currentSong?.id])
-
-  useEffect(() => {
-    const prevPlaying = prevIsPlayingRef.current
-    prevIsPlayingRef.current = isPlaying
-
-    if (!inRoom || !roomId || prevPlaying === null || prevPlaying === isPlaying) return
-
-    if (roomMode === 'multi') {
-      if (!prevPlaying && isPlaying) {
-        const snap = multiPlaybackRef.current
-        if (snap?.song && snap.song.songId > 0) {
-          void applyMultiSnapshot(roomId, snap, true)
-        }
-      }
-      return
-    }
-
-    if (roomMode !== 'legacy') return
-    if (applyingRemoteCountRef.current > 0 || Date.now() <= suppressReportUntilRef.current) return
-
-    const state = usePlayerStore.getState()
-    if (state.isLoadingUrl) return
-    const activeSong = state.currentSong
-    if (!activeSong || activeSong.id <= 0) return
-
-    localCommandUntilRef.current = Date.now() + 2500
-    clientSeqRef.current += 1
-    void reportListenTogetherPlayCommand(roomId, {
-      commandType: isPlaying ? 'PLAY' : 'PAUSE',
-      progressMs: state.currentTime * 1000,
-      playStatus: isPlaying ? 'PLAY' : 'PAUSE',
-      formerSongId: activeSong.id,
-      targetSongId: activeSong.id,
-      clientSeq: clientSeqRef.current,
-    }).catch(() => {})
-  }, [inRoom, roomId, roomMode, isPlaying, applyMultiSnapshot])
-
-  useEffect(() => {
-    const nextNonce = manualSeekEvent?.nonce ?? null
-    const prevNonce = prevManualSeekNonceRef.current
-    prevManualSeekNonceRef.current = nextNonce
-
-    if (
-      !inRoom ||
-      !roomId ||
-      roomMode !== 'legacy' ||
-      !manualSeekEvent ||
-      nextNonce === prevNonce
-    ) {
-      return
-    }
-    if (applyingRemoteCountRef.current > 0 || Date.now() <= suppressReportUntilRef.current) return
-
-    const seekTime = manualSeekEvent.time
-    const timer = window.setTimeout(() => {
-      if (applyingRemoteCountRef.current > 0 || Date.now() <= suppressReportUntilRef.current) {
-        return
-      }
-      const state = usePlayerStore.getState()
-      const activeSong = state.currentSong
-      if (!activeSong || activeSong.id <= 0) return
-      localCommandUntilRef.current = Date.now() + 3000
-      clientSeqRef.current += 1
-      void reportListenTogetherPlayCommand(roomId, {
-        commandType: 'PROGRESS',
-        progressMs: seekTime * 1000,
-        playStatus: state.isPlaying ? 'PLAY' : 'PAUSE',
-        formerSongId: activeSong.id,
-        targetSongId: activeSong.id,
-        clientSeq: clientSeqRef.current,
-      }).catch(() => {})
-    }, 250)
-
-    return () => window.clearTimeout(timer)
-  }, [inRoom, roomId, roomMode, manualSeekEvent])
-
-  useEffect(() => {
-    if (!inRoom || !roomId || roomMode !== 'legacy') return
-    if (lastSyncedLocalQueueSigRef.current === null) {
-      lastSyncedLocalQueueSigRef.current = localQueueSig
-      return
-    }
-    if (!localQueueSig || localQueueSig === lastSyncedLocalQueueSigRef.current) return
-    if (applyingRemoteCountRef.current > 0 || Date.now() <= suppressReportUntilRef.current) return
-
-    const timer = window.setTimeout(() => {
-      if (applyingRemoteCountRef.current > 0 || Date.now() <= suppressReportUntilRef.current) {
-        return
-      }
-      const uid = userIdRef.current
-      if (!uid) return
-      const state = usePlayerStore.getState()
-      const queueIds = state.queue.filter((s) => s.id > 0).map((s) => s.id)
-      const latestSig = queueIds.join(',')
-      if (!latestSig || latestSig === lastSyncedLocalQueueSigRef.current) return
-      const targetIds = queueIds.slice(0, 200)
-      const anchorSongId =
-        state.currentSong && state.currentSong.id > 0 ? state.currentSong.id : targetIds[0]
-      playlistVersionRef.current += 1
-      roomPlaylistIdsRef.current = new Set(targetIds)
-      lastSyncedLocalQueueSigRef.current = latestSig
-      void reportListenTogetherPlaylist(
-        roomId,
-        uid,
-        targetIds,
-        anchorSongId,
-        playlistVersionRef.current,
-      ).catch(() => {})
-    }, 300)
-
-    return () => window.clearTimeout(timer)
-  }, [inRoom, roomId, roomMode, localQueueSig])
+    if (roomMode !== 'multi' || !roomId) return
+    return usePlayerStore.subscribe((state, prev) => {
+      if (prev.isPlaying || !state.isPlaying) return
+      const snap = multiPlaybackRef.current
+      if (snap?.song && snap.song.songId > 0) void applyMultiSnapshot(roomId, snap, true)
+    })
+  }, [roomId, roomMode, applyMultiSnapshot])
 
   const createRoom = useCallback(
     async (
-      options?: { mode?: 'dual' | 'multi'; allowStrangerMatch?: boolean } | boolean,
+      options?: { mode?: 'dual' | 'multi'; allowStrangerMatch?: boolean },
     ) => {
       if (!user) {
         onRequireLogin()
         return
       }
-      const mode: 'dual' | 'multi' =
-        typeof options === 'boolean' ? 'multi' : (options?.mode ?? 'dual')
-      const allowStrangerMatch =
-        typeof options === 'boolean' ? options : Boolean(options?.allowStrangerMatch)
+      const { mode = 'dual', allowStrangerMatch = false } = options ?? {}
       const state = usePlayerStore.getState()
 
+      const candidateSong = state.currentSong && state.currentSong.id > 0
+        ? state.currentSong
+        : state.queue.find((song) => song.id > 0)
       if (mode === 'dual') {
         setBusy(true)
         try {
           const created = await createListenTogetherRoom()
-          const activeSong =
-            state.currentSong && state.currentSong.id > 0
-              ? state.currentSong
-              : state.queue.find((s) => s.id > 0)
-          const resolvedShareUrl = buildLegacyShareUrl(
-            created.roomId,
-            user.userId,
-            activeSong?.id,
-          )
-          lastAppliedServerSeqRef.current = null
-          lastAppliedLegacyCmdSigRef.current = null
-          lastAppliedPlaylistVerRef.current = null
-          lastSyncedLocalQueueSigRef.current = state.queue
-            .filter((s) => s.id > 0)
-            .map((s) => s.id)
-            .join(',')
-          roomPlaylistIdsRef.current = new Set()
-
-          const nextRoomInfo: ListenTogetherRoomInfo = {
+          const session = applyRoomInfo({
             ...created.roomInfo,
-            mode: 'legacy',
             creatorId: created.roomInfo.creatorId ?? user.userId,
-            shareUrl: resolvedShareUrl,
-          }
-          setInRoom(true)
-          setRoomMode('legacy')
-          setRoomId(created.roomId)
-          setRoomInfo(nextRoomInfo)
-          setOnlineCount(nextRoomInfo.roomUsers?.length || 1)
-          setShareUrl(resolvedShareUrl)
-          setLastSyncAt(Date.now())
-
-          const songIds = state.queue.map((s) => s.id).filter((id) => id > 0)
-          if (activeSong && activeSong.id > 0 && !songIds.includes(activeSong.id)) {
-            songIds.unshift(activeSong.id)
-          }
-          if (songIds.length > 0) {
-            const targetIds = songIds.slice(0, 200)
-            const anchorSongId = activeSong?.id ?? targetIds[0]
-            playlistVersionRef.current += 1
-            roomPlaylistIdsRef.current = new Set(targetIds)
-            localCommandUntilRef.current = Date.now() + 3000
-            suppressReportUntilRef.current = Date.now() + 1500
-            await reportListenTogetherPlaylist(
-              created.roomId,
-              user.userId,
-              targetIds,
-              anchorSongId,
-              playlistVersionRef.current,
-            ).catch(() => {})
-            clientSeqRef.current += 1
-            await reportListenTogetherPlayCommand(created.roomId, {
-              commandType: 'GOTO',
-              progressMs: state.currentTime * 1000,
-              playStatus: state.isPlaying ? 'PLAY' : 'PAUSE',
-              formerSongId: -1,
-              targetSongId: anchorSongId,
-              clientSeq: clientSeqRef.current,
-            }).catch(() => {})
-          }
+            shareUrl: buildLegacyShareUrl(created.roomId, user.userId, candidateSong?.id),
+          }, user.userId)
+          if (candidateSong) await session?.publishInitial(candidateSong.id)
           showToastMessage('已创建双人一起听房间')
         } catch (err) {
           handleApiError(err, '创建一起听房间失败')
@@ -1032,10 +514,6 @@ export function useListenTogether(
         return
       }
 
-      const candidateSong =
-        state.currentSong && state.currentSong.id > 0
-          ? state.currentSong
-          : state.queue.find((s) => s.id > 0)
       if (!candidateSong || candidateSong.id <= 0) {
         showToastMessage('请先播放一首在线歌曲再创建多人一起听房间')
         return
@@ -1048,20 +526,12 @@ export function useListenTogether(
           allowStrangerMatch,
         )
         const status = await getMultiRoomStatus().catch(() => null)
-        const mergedInfo: ListenTogetherRoomInfo = status?.roomInfo
-          ? {
-              ...status.roomInfo,
-              shareUrl: created.shareUrl,
-            }
-          : created.roomInfo
-        setInRoom(true)
-        setRoomMode('multi')
-        setRoomId(created.roomId)
-        setRoomInfo(mergedInfo)
-        setOnlineCount(mergedInfo.onlineCount ?? mergedInfo.roomUsers?.length ?? 1)
-        setShareUrl(created.shareUrl)
+        applyRoomInfo({
+          ...(status?.roomInfo ?? created.roomInfo),
+          roomId: created.roomId,
+          shareUrl: created.shareUrl,
+        }, user.userId)
         setCurrentRoomSong(candidateSong)
-        setLastSyncAt(Date.now())
         if (status?.multiPlayback) {
           void applyMultiSnapshot(created.roomId, status.multiPlayback, false)
         }
@@ -1072,7 +542,7 @@ export function useListenTogether(
         setBusy(false)
       }
     },
-    [user, onRequireLogin, handleApiError, applyMultiSnapshot],
+    [user, onRequireLogin, handleApiError, applyMultiSnapshot, applyRoomInfo],
   )
 
   const joinByInput = useCallback(
@@ -1118,13 +588,7 @@ export function useListenTogether(
                 onlineCount: 1,
                 roomUsers: [],
               }
-          setInRoom(true)
-          setRoomMode('multi')
-          setRoomId(parsed.roomId)
-          setRoomInfo(nextRoomInfo)
-          setOnlineCount(nextRoomInfo.onlineCount ?? nextRoomInfo.roomUsers?.length ?? 1)
-          setShareUrl(nextRoomInfo.shareUrl || resolvedShareUrl)
-          setLastSyncAt(Date.now())
+          applyRoomInfo({ ...nextRoomInfo, roomId: parsed.roomId }, user.userId)
           if (status?.multiPlayback) {
             void applyMultiSnapshot(parsed.roomId, status.multiPlayback, true)
           }
@@ -1148,22 +612,7 @@ export function useListenTogether(
           mode: 'legacy',
           shareUrl: buildLegacyShareUrl(parsed.roomId),
         }
-        lastAppliedServerSeqRef.current = null
-        lastAppliedLegacyCmdSigRef.current = null
-        lastAppliedPlaylistVerRef.current = null
-        lastSyncedLocalQueueSigRef.current = usePlayerStore
-          .getState()
-          .queue.filter((s) => s.id > 0)
-          .map((s) => s.id)
-          .join(',')
-        roomPlaylistIdsRef.current = new Set()
-        setInRoom(true)
-        setRoomMode('legacy')
-        setRoomId(parsed.roomId)
-        setRoomInfo(nextRoomInfo)
-        setOnlineCount(nextRoomInfo.roomUsers?.length ?? 1)
-        setShareUrl(nextRoomInfo.shareUrl || buildLegacyShareUrl(parsed.roomId))
-        setLastSyncAt(Date.now())
+        applyRoomInfo({ ...nextRoomInfo, roomId: parsed.roomId, mode: 'legacy' }, user.userId)
         showToastMessage('已加入一起听房间')
         return true
       } catch (err) {
@@ -1173,7 +622,7 @@ export function useListenTogether(
         setBusy(false)
       }
     },
-    [user, onRequireLogin, handleApiError, applyMultiSnapshot],
+    [user, onRequireLogin, handleApiError, applyMultiSnapshot, applyRoomInfo],
   )
 
   const leaveRoom = useCallback(async () => {
@@ -1207,36 +656,8 @@ export function useListenTogether(
       try {
         const status = await getListenTogetherStatus()
         if (status.inRoom && status.roomInfo?.roomId) {
-          const detectedMode: ListenTogetherMode = status.mode ?? status.roomInfo.mode ?? 'legacy'
-          if (detectedMode === 'legacy' && lastSyncedLocalQueueSigRef.current === null) {
-            lastSyncedLocalQueueSigRef.current = usePlayerStore
-              .getState()
-              .queue.filter((s) => s.id > 0)
-              .map((s) => s.id)
-              .join(',')
-          }
-          setInRoom(true)
-          setRoomMode(detectedMode)
-          setRoomId(status.roomInfo.roomId)
-          setRoomInfo(status.roomInfo)
-          setOnlineCount(
-            status.roomInfo.onlineCount ?? status.roomInfo.roomUsers?.length ?? 1,
-          )
-          setShareUrl(
-            status.roomInfo.shareUrl ||
-              (detectedMode === 'multi'
-                ? buildMultiShareUrl(
-                    status.roomInfo.roomId,
-                    status.roomInfo.creatorId ?? user.userId,
-                  )
-                : buildLegacyShareUrl(
-                    status.roomInfo.roomId,
-                    status.roomInfo.creatorId ?? user.userId,
-                    usePlayerStore.getState().currentSong?.id,
-                  )),
-          )
-          setLastSyncAt(Date.now())
-          if (detectedMode === 'multi') {
+          applyRoomInfo(status.roomInfo, user.userId)
+          if (status.roomInfo.mode === 'multi') {
             if (status.multiPlayback) {
               await applyMultiSnapshot(status.roomInfo.roomId, status.multiPlayback, false)
             }
@@ -1257,15 +678,41 @@ export function useListenTogether(
         setSyncing(false)
       }
     },
-    [user, onRequireLogin, resetRoomState, handleApiError, applyMultiSnapshot, refreshMultiAuxiliary],
+    [user, onRequireLogin, resetRoomState, handleApiError, applyMultiSnapshot, applyRoomInfo, refreshMultiAuxiliary],
+  )
+
+  const changeRoomSong = useCallback(
+    async (
+      operation: 1 | 2 | 3 | 4 | 7,
+      songId: number,
+      bizId: string,
+      success: string,
+      failure: string,
+    ) => {
+      if (!inRoom || !roomId || roomMode !== 'multi') return
+      setSyncing(true)
+      try {
+        await operateMultiSong(roomId, songId, bizId, operation)
+        showToastMessage(success)
+        let liveBizId = multiPlaybackRef.current?.song?.songBizId ?? ''
+        if (operation === 3 || operation === 4) {
+          const hb = await triggerSingleMultiHeartbeat(roomId, operation === 4)
+          if (operation === 3 || !hb || hb.roomEnded) return
+          liveBizId = hb.playback?.song?.songBizId ?? ''
+        }
+        await refreshMultiAuxiliary(roomId, liveBizId, false)
+      } catch (err) {
+        handleApiError(err, failure)
+      } finally {
+        setSyncing(false)
+      }
+    },
+    [inRoom, roomId, roomMode, handleApiError, refreshMultiAuxiliary, triggerSingleMultiHeartbeat],
   )
 
   const pushSongToRoom = useCallback(
     async (song: Song) => {
-      if (!user) {
-        onRequireLogin()
-        return
-      }
+      if (!user) return onRequireLogin()
       if (!inRoom || !roomId || roomMode !== 'multi') {
         showToastMessage('当前未加入多人一起听房间')
         return
@@ -1274,96 +721,28 @@ export function useListenTogether(
         showToastMessage('仅支持推荐在线歌曲到一起听房间')
         return
       }
-      setSyncing(true)
-      try {
-        await operateMultiSong(roomId, song.id, '0', 1)
-        showToastMessage(`已推荐《${song.name}》到房间待播`)
-        const liveBizId = multiPlaybackRef.current?.song?.songBizId ?? ''
-        await refreshMultiAuxiliary(roomId, liveBizId, false)
-      } catch (err) {
-        handleApiError(err, '推荐歌曲失败')
-      } finally {
-        setSyncing(false)
-      }
+      return changeRoomSong(1, song.id, '0', `已推荐《${song.name}》到房间待播`, '推荐歌曲失败')
     },
-    [user, inRoom, roomId, roomMode, onRequireLogin, handleApiError, refreshMultiAuxiliary],
+    [user, inRoom, roomId, roomMode, onRequireLogin, changeRoomSong],
   )
 
-  const topRoomSong = useCallback(
-    async (songId: number, bizId: string) => {
-      if (!inRoom || !roomId || roomMode !== 'multi') return
-      setSyncing(true)
-      try {
-        await operateMultiSong(roomId, songId, bizId, 2)
-        showToastMessage('已顶歌')
-        const liveBizId = multiPlaybackRef.current?.song?.songBizId ?? ''
-        await refreshMultiAuxiliary(roomId, liveBizId, false)
-      } catch (err) {
-        handleApiError(err, '顶歌失败')
-      } finally {
-        setSyncing(false)
-      }
-    },
-    [inRoom, roomId, roomMode, handleApiError, refreshMultiAuxiliary],
-  )
+  const topRoomSong = (songId: number, bizId: string) =>
+    changeRoomSong(2, songId, bizId, '已顶歌', '顶歌失败')
 
-  const likeCurrentRoomSong = useCallback(async () => {
+  const removeRoomSong = (songId: number, bizId: string) =>
+    changeRoomSong(7, songId, bizId, '已删除推荐歌曲', '删除推荐歌曲失败')
+
+  async function changeCurrentSong(operation: 3 | 4) {
     if (!inRoom || !roomId || roomMode !== 'multi') return
     const cur = multiPlaybackRef.current?.song
     if (!cur || cur.songId <= 0) {
       showToastMessage('当前房间暂无正在播放的歌曲')
       return
     }
-    setSyncing(true)
-    try {
-      await operateMultiSong(roomId, cur.songId, cur.songBizId, 3)
-      showToastMessage('已点赞当前歌曲')
-      await triggerSingleMultiHeartbeat(roomId, false)
-    } catch (err) {
-      handleApiError(err, '点赞失败')
-    } finally {
-      setSyncing(false)
-    }
-  }, [inRoom, roomId, roomMode, handleApiError, triggerSingleMultiHeartbeat])
-
-  const skipCurrentRoomSong = useCallback(async () => {
-    if (!inRoom || !roomId || roomMode !== 'multi') return
-    const cur = multiPlaybackRef.current?.song
-    if (!cur || cur.songId <= 0) {
-      showToastMessage('当前房间暂无正在播放的歌曲')
-      return
-    }
-    setSyncing(true)
-    try {
-      await operateMultiSong(roomId, cur.songId, cur.songBizId, 4)
-      showToastMessage('已切到下一首')
-      const hb = await triggerSingleMultiHeartbeat(roomId, true)
-      const liveBizId = hb.playback?.song?.songBizId ?? ''
-      await refreshMultiAuxiliary(roomId, liveBizId, false)
-    } catch (err) {
-      handleApiError(err, '切歌失败')
-    } finally {
-      setSyncing(false)
-    }
-  }, [inRoom, roomId, roomMode, handleApiError, triggerSingleMultiHeartbeat, refreshMultiAuxiliary])
-
-  const removeRoomSong = useCallback(
-    async (songId: number, bizId: string) => {
-      if (!inRoom || !roomId || roomMode !== 'multi') return
-      setSyncing(true)
-      try {
-        await operateMultiSong(roomId, songId, bizId, 7)
-        showToastMessage('已删除推荐歌曲')
-        const liveBizId = multiPlaybackRef.current?.song?.songBizId ?? ''
-        await refreshMultiAuxiliary(roomId, liveBizId, false)
-      } catch (err) {
-        handleApiError(err, '删除推荐歌曲失败')
-      } finally {
-        setSyncing(false)
-      }
-    },
-    [inRoom, roomId, roomMode, handleApiError, refreshMultiAuxiliary],
-  )
+    return operation === 3
+      ? changeRoomSong(3, cur.songId, cur.songBizId, '已点赞当前歌曲', '点赞失败')
+      : changeRoomSong(4, cur.songId, cur.songBizId, '已切到下一首', '切歌失败')
+  }
 
   const sendChat = useCallback(
     async (text: string): Promise<boolean> => {
@@ -1371,7 +750,8 @@ export function useListenTogether(
         onRequireLogin()
         return false
       }
-      if (!inRoom || !roomId || roomMode !== 'multi') return false
+      const room = activeRoom.current
+      if (!roomId || room?.mode !== 'multi' || room.id !== roomId) return false
       const trimmed = text.trim()
       if (!trimmed) return false
       setSyncing(true)
@@ -1379,6 +759,7 @@ export function useListenTogether(
         let chatRoomId = roomInfo?.chatRoomId
         if (!chatRoomId) {
           const status = await getMultiRoomStatus().catch(() => null)
+          if (room !== activeRoom.current) return false
           chatRoomId = status?.roomInfo?.chatRoomId
           if (status?.roomInfo) {
             setRoomInfo((prev) => (prev ? { ...prev, chatRoomId } : status.roomInfo))
@@ -1386,7 +767,7 @@ export function useListenTogether(
         }
         await sendMultiChatMessage(roomId, chatRoomId ?? '', trimmed)
         const history = await getMultiChatHistory(roomId, user.userId).catch(() => null)
-        if (history) setChatMessages(history)
+        if (history && activeRoom.current === room) setChatMessages(history)
         return true
       } catch (err) {
         handleApiError(err, '发送消息失败')
@@ -1395,7 +776,7 @@ export function useListenTogether(
         setSyncing(false)
       }
     },
-    [user, inRoom, roomId, roomMode, roomInfo, onRequireLogin, handleApiError],
+    [user, roomId, roomInfo, onRequireLogin, handleApiError],
   )
 
   const handleMultiTrackEnded = useCallback(() => {
@@ -1439,8 +820,8 @@ export function useListenTogether(
     refreshStatus,
     pushSongToRoom,
     topRoomSong,
-    likeCurrentRoomSong,
-    skipCurrentRoomSong,
+    likeCurrentRoomSong: () => changeCurrentSong(3),
+    skipCurrentRoomSong: () => changeCurrentSong(4),
     removeRoomSong,
     sendChat,
   }

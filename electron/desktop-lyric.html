@@ -651,7 +651,6 @@
       document.getElementById('lockBtn').addEventListener('click', () => {
         state.locked = true
         render()
-        persistStyle()
         window.electronAPI?.setDesktopLyricLocked?.(true)
       })
       document.getElementById('closeBtn').addEventListener('click', () => {
@@ -670,7 +669,6 @@
       unlockBtn.addEventListener('click', () => {
         state.locked = false
         render()
-        persistStyle()
         window.electronAPI?.setDesktopLyricLocked?.(false)
       })
 

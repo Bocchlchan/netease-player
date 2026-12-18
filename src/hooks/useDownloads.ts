@@ -63,7 +63,6 @@ export function useDownloads(downloadQuality: AudioQualityLevel) {
         if (window.electronAPI) {
           const res = await window.electronAPI.downloadFile(song.id, url, fileName)
           if (res.ok) {
-            await refreshDownloads()
             showToastMessage(`已下载完成：${fileName}`)
           }
         } else {
@@ -86,14 +85,24 @@ export function useDownloads(downloadQuality: AudioQualityLevel) {
         showToastMessage(err instanceof Error ? err.message : '下载失败')
       }
     },
-    [downloadQuality, refreshDownloads],
+    [downloadQuality],
+  )
+
+  const downloadBatch = useCallback(
+    async (songs: Song[]) => {
+      if (songs.length === 0) return
+      showToastMessage(`开始依次下载 ${songs.length} 首歌曲`)
+      for (const s of songs) {
+        await downloadSong(s)
+      }
+    },
+    [downloadSong],
   )
 
   const chooseDownloadDir = useCallback(async () => {
     if (!window.electronAPI?.chooseDownloadDir) return
     const res = await window.electronAPI.chooseDownloadDir()
     if (res.ok) {
-      setDownloadDir(res.dir)
       await refreshDownloads()
       showToastMessage(`已更改下载目录为：${res.dir}`)
     }
@@ -116,6 +125,7 @@ export function useDownloads(downloadQuality: AudioQualityLevel) {
     downloadedFiles,
     refreshDownloads,
     downloadSong,
+    downloadBatch,
     chooseDownloadDir,
     deleteDownloaded,
   }

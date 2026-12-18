@@ -1,0 +1,221 @@
+// Run the production bundle in a hidden Electron window with an isolated profile.
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+const { spawnSync } = require('node:child_process')
+const { setTimeout: delay } = require('node:timers/promises')
+
+if (!process.versions.electron) {
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'ctunes-test-'))
+  try {
+    const result = spawnSync(require('electron'), [__filename, '--user-data-dir=' + profile], {
+      stdio: 'inherit', windowsHide: true, timeout: 45000,
+    })
+    if (result.error) throw result.error
+    process.exitCode = result.status ?? 1
+  } finally {
+    fs.rmSync(profile, { recursive: true, force: true, maxRetries: 3 })
+  }
+} else {
+  const { app } = require('electron')
+  const profile = app.commandLine.getSwitchValue('user-data-dir')
+  assert.ok(profile && path.basename(profile).startsWith('ctunes-test-'))
+  app.setPath('userData', profile)
+  app.setPath('downloads', profile)
+  app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
+  app.commandLine.appendSwitch('mute-audio')
+  app.whenReady().then(run).then(() => app.exit(0)).catch((err) => {
+    console.error(err)
+    app.exit(1)
+  })
+}
+
+function silentWav() {
+  const data = Buffer.alloc(44 + 8000 * 2 * 30)
+  data.write('RIFF')
+  data.writeUInt32LE(data.length - 8, 4)
+  data.write('WAVEfmt ', 8)
+  data.writeUInt32LE(16, 16)
+  data.writeUInt16LE(1, 20)
+  data.writeUInt16LE(1, 22)
+  data.writeUInt32LE(8000, 24)
+  data.writeUInt32LE(16000, 28)
+  data.writeUInt16LE(2, 32)
+  data.writeUInt16LE(16, 34)
+  data.write('data', 36)
+  data.writeUInt32LE(data.length - 44, 40)
+  return 'data:audio/wav;base64,' + data.toString('base64')
+}
+
+function createLocalTrack(dir) {
+  // A minimal ID3v2.3 tag with a byte-order mark, a big-endian artist and a UTF-8 album.
+  const frame = (name, encoding, bytes) => {
+    const header = Buffer.alloc(11)
+    header.write(name)
+    header.writeUInt32BE(1 + bytes.length, 4)
+    header[10] = encoding
+    return Buffer.concat([header, bytes])
+  }
+  const tag = Buffer.concat([
+    frame('TIT2', 1, Buffer.from('\ufeff本地曲目', 'utf16le')),
+    frame('TPE1', 2, Buffer.from('测试歌手', 'utf16le').swap16()),
+    frame('TALB', 3, Buffer.from('测试专辑')),
+  ])
+  assert.ok(tag.length < 128)
+  const header = Buffer.from([73, 68, 51, 3, 0, 0, 0, 0, 0, tag.length])
+  fs.writeFileSync(path.join(dir, 'offline.mp3'), Buffer.concat([header, tag]))
+  fs.writeFileSync(path.join(dir, 'offline.lrc'), Buffer.from('\ufeff[00:00]本地歌词', 'utf16le').swap16())
+}
+
+async function run() {
+  const { app, BrowserWindow, ipcMain, session } = require('electron')
+  const win = new BrowserWindow({
+    width: 1160, height: 780, show: false,
+    webPreferences: {
+      preload: path.resolve(__dirname, '../electron/preload.cjs'),
+      nodeIntegration: false, contextIsolation: true, backgroundThrottling: false,
+    },
+  })
+  const errors = []
+  win.webContents.on('console-message', (details) => {
+    if (details.level === 'error') errors.push(details.message)
+  })
+  session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*'] },
+    (_details, callback) => callback({ cancel: true }))
+  globalThis.fetch = async () => { throw new Error('Network disabled in desktop tests') }
+
+  require('../electron/config.cjs').registerSettingsIpc('hardware')
+  require('../electron/library.cjs').registerLibraryIpc()
+  require('../electron/lyrics.cjs').registerLyricsIpc()
+  require('../electron/desktop.cjs').registerDesktopControls({ getMainWindow: () => win })
+  require('../electron/netease.cjs').registerNeteaseIpc()
+  ipcMain.handle('window:isMaximized', () => false)
+  ipcMain.handle('app:set-power-save', () => true)
+  ipcMain.removeHandler('netease:post')
+  for (const name of ['netease:eapiPost', 'netease:getCheckToken']) ipcMain.removeHandler(name)
+  ipcMain.handle('netease:getCheckToken', () => '')
+  let loggedIn = false
+  let dualRoom = false
+  const dualReports = []
+  const roomPlaySongInfo = {
+    playSong: { songId: 22, songBizId: 'song-22' },
+    playedTime: 4000, songDuration: 30000, version: 1,
+  }
+  ipcMain.handle('netease:eapiPost', (_event, _host, route) => {
+    if (dualRoom) {
+      if (route.endsWith('/together/status/get')) {
+        return { code: 200, data: { inRoom: true, roomInfo: { roomId: 'dual-1' } } }
+      }
+      if (route.endsWith('/sync/playlist/get')) return { code: 200, data: {
+        playlist: { displayList: [11, 22] },
+        playCommand: { type: 'GOTO', songId: 11, playStatus: 'PLAY', progress: 9000, serverSeq: 1 },
+      } }
+      if (route.endsWith('/report')) dualReports.push(route)
+      return { code: 200, data: {} }
+    }
+    if (route.endsWith('/multi/match/status/get')) {
+      return { code: 200, data: { multiLtRoomSnapshot: { roomId: 'room-1', roomPlaySongInfo } } }
+    }
+    if (route.endsWith('/multi/match/heartbeat')) return { code: 200, data: { roomPlaySongInfo } }
+    return { code: 200, data: {} }
+  })
+
+  const playlist = { id: 1, name: 'Smoke playlist', tracks: [{ id: 11, name: 'Smoke track', dt: 30000 }] }
+  ipcMain.handle('netease:post', (_event, route) => {
+    switch (route) {
+      case '/weapi/personalized/playlist': return { result: [playlist] }
+      case '/weapi/v6/playlist/detail': return { playlist }
+      case '/weapi/song/enhance/player/url/v1': return { data: [{ url: silentWav(), type: 'wav' }] }
+      case '/weapi/song/music/detail/get': return { code: 200, data: { h: {} } }
+      case '/weapi/song/lyric/v1': return { lrc: { lyric: '[00:00.00]离线歌词测试' } }
+      case '/weapi/w/nuser/account/get':
+        return loggedIn ? { profile: { userId: 1, nickname: 'Offline user' } } : {}
+      case '/weapi/v3/song/detail': return { songs: [{ id: 22, name: 'Room track', dt: 30000 }] }
+      case '/weapi/login/qrcode/client/login':
+        loggedIn = true
+        return { code: 803 }
+      case '/weapi/login/qrcode/unikey': return { unikey: 'offline-only' }
+      default: return {}
+    }
+  })
+
+  await win.loadFile(path.resolve(__dirname, '../dist/index.html'))
+  const evaluate = (code) => win.webContents.executeJavaScript(code, true)
+  const waitFor = async (check) => {
+    const deadline = Date.now() + 5000
+    while (!(await evaluate(check))) {
+      if (Date.now() > deadline) {
+        const text = await evaluate('document.body.innerText.slice(0, 450)')
+        throw new Error('Timed out waiting for ' + check + '\n' + text + '\n' + errors.join('\n'))
+      }
+      await delay(40)
+    }
+  }
+  const visible = (text) => waitFor('document.body.innerText.includes(' + JSON.stringify(text) + ')')
+  const click = (selector) => waitFor('(() => { const el = ' + selector + '; if (!el) return false; el.click(); return true })()')
+  const clickButton = (text) => click('[...document.querySelectorAll("button")].find(b => b.innerText.trim() === ' + JSON.stringify(text) + ')')
+  const clickTitle = (title) => click('document.querySelector(' + JSON.stringify('[title="' + title + '"]') + ')')
+
+  await visible('Smoke playlist')
+  await evaluate('window.electronAPI.updateDesktopLyricStyle({ fontSize: 32, showTranslation: false })')
+  await evaluate('window.electronAPI.setDesktopLyricLocked(true)')
+  assert.deepEqual(await evaluate('window.electronAPI.getDesktopConfig().then(c => c.desktopLyricStyle)'), {
+    fontSize: 32, colorIndex: 0, showTranslation: false, locked: true,
+  })
+  await evaluate('window.electronAPI.setDesktopLyricLocked(false)')
+  await clickButton('音乐')
+  await clickButton('偏好设置')
+  await visible('自动刮削歌词')
+  await clickButton('播放与视频')
+  await visible('切换界面时小窗播放 MV')
+  await clickButton('下载与存储')
+  await visible('默认下载音质')
+  assert.equal(await evaluate("document.body.innerText.includes('切换界面时小窗播放 MV')"), false)
+  await clickButton('音乐')
+  await clickButton('下载管理')
+  await visible('已下载音乐')
+  await clickButton('下载')
+  await clickButton('本地音乐')
+  await visible('当前目录暂无本地音频文件')
+  const musicDir = await evaluate('window.electronAPI.getDownloadDir()')
+  assert.equal(musicDir, path.join(app.getPath('userData'), 'NetEaseMusic'))
+  createLocalTrack(musicDir)
+  const [local] = await evaluate('window.electronAPI.listDownloads()')
+  assert.deepEqual([local.title, local.artist, local.album], ['本地曲目', '测试歌手', '测试专辑'])
+  const localLyrics = await evaluate('window.electronAPI.readLocalLrc(' + JSON.stringify(local.filePath) + ')')
+  assert.equal(localLyrics.lrc, '[00:00]本地歌词')
+  await clickButton('为你推荐')
+  await visible('Smoke playlist')
+  await click('[...document.querySelectorAll("main *")].find(el => el.textContent === "Smoke playlist")')
+  await visible('Smoke track')
+  await clickButton('播放')
+  await waitFor("[...document.querySelectorAll('audio')].some(a => a.currentTime > 0 && !a.paused)")
+  await clickTitle('点击展开/收起歌词')
+  await visible('离线歌词测试')
+  await clickTitle('点击展开/收起歌词')
+  await clickTitle('暂停')
+  await clickTitle('当前播放列表')
+  await visible('清空')
+  await clickTitle('一起听')
+  await visible('登录后开启一起听')
+  await clickTitle('一起听')
+  await clickButton('登录')
+  await visible('登录网易云音乐')
+  await waitFor("document.querySelector('img[alt=登录二维码]')?.complete")
+  await visible('Room track')
+  await waitFor("[...document.querySelectorAll('audio')].some(a => a.currentTime >= 4 && !a.paused)")
+  await clickTitle('一起听（房间中）')
+  await visible('待播列表为空')
+  await clickButton('已播')
+  await visible('暂无已播歌曲记录')
+  dualRoom = true
+  await clickTitle('刷新房间状态')
+  await visible('双人同步房')
+  await waitFor("[...document.querySelectorAll('audio')].some(a => a.currentTime >= 9 && !a.paused)")
+  assert.deepEqual(dualReports, [])
+  await clickButton('结束 / 退出一起听')
+  await visible('创建一起听房间')
+  assert.deepEqual(errors, [])
+  console.log('Desktop smoke passed: settings, downloads, local music, playlist, audio, lyrics, queue, two-person and multi-user rooms, login.')
+}

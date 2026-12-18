@@ -1,0 +1,118 @@
+import type { StoreApi } from 'zustand'
+import type { AudioQualityLevel, AudioStreamInfo, RecentPlayItem, Song } from '../../api/types'
+import type { AdaptiveTheme } from '../../core/colorExtractor'
+import type { LyricLine } from '../../core/lyricParser'
+import type { PlayerPreferences } from './persistence'
+
+type PlayMode = 'sequence' | 'loop' | 'shuffle'
+export type ThemeMode = 'system' | 'light' | 'dark'
+export type ResolvedTheme = 'light' | 'dark'
+type SleepTimerMode = 'off' | 'afterTrack' | 'countdown'
+
+interface PlayOptions {
+  heartbeat?: boolean
+  autoAdvance?: boolean
+  consecutiveErrors?: number
+  initialTime?: number
+  autoPlay?: boolean
+}
+
+export interface PreparedSongPayload extends AudioStreamInfo {
+  song: Song
+  url: string
+  level: string
+  lyrics: LyricLine[]
+  pureMusic: boolean
+  availableQualities: AudioQualityLevel[]
+}
+
+export interface PlayerState extends PlayerPreferences {
+  queue: Song[]
+  currentIndex: number
+  currentSong: Song | null
+  audioUrl: string | null
+  isPlaying: boolean
+  isLoadingUrl: boolean
+  currentTime: number
+  duration: number
+  playMode: PlayMode
+  isHeartbeatMode: boolean
+  recentHistory: RecentPlayItem[]
+  resolvedTheme: ResolvedTheme
+  lyricOffsetSec: number
+  isScrapingLyric: boolean
+  isTranslatingLyric: boolean
+  scrapedLyricSource: string | null
+  bingTranslated: boolean
+  isAutomixing: boolean
+  sleepTimerMode: SleepTimerMode
+  sleepTimerEndAt: number | null
+  trackEpoch: number
+  actualLevel: string | null
+  audioInfo: AudioStreamInfo | null
+  availableQualities: AudioQualityLevel[]
+  pendingSeekTime: number | null
+  seekTarget: { time: number; nonce: number } | null
+  manualSeekEvent: { time: number; nonce: number } | null
+  theme: AdaptiveTheme
+  lyrics: LyricLine[]
+  errorMsg: string | null
+
+  playSong: (song: Song, queue?: Song[], options?: PlayOptions) => Promise<void>
+  playNext: (song: Song) => 'played' | 'added' | 'alreadyCurrent'
+  reorderQueue: (fromIndex: number, toIndex: number) => void
+  syncQueueOnly: (queue: Song[]) => void
+  playLocalFile: (
+    filePath: string,
+    title: string,
+    artist: string,
+    ext: string,
+    size: number,
+    album?: string,
+  ) => void
+  removeFromQueue: (index: number) => void
+  clearQueue: () => void
+  setPlaybackRate: (rate: number) => void
+  setSleepTimerMinutes: (minutes: number) => void
+  setSleepTimerAfterTrack: () => void
+  clearSleepTimer: () => void
+  togglePlay: () => void
+  setIsPlaying: (playing: boolean) => void
+  nextSong: (autoAdvance?: boolean, consecutiveErrors?: number) => Promise<void>
+  prevSong: () => Promise<void>
+  recoverCurrentTrackUrl: (resumeSec: number) => Promise<boolean>
+  setCurrentTime: (time: number) => void
+  setDuration: (duration: number) => void
+  setVolume: (volume: number) => void
+  setPlayMode: (mode: PlayMode) => void
+  setQuality: (quality: AudioQualityLevel) => Promise<void>
+  setDownloadQuality: (quality: AudioQualityLevel) => void
+  setAdaptiveThemeEnabled: (enabled: boolean) => void
+  setThemeMode: (mode: ThemeMode) => void
+  setAutoPlayLast: (enabled: boolean) => void
+  setShowTranslation: (enabled: boolean) => void
+  setShowRomaji: (enabled: boolean) => void
+  adjustLyricOffset: (deltaSec: number) => void
+  resetLyricOffset: () => void
+  setShowSpectrum: (enabled: boolean) => void
+  setAutomixEnabled: (enabled: boolean) => void
+  setMvMiniWindowEnabled: (enabled: boolean) => void
+  setAutoScrapeLyricEnabled: (enabled: boolean) => void
+  setLyricScrapeNotifyEnabled: (enabled: boolean) => void
+  setAutoTranslateLyricEnabled: (enabled: boolean) => void
+  scrapeCurrentSongLyrics: (options?: { force?: boolean; notify?: boolean }) => Promise<boolean>
+  translateCurrentSongLyrics: (options?: { manual?: boolean }) => Promise<boolean>
+  setIsAutomixing: (mixing: boolean) => void
+  pickNextQueueSong: () => Song | null
+  prepareSongPayload: (song: Song) => Promise<PreparedSongPayload | null>
+  commitAutoMixTrack: (prepared: PreparedSongPayload, currentTime: number) => void
+  seekTo: (time: number) => void
+  notifyManualSeek: (time: number) => void
+  clearSeekTarget: () => void
+  restoreLastSession: () => void
+  clearPendingSeek: () => void
+  clearError: () => void
+}
+
+export type PlayerSet = StoreApi<PlayerState>['setState']
+export type PlayerGet = StoreApi<PlayerState>['getState']

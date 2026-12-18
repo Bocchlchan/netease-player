@@ -1,4 +1,5 @@
-import CryptoJS from 'crypto-js'
+import AES from 'crypto-js/aes'
+import CryptoJS from 'crypto-js/core'
 
 const MODULUS =
   '00e0b509f6259df8642dbc35662901477df22677ec152b5ff68ace615bb7' +
@@ -21,7 +22,7 @@ function createSecretKey(size = 16): string {
 }
 
 function aesEncrypt(text: string, key: string): string {
-  const encrypted = CryptoJS.AES.encrypt(text, CryptoJS.enc.Utf8.parse(key), {
+  const encrypted = AES.encrypt(text, CryptoJS.enc.Utf8.parse(key), {
     iv: IV,
     mode: CryptoJS.mode.CBC,
     padding: CryptoJS.pad.Pkcs7,

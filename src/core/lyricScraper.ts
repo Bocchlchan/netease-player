@@ -8,7 +8,7 @@ import {
 } from '../api/netease'
 import { parseLrcWithTranslation, type LyricLine } from './lyricParser'
 
-export type LyricScrapeSourceId = 'local' | 'netease' | 'kugou' | 'lrclib'
+type LyricScrapeSourceId = 'local' | 'netease' | 'kugou' | 'lrclib'
 export type LyricScrapeNotifyMode = 'smart' | 'app' | 'system'
 
 export type LyricScrapeSources = Record<LyricScrapeSourceId, boolean>
@@ -17,8 +17,6 @@ export interface LyricScrapeResult {
   lyrics: LyricLine[]
   source: LyricScrapeSourceId
   sourceLabel: string
-  matchedTitle?: string
-  matchedArtist?: string
   hasTranslation: boolean
 }
 
@@ -27,18 +25,6 @@ interface TrackMatchHypothesis {
   artists: string[]
   bias: number
 }
-
-export const DEFAULT_LYRIC_SCRAPE_SOURCES: LyricScrapeSources = {
-  local: true,
-  netease: true,
-  kugou: true,
-  lrclib: true,
-}
-
-const AUTO_SCRAPE_KEY = 'netease_player_auto_scrape_lyric'
-const SCRAPE_NOTIFY_KEY = 'netease_player_lyric_scrape_notify'
-const SCRAPE_NOTIFY_MODE_KEY = 'netease_player_lyric_scrape_notify_mode'
-const SCRAPE_SOURCES_KEY = 'netease_player_lyric_scrape_sources'
 
 const PLACEHOLDER_ARTISTS = new Set([
   '本地文件',
@@ -61,76 +47,6 @@ const EMBEDDED_SEP_RE =
 
 const scrapeResultCache = new Map<string, LyricScrapeResult | null>()
 
-export function loadAutoScrapeLyricEnabled(): boolean {
-  try {
-    return localStorage.getItem(AUTO_SCRAPE_KEY) !== 'false'
-  } catch {
-    return true
-  }
-}
-
-export function saveAutoScrapeLyricEnabled(enabled: boolean): void {
-  try {
-    localStorage.setItem(AUTO_SCRAPE_KEY, String(enabled))
-  } catch {
-  }
-}
-
-export function loadLyricScrapeNotifyEnabled(): boolean {
-  try {
-    return localStorage.getItem(SCRAPE_NOTIFY_KEY) !== 'false'
-  } catch {
-    return true
-  }
-}
-
-export function saveLyricScrapeNotifyEnabled(enabled: boolean): void {
-  try {
-    localStorage.setItem(SCRAPE_NOTIFY_KEY, String(enabled))
-  } catch {
-  }
-}
-
-export function loadLyricScrapeNotifyMode(): LyricScrapeNotifyMode {
-  try {
-    const raw = localStorage.getItem(SCRAPE_NOTIFY_MODE_KEY)
-    if (raw === 'smart' || raw === 'app' || raw === 'system') return raw
-  } catch {
-  }
-  return 'smart'
-}
-
-export function saveLyricScrapeNotifyMode(mode: LyricScrapeNotifyMode): void {
-  try {
-    localStorage.setItem(SCRAPE_NOTIFY_MODE_KEY, mode)
-  } catch {
-  }
-}
-
-export function loadLyricScrapeSources(): LyricScrapeSources {
-  try {
-    const raw = localStorage.getItem(SCRAPE_SOURCES_KEY)
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<LyricScrapeSources>
-      return {
-        local: parsed.local !== false,
-        netease: parsed.netease !== false,
-        kugou: parsed.kugou !== false,
-        lrclib: parsed.lrclib !== false,
-      }
-    }
-  } catch {
-  }
-  return { ...DEFAULT_LYRIC_SCRAPE_SOURCES }
-}
-
-export function saveLyricScrapeSources(sources: LyricScrapeSources): void {
-  try {
-    localStorage.setItem(SCRAPE_SOURCES_KEY, JSON.stringify(sources))
-  } catch {
-  }
-}
-
 function isPlaceholderArtist(name: string): boolean {
   return PLACEHOLDER_ARTISTS.has(name.trim().toLowerCase())
 }
@@ -140,7 +56,7 @@ function stripDecorativeTitle(raw: string): string {
   return stripped || raw.trim()
 }
 
-export function parseEmbeddedTitleArtist(
+function parseEmbeddedTitleArtist(
   rawTitle: string,
 ): { title: string; artist: string; bidirectional: boolean } | null {
   const trimmed = rawTitle.trim()
@@ -418,7 +334,7 @@ async function scrapeFromNetease(
           candArtists,
           candDurSec,
         )
-        return { cand, candArtists, score }
+        return { cand, score }
       })
       .filter((item) => item.score >= 52)
       .sort((a, b) => b.score - a.score)
@@ -437,8 +353,6 @@ async function scrapeFromNetease(
           lyrics: parsed,
           source: 'netease',
           sourceLabel: '网易云曲库',
-          matchedTitle: item.cand.name,
-          matchedArtist: item.candArtists.join(' / '),
           hasTranslation,
         },
       }
@@ -512,8 +426,6 @@ async function scrapeFromExternal(
             lyrics: parsed,
             source: cand.source,
             sourceLabel: cand.sourceLabel,
-            matchedTitle: cand.title,
-            matchedArtist: cand.artist,
             hasTranslation: false,
           },
         }
@@ -613,8 +525,6 @@ export async function scrapeLyricsForSong(
           lyrics: parsed,
           source: 'local',
           sourceLabel: '本地 LRC',
-          matchedTitle: queryPlan.searchTitle,
-          matchedArtist: queryPlan.searchArtist,
           hasTranslation: false,
         }
         scrapeResultCache.set(cacheKey, result)

@@ -1,48 +1,19 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { getSongArtists, getSongCover } from '../api/netease'
 import { findActiveLyricIndex } from '../core/lyricParser'
 import { usePlayerStore } from '../store/playerStore'
 
 export function useDesktopIntegration() {
+  const currentSong = usePlayerStore((s) => s.currentSong)
+  const isPlaying = usePlayerStore((s) => s.isPlaying)
   const {
-    currentSong,
-    isPlaying,
-    currentTime,
-    lyricOffsetSec,
-    duration,
-    lyrics,
-    volume,
     togglePlay,
     prevSong,
     nextSong,
     setVolume,
     seekTo,
-  } = usePlayerStore()
-
+  } = usePlayerStore.getState()
   const [desktopLyricOpen, setDesktopLyricOpen] = useState(false)
-
-  const activeLyric = useMemo(() => {
-    if (!currentSong) {
-      return { text: 'cTunes · 桌面歌词', translation: '' }
-    }
-    if (lyrics.length === 0) {
-      return {
-        text: currentSong.name,
-        translation: getSongArtists(currentSong),
-      }
-    }
-    const idx = findActiveLyricIndex(lyrics, currentTime + lyricOffsetSec)
-    if (idx < 0) {
-      return {
-        text: currentSong.name,
-        translation: getSongArtists(currentSong),
-      }
-    }
-    return {
-      text: lyrics[idx].text || currentSong.name,
-      translation: lyrics[idx].translation || '',
-    }
-  }, [currentSong, lyrics, currentTime, lyricOffsetSec])
 
   useEffect(() => {
     const title = currentSong ? currentSong.name : 'cTunes'
@@ -50,14 +21,23 @@ export function useDesktopIntegration() {
     window.electronAPI?.syncPlaybackState?.({ title, artist, isPlaying })
   }, [currentSong, isPlaying])
 
+  // Listen outside React so each audio tick doesn't re-render the entire app.
   useEffect(() => {
-    if (!desktopLyricOpen) return
-    window.electronAPI?.updateDesktopLyric?.({
-      text: activeLyric.text,
-      translation: activeLyric.translation,
-      isPlaying,
-    })
-  }, [desktopLyricOpen, activeLyric.text, activeLyric.translation, isPlaying])
+    const send = window.electronAPI?.updateDesktopLyric
+    if (!desktopLyricOpen || !send) return
+    let last: { text: string; translation: string; isPlaying: boolean } | undefined
+    const sync = (state: ReturnType<typeof usePlayerStore.getState>) => {
+      const { currentSong, lyrics, currentTime, lyricOffsetSec, isPlaying } = state
+      const line = lyrics[findActiveLyricIndex(lyrics, currentTime + lyricOffsetSec)]
+      const text = line?.text || currentSong?.name || 'cTunes · 桌面歌词'
+      const translation = line ? line.translation || '' : currentSong ? getSongArtists(currentSong) : ''
+      if (last?.text === text && last.translation === translation && last.isPlaying === isPlaying) return
+      last = { text, translation, isPlaying }
+      send(last)
+    }
+    sync(usePlayerStore.getState())
+    return usePlayerStore.subscribe(sync)
+  }, [desktopLyricOpen])
 
   useEffect(() => {
     const offCmd = window.electronAPI?.onPlayerCommand?.((cmd) => {
@@ -104,17 +84,24 @@ export function useDesktopIntegration() {
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
     const ms = navigator.mediaSession
-    if (duration > 0 && Number.isFinite(currentTime)) {
+    const syncPosition = ({ currentTime, duration, playbackRate }: ReturnType<typeof usePlayerStore.getState>) => {
+      if (!(duration > 0) || !Number.isFinite(currentTime)) return
       try {
         ms.setPositionState({
           duration,
-          playbackRate: 1,
+          playbackRate,
           position: Math.min(duration, Math.max(0, currentTime)),
         })
       } catch {
+        // Some platforms expose mediaSession without position support.
       }
     }
-  }, [currentTime, duration])
+    syncPosition(usePlayerStore.getState())
+    return usePlayerStore.subscribe((state, prev) => {
+      if (state.currentTime !== prev.currentTime || state.duration !== prev.duration ||
+          state.playbackRate !== prev.playbackRate) syncPosition(state)
+    })
+  }, [])
 
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
@@ -156,7 +143,7 @@ export function useDesktopIntegration() {
       safeSet('seekbackward', null)
       safeSet('seekforward', null)
     }
-  }, [togglePlay, prevSong, nextSong, seekTo, volume])
+  }, [togglePlay, prevSong, nextSong, seekTo])
 
   const handleToggleDesktopLyric = useCallback(async () => {
     if (!window.electronAPI?.toggleDesktopLyric) return
@@ -166,7 +153,6 @@ export function useDesktopIntegration() {
 
   return {
     desktopLyricOpen,
-    activeLyric,
     handleToggleDesktopLyric,
   }
 }

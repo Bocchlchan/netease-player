@@ -51,17 +51,17 @@ export function QueueDrawer({
   onRequireLogin,
   onPlaylistCreated,
 }: QueueDrawerProps) {
+  const queue = usePlayerStore((s) => s.queue)
+  const currentIndex = usePlayerStore((s) => s.currentIndex)
+  const currentSong = usePlayerStore((s) => s.currentSong)
+  const isPlaying = usePlayerStore((s) => s.isPlaying)
+  const isHeartbeatMode = usePlayerStore((s) => s.isHeartbeatMode)
+  const automixEnabled = usePlayerStore((s) => s.automixEnabled)
+  const isAutomixing = usePlayerStore((s) => s.isAutomixing)
+  const playbackRate = usePlayerStore((s) => s.playbackRate)
+  const sleepTimerMode = usePlayerStore((s) => s.sleepTimerMode)
+  const sleepTimerEndAt = usePlayerStore((s) => s.sleepTimerEndAt)
   const {
-    queue,
-    currentIndex,
-    currentSong,
-    isPlaying,
-    isHeartbeatMode,
-    automixEnabled,
-    isAutomixing,
-    playbackRate,
-    sleepTimerMode,
-    sleepTimerEndAt,
     setAutomixEnabled,
     setPlaybackRate,
     setSleepTimerMinutes,
@@ -71,7 +71,7 @@ export function QueueDrawer({
     reorderQueue,
     removeFromQueue,
     clearQueue,
-  } = usePlayerStore()
+  } = usePlayerStore.getState()
 
   const [mounted, setMounted] = useState(open)
   const [visible, setVisible] = useState(false)

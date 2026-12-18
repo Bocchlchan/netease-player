@@ -2,14 +2,14 @@ import { weapiPost } from './client'
 
 export type CommentResourceType = 'song' | 'playlist' | 'album' | 'mv' | 'event'
 
-export interface CommentUser {
+interface CommentUser {
   userId: number
   nickname: string
   avatarUrl?: string
   vipType?: number
 }
 
-export interface CommentReplyQuote {
+interface CommentReplyQuote {
   beRepliedCommentId: number
   content?: string | null
   status?: number
@@ -30,7 +30,7 @@ export interface MusicComment {
   }
 }
 
-export interface CommentPageData {
+interface CommentPageData {
   total: number
   more: boolean
   hotComments: MusicComment[]

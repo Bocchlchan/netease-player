@@ -1,8 +1,6 @@
 import type { BingTranslationItem } from '../api/netease'
 import type { LyricLine } from './lyricParser'
 
-const AUTO_TRANSLATE_KEY = 'netease_player_auto_translate_lyric'
-
 const HAN_RE = /\p{Script=Han}/gu
 const KANA_RE = /[\u3040-\u30ff]/g
 const HANGUL_RE = /[\uac00-\ud7af\u1100-\u11ff]/g
@@ -11,21 +9,6 @@ const CREDIT_LINE_RE =
   /^(?:作?词|作?曲|编曲|混音|母带|录音|制作人?|吉他|贝斯|鼓|键盘|和声|和音|监制|出品|策划|统筹|词曲|鸣谢|OP|SP|Lyrics?\s*by|Composed\s*by|Arranged\s*by|Produced\s*by)\s*[:：]/i
 
 const lineTranslationCache = new Map<string, Map<string, string>>()
-
-export function loadAutoTranslateLyricEnabled(): boolean {
-  try {
-    return localStorage.getItem(AUTO_TRANSLATE_KEY) !== 'false'
-  } catch {
-    return true
-  }
-}
-
-export function saveAutoTranslateLyricEnabled(enabled: boolean): void {
-  try {
-    localStorage.setItem(AUTO_TRANSLATE_KEY, String(enabled))
-  } catch {
-  }
-}
 
 function countMatches(text: string, re: RegExp): number {
   const m = text.match(re)
