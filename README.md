@@ -65,3 +65,7 @@ npm run test:rust
 ## 作者
 
 **Bocchichan** — [GitHub](https://github.com/Bocchlchan/netease-player)
+
+## 开源协议
+
+[MIT License](./LICENSE)

@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 import appIcon from '../assets/app-icon.png'
 import authorAvatar from '../assets/author-avatar.png'
+import pkg from '../../package.json'
 import {
   QUALITY_OPTIONS,
   type AudioQualityLevel,
@@ -42,6 +43,7 @@ type SettingsSection = 'appearance' | 'playback' | 'downloads' | 'system' | 'abo
 const AUTHOR_NAME = 'Bocchichan'
 const GITHUB_HANDLE = '@Bocchlchan'
 const GITHUB_REPO_URL = 'https://github.com/Bocchlchan/netease-player'
+const APP_VERSION = pkg.version
 
 function SettingGroup({
   label,
@@ -1294,7 +1296,7 @@ export function SettingsView({
                         cTunes
                       </span>
                       <span className="px-2 py-0.5 rounded-full bg-[var(--am-bg-surface)] border border-[var(--am-border)] text-[11px] font-mono text-[var(--am-text-muted)]">
-                        v1.0.0
+                        v{APP_VERSION}
                       </span>
                     </div>
                     <p className="text-[12.5px] text-[var(--am-text-muted)] mt-1">
@@ -1358,6 +1360,15 @@ export function SettingsView({
                     </span>
                   }
                 />
+                <SettingRow
+                  title="开源协议"
+                  description="MIT License"
+                  control={
+                    <span className="text-[11px] font-mono text-[var(--am-text-faint)]">
+                      MIT
+                    </span>
+                  }
+                />
               </SettingGroup>
 
               {hasDesktopBridge && desktopConfig && (
@@ -1389,7 +1400,7 @@ export function SettingsView({
                             ? `发现新版本 v${updateInfo.latestVersion}${updateInfo.releaseNotes ? ` · ${updateInfo.releaseNotes.slice(0, 64)}` : ''}`
                             : `当前已是最新版本 v${updateInfo.currentVersion}`
                           : updateInfo.error || '检查更新失败'
-                        : '当前版本 v1.0.0'
+                        : `当前版本 v${APP_VERSION}`
                     }
                     control={
                       <div className="flex items-center gap-2 flex-wrap justify-end">

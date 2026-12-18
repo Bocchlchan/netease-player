@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "description": "iTunes 风格网易云音乐桌面播放器",
   "author": "Bocchichan",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",
