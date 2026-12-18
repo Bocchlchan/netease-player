@@ -27,6 +27,7 @@ import {
 } from '../api/netease'
 import { SegmentedTabs } from '../components/SegmentedTabs'
 import { FontSettings } from '../components/FontSettings'
+import { EqualizerSettings } from '../components/EqualizerSettings'
 import { usePlayerStore, type ThemeMode } from '../store/playerStore'
 import { showToastMessage } from '../store/toastStore'
 
@@ -592,6 +593,8 @@ export function SettingsView({
                   }
                 />
               </SettingGroup>
+
+              <EqualizerSettings />
 
               {hasDesktopBridge && desktopConfig && (
                 <SettingGroup label="视频解码">

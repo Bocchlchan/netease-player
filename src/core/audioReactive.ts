@@ -1,3 +1,5 @@
+import { computePreampGain, EQ_BANDS } from './equalizer'
+
 interface DeckChain {
   audio: HTMLAudioElement
   source: MediaElementAudioSourceNode
@@ -7,6 +9,10 @@ interface DeckChain {
 
 let audioCtx: AudioContext | null = null
 let analyser: AnalyserNode | null = null
+let eqPreamp: GainNode | null = null
+let eqFilters: BiquadFilterNode[] = []
+let eqEnabled = false
+let eqGains: number[] = EQ_BANDS.map(() => 0)
 const deckChains: [DeckChain | null, DeckChain | null] = [null, null]
 let freqData: Uint8Array<ArrayBuffer> | null = null
 let rollingPeak = 0.45
@@ -113,6 +119,34 @@ export async function resumeAudioContext(): Promise<boolean> {
   return audioCtx.state === 'running'
 }
 
+function applyEqualizerNodes(immediate = false): void {
+  if (!audioCtx || !eqPreamp || eqFilters.length !== EQ_BANDS.length) return
+  const now = audioCtx.currentTime
+  const preamp = computePreampGain(eqEnabled, eqGains)
+  if (immediate) {
+    eqPreamp.gain.setValueAtTime(preamp, now)
+  } else {
+    eqPreamp.gain.cancelScheduledValues(now)
+    eqPreamp.gain.setTargetAtTime(preamp, now, 0.015)
+  }
+  for (let i = 0; i < eqFilters.length; i++) {
+    const db = eqEnabled ? (eqGains[i] ?? 0) : 0
+    const param = eqFilters[i].gain
+    if (immediate) {
+      param.setValueAtTime(db, now)
+    } else {
+      param.cancelScheduledValues(now)
+      param.setTargetAtTime(db, now, 0.015)
+    }
+  }
+}
+
+export function setEqualizerParams(enabled: boolean, gains: readonly number[]): void {
+  eqEnabled = enabled
+  eqGains = EQ_BANDS.map((_, i) => gains[i] ?? 0)
+  applyEqualizerNodes(false)
+}
+
 function ensureMixerContext(): boolean {
   try {
     const Ctx =
@@ -144,6 +178,24 @@ function ensureMixerContext(): boolean {
       analyser.connect(audioCtx.destination)
       freqData = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount))
     }
+    if (!eqPreamp || eqFilters.length !== EQ_BANDS.length) {
+      eqPreamp = audioCtx.createGain()
+      eqFilters = EQ_BANDS.map((band) => {
+        const filter = audioCtx!.createBiquadFilter()
+        filter.type = band.type
+        filter.frequency.value = band.frequency
+        filter.Q.value = band.q
+        filter.gain.value = 0
+        return filter
+      })
+      let tail: AudioNode = eqPreamp
+      for (const filter of eqFilters) {
+        tail.connect(filter)
+        tail = filter
+      }
+      tail.connect(analyser)
+      applyEqualizerNodes(true)
+    }
     return true
   } catch {
     return false
@@ -167,7 +219,7 @@ function attachDeck(index: 0 | 1, audio: HTMLAudioElement, initialGain: number):
 
     source.connect(highpass)
     highpass.connect(gain)
-    gain.connect(analyser)
+    gain.connect(eqPreamp ?? analyser)
 
     deckChains[index] = { audio, source, highpass, gain }
     return true
