@@ -11,6 +11,7 @@ import {
   Moon,
   Palette,
   PlayCircle,
+  RefreshCw,
   RotateCw,
   SlidersHorizontal,
   Sun,
@@ -22,12 +23,16 @@ import {
   QUALITY_OPTIONS,
   type AudioQualityLevel,
   type DesktopConfig,
+  type DesktopLyricStrokeStyle,
   type GpuDecodeStatus,
+  type UpdateCheckResult,
   type VideoDecodeMode,
 } from '../api/netease'
 import { SegmentedTabs } from '../components/SegmentedTabs'
 import { FontSettings } from '../components/FontSettings'
 import { EqualizerSettings } from '../components/EqualizerSettings'
+import { useAppearanceStore } from '../store/appearanceStore'
+import { useAudioPrefsStore } from '../store/audioPrefsStore'
 import { usePlayerStore, type ThemeMode } from '../store/playerStore'
 import { showToastMessage } from '../store/toastStore'
 
@@ -193,6 +198,94 @@ function QualitySelect({
   )
 }
 
+function AudioOutputSelect({
+  value,
+  selectedLabel,
+  devices,
+  onChange,
+}: {
+  value: string
+  selectedLabel: string
+  devices: MediaDeviceInfo[]
+  onChange: (deviceId: string, label: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const wrapRef = useRef<HTMLDivElement | null>(null)
+  const realOptions = devices
+    .filter((d) => d.deviceId && d.deviceId !== 'default')
+    .map((dev, idx) => ({ id: dev.deviceId, label: dev.label || `输出设备 ${idx + 1}` }))
+  const options = [
+    { id: '', label: '系统默认设备' },
+    ...realOptions,
+    ...(value && !realOptions.some((o) => o.id === value)
+      ? [{ id: value, label: selectedLabel || '已选输出设备' }]
+      : []),
+  ]
+  const activeOption = options.find((opt) => opt.id === value) ?? options[0]
+
+  useEffect(() => {
+    if (!open) return
+    const close = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setOpen(false)
+      }
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    window.addEventListener('mousedown', close)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('mousedown', close)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+
+  return (
+    <div ref={wrapRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-label="音频输出设备"
+        className="h-8 min-w-[164px] max-w-[230px] px-3 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-medium text-[var(--am-text-primary)] inline-flex items-center justify-between gap-2 cursor-pointer transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(var(--am-accent-rgb),0.55)]"
+      >
+        <span className="truncate">{activeOption.label}</span>
+        <ChevronDown
+          className={`w-3.5 h-3.5 text-[var(--am-text-muted)] shrink-0 transition-transform duration-150 ${
+            open ? 'rotate-180' : ''
+          }`}
+        />
+      </button>
+
+      {open && (
+        <div className="absolute right-0 top-full mt-1.5 z-40 w-64 max-h-60 overflow-y-auto p-1 rounded-xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] am-popover-enter">
+          {options.map((opt) => {
+            const selected = opt.id === activeOption.id
+            return (
+              <button
+                key={opt.id || 'default'}
+                type="button"
+                onClick={() => {
+                  onChange(opt.id, opt.label)
+                  setOpen(false)
+                }}
+                className={`w-full px-2.5 py-1.5 rounded-lg flex items-center justify-between gap-2 text-xs text-left cursor-pointer transition ${
+                  selected
+                    ? 'bg-[var(--am-seg-track)] text-[var(--am-text-primary)] font-semibold'
+                    : 'text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
+                }`}
+              >
+                <span className="truncate">{opt.label}</span>
+                {selected && <Check className="w-3.5 h-3.5 text-[var(--am-accent)] shrink-0" />}
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
 interface SettingsViewProps {
   downloadDir: string
   desktopLyricOpen: boolean
@@ -284,6 +377,15 @@ export function SettingsView({
     showToastMessage(next ? '已开启必应自动翻译歌词' : '已关闭自动翻译歌词')
   }
 
+  const ambientIntensity = useAppearanceStore((s) => s.ambientIntensity)
+  const { setAmbientIntensity, resetAppearance } = useAppearanceStore.getState()
+  const outputDeviceId = useAudioPrefsStore((s) => s.outputDeviceId)
+  const outputDeviceLabel = useAudioPrefsStore((s) => s.outputDeviceLabel)
+  const fadeOnPause = useAudioPrefsStore((s) => s.fadeOnPause)
+  const loudnessNormalize = useAudioPrefsStore((s) => s.loudnessNormalize)
+  const { setOutputDevice, setFadeOnPause, setLoudnessNormalize } =
+    useAudioPrefsStore.getState()
+
   const hasDesktopBridge = Boolean(window.electronAPI?.getDesktopConfig)
   const [section, setSection] = useState<SettingsSection>('appearance')
   const [desktopConfig, setDesktopConfig] = useState<DesktopConfig | null>(null)
@@ -291,18 +393,153 @@ export function SettingsView({
   const [proxyDraft, setProxyDraft] = useState('')
   const [cacheSize, setCacheSize] = useState<number>(0)
   const [clearingCache, setClearingCache] = useState(false)
+  const [audioDevices, setAudioDevices] = useState<MediaDeviceInfo[]>([])
+  const [audioDeviceHint, setAudioDeviceHint] = useState<string>('')
+  const autoAudioRefreshTriedRef = useRef(false)
+  const [checkingUpdate, setCheckingUpdate] = useState(false)
+  const [downloadingUpdate, setDownloadingUpdate] = useState(false)
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null)
+
+  const refreshAudioDevices = async (requestPermission = false) => {
+    const md = navigator.mediaDevices as
+      | (MediaDevices & { selectAudioOutput?: () => Promise<MediaDeviceInfo> })
+      | undefined
+    if (!md?.enumerateDevices) {
+      setAudioDeviceHint('当前运行环境不支持枚举音频输出设备')
+      showToastMessage('当前环境不支持枚举音频输出设备')
+      return
+    }
+    try {
+      let devices = (await md.enumerateDevices()).filter((d) => d.kind === 'audiooutput')
+      let selectable = devices.filter((d) => d.deviceId && d.deviceId !== 'default')
+
+      if (requestPermission && selectable.length === 0) {
+        if (typeof md.selectAudioOutput === 'function') {
+          try {
+            const picked = await md.selectAudioOutput()
+            setOutputDevice(picked.deviceId, picked.label || '已选输出设备')
+            setAudioDeviceHint('')
+            devices = (await md.enumerateDevices()).filter((d) => d.kind === 'audiooutput')
+            setAudioDevices(devices)
+            showToastMessage(`音频输出已切换为：${picked.label || '已选输出设备'}`)
+            return
+          } catch (err) {
+            const name = (err as { name?: string } | null)?.name ?? 'Error'
+            if (name === 'AbortError') return
+            setAudioDeviceHint(`WebView2 拒绝了输出选择（${name}）`)
+          }
+        }
+        if (md.getUserMedia) {
+          try {
+            const stream = await md.getUserMedia({ audio: true })
+            stream.getTracks().forEach((t) => t.stop())
+            devices = (await md.enumerateDevices()).filter((d) => d.kind === 'audiooutput')
+            selectable = devices.filter((d) => d.deviceId && d.deviceId !== 'default')
+            setAudioDeviceHint('')
+          } catch (err) {
+            const name = (err as { name?: string } | null)?.name ?? 'Error'
+            const msg = `WebView2 无法枚举独立设备（${name}）`
+            setAudioDeviceHint(msg)
+            setAudioDevices(devices)
+            showToastMessage(msg)
+            return
+          }
+        }
+      }
+
+      setAudioDevices(devices)
+      if (selectable.length > 0) {
+        setAudioDeviceHint('')
+      }
+      if (requestPermission) {
+        showToastMessage(
+          selectable.length > 0
+            ? `已检测到 ${selectable.length} 个音频输出设备`
+            : 'WebView2 未返回独立设备',
+        )
+      }
+    } catch (err) {
+      const name = (err as { name?: string } | null)?.name ?? 'Error'
+      const msg = `无法读取音频输出设备（${name}）`
+      setAudioDeviceHint(msg)
+      if (requestPermission) showToastMessage(msg)
+    }
+  }
 
   useEffect(() => {
-    if (!window.electronAPI?.getDesktopConfig) return
+    if (section !== 'playback') return
+    const md = navigator.mediaDevices
+    if (!md?.enumerateDevices) return
+    let active = true
+    void (async () => {
+      try {
+        let devices = (await md.enumerateDevices()).filter((d) => d.kind === 'audiooutput')
+        let selectable = devices.filter((d) => d.deviceId && d.deviceId !== 'default')
+        if (
+          selectable.length === 0 &&
+          !autoAudioRefreshTriedRef.current &&
+          typeof md.getUserMedia === 'function'
+        ) {
+          autoAudioRefreshTriedRef.current = true
+          try {
+            const stream = await md.getUserMedia({ audio: true })
+            stream.getTracks().forEach((t) => t.stop())
+            devices = (await md.enumerateDevices()).filter((d) => d.kind === 'audiooutput')
+            selectable = devices.filter((d) => d.deviceId && d.deviceId !== 'default')
+            if (active && selectable.length > 0) setAudioDeviceHint('')
+          } catch (err) {
+            const name = (err as { name?: string } | null)?.name ?? 'Error'
+            if (active) setAudioDeviceHint(`WebView2 无法枚举独立设备（${name}）`)
+          }
+        }
+        if (active) setAudioDevices(devices)
+      } catch (err) {
+        const name = (err as { name?: string } | null)?.name ?? 'Error'
+        if (active) setAudioDeviceHint(`无法读取音频输出设备（${name}）`)
+      }
+    })()
+    return () => {
+      active = false
+    }
+  }, [section])
+
+  useEffect(() => {
+    let active = true
+    const syncDevices = () => {
+      if (!navigator.mediaDevices?.enumerateDevices) return
+      void navigator.mediaDevices
+        .enumerateDevices()
+        .then((devices) => {
+          if (active) setAudioDevices(devices.filter((d) => d.kind === 'audiooutput'))
+        })
+        .catch(() => {})
+    }
+    syncDevices()
+    navigator.mediaDevices?.addEventListener?.('devicechange', syncDevices)
+    if (!window.electronAPI?.getDesktopConfig) {
+      return () => {
+        active = false
+        navigator.mediaDevices?.removeEventListener?.('devicechange', syncDevices)
+      }
+    }
     void window.electronAPI.getDesktopConfig().then((cfg) => {
+      if (!active) return
       setDesktopConfig(cfg)
       setProxyDraft(cfg.proxyRules || '')
     })
     if (window.electronAPI?.getGpuStatus) {
-      void window.electronAPI.getGpuStatus().then(setGpuStatus)
+      void window.electronAPI.getGpuStatus().then((status) => {
+        if (active) setGpuStatus(status)
+      })
     }
     if (window.electronAPI?.getCacheSize) {
-      void window.electronAPI.getCacheSize().then((s) => setCacheSize(s))
+      void window.electronAPI.getCacheSize().then((s) => {
+        if (active) setCacheSize(s)
+      })
+    }
+    return () => {
+      active = false
+      navigator.mediaDevices?.removeEventListener?.('devicechange', syncDevices)
     }
   }, [])
 
@@ -313,6 +550,62 @@ export function SettingsView({
     setProxyDraft(res.config.proxyRules || '')
     if (successText) {
       showToastMessage(successText)
+    }
+  }
+
+  const updateLyricStyle = (
+    patch: Partial<DesktopConfig['desktopLyricStyle']>,
+    successText?: string,
+  ) => {
+    window.electronAPI?.updateDesktopLyricStyle?.(patch)
+    setDesktopConfig((prev) =>
+      prev
+        ? {
+            ...prev,
+            desktopLyricStyle: {
+              ...prev.desktopLyricStyle,
+              ...patch,
+            },
+          }
+        : prev,
+    )
+    if (successText) showToastMessage(successText)
+  }
+
+  const handleCheckUpdate = async () => {
+    if (!window.electronAPI?.checkForUpdate || checkingUpdate) return
+    setCheckingUpdate(true)
+    try {
+      const res = await window.electronAPI.checkForUpdate()
+      setUpdateInfo(res)
+      if (!res.ok) {
+        showToastMessage(res.error || '检查更新失败')
+      } else if (res.hasUpdate && res.latestVersion) {
+        showToastMessage(`发现新版本 v${res.latestVersion}`)
+      } else {
+        showToastMessage(`当前已是最新版本 v${res.currentVersion}`)
+      }
+    } finally {
+      setCheckingUpdate(false)
+    }
+  }
+
+  const handleDownloadUpdate = async () => {
+    if (!updateInfo?.downloadUrl || !window.electronAPI?.downloadAndOpenUpdate || downloadingUpdate) {
+      return
+    }
+    setDownloadingUpdate(true)
+    try {
+      const ver = updateInfo.latestVersion || 'latest'
+      const fileName = `cTunes_${ver}_x64-setup.exe`
+      const res = await window.electronAPI.downloadAndOpenUpdate(updateInfo.downloadUrl, fileName)
+      if (res.ok) {
+        showToastMessage('已下载安装包并启动安装程序')
+      } else {
+        showToastMessage(res.error || '下载更新失败')
+      }
+    } finally {
+      setDownloadingUpdate(false)
     }
   }
 
@@ -461,6 +754,36 @@ export function SettingsView({
                     />
                   }
                 />
+                {resolvedTheme === 'dark' && (
+                  <SettingRow
+                    title="背景氛围光强度"
+                    description={`仅深色模式生效 · 当前强度 ${Math.round(ambientIntensity * 100)}%`}
+                    control={
+                      <div className="flex items-center gap-2.5">
+                        <input
+                          type="range"
+                          min={0}
+                          max={2}
+                          step={0.05}
+                          value={ambientIntensity}
+                          onChange={(e) => setAmbientIntensity(Number(e.target.value))}
+                          aria-label="背景氛围光强度"
+                          className="w-32 accent-[var(--am-accent)] cursor-pointer"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            resetAppearance()
+                            showToastMessage('已恢复默认氛围光强度')
+                          }}
+                          className="h-7 px-2.5 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-[11px] font-medium text-[var(--am-text-secondary)] am-press cursor-pointer"
+                        >
+                          重置
+                        </button>
+                      </div>
+                    }
+                  />
+                )}
               </SettingGroup>
 
               <SettingGroup label="字体">
@@ -524,6 +847,41 @@ export function SettingsView({
                       />
                     }
                   />
+                )}
+                {hasDesktopBridge && desktopConfig && (
+                  <>
+                    <SettingRow
+                      title="桌面歌词字重"
+                      description="调节桌面悬浮歌词的文字粗细"
+                      control={
+                        <SegmentedTabs<400 | 700>
+                          items={[
+                            { value: 400, label: '常规' },
+                            { value: 700, label: '加粗' },
+                          ]}
+                          value={desktopConfig.desktopLyricStyle.fontWeight === 400 ? 400 : 700}
+                          onChange={(fontWeight) => updateLyricStyle({ fontWeight })}
+                          ariaLabel="桌面歌词字重"
+                        />
+                      }
+                    />
+                    <SettingRow
+                      title="桌面歌词描边"
+                      description="在浅色或复杂壁纸上增强可读性"
+                      control={
+                        <SegmentedTabs<DesktopLyricStrokeStyle>
+                          items={[
+                            { value: 'shadow', label: '阴影' },
+                            { value: 'outline', label: '描边' },
+                            { value: 'none', label: '无' },
+                          ]}
+                          value={desktopConfig.desktopLyricStyle.strokeStyle ?? 'shadow'}
+                          onChange={(strokeStyle) => updateLyricStyle({ strokeStyle })}
+                          ariaLabel="桌面歌词描边"
+                        />
+                      }
+                    />
+                  </>
                 )}
                 <SettingRow
                   title="自动刮削歌词"
@@ -590,6 +948,67 @@ export function SettingsView({
                       label="AutoMix 智能过渡"
                       onToggle={onToggleAutomix}
                     />
+                  }
+                />
+                <SettingRow
+                  title="暂停 / 恢复淡入淡出"
+                  description="手动暂停与继续播放时执行 150ms 平滑音量过渡"
+                  control={
+                    <Switch
+                      checked={fadeOnPause}
+                      label="暂停/恢复淡入淡出"
+                      onToggle={() => {
+                        const next = !fadeOnPause
+                        setFadeOnPause(next)
+                        showToastMessage(next ? '已开启暂停/恢复淡入淡出' : '已关闭暂停/恢复淡入淡出')
+                      }}
+                    />
+                  }
+                />
+                <SettingRow
+                  title="响度均衡"
+                  description="使用动态压缩器平衡不同歌曲间的响度差异"
+                  control={
+                    <Switch
+                      checked={loudnessNormalize}
+                      label="响度均衡"
+                      onToggle={() => {
+                        const next = !loudnessNormalize
+                        setLoudnessNormalize(next)
+                        showToastMessage(next ? '已开启响度均衡' : '已关闭响度均衡')
+                      }}
+                    />
+                  }
+                />
+                <SettingRow
+                  title="音频输出设备"
+                  description={
+                    audioDeviceHint ||
+                    (audioDevices.some((d) => d.deviceId && d.deviceId !== 'default')
+                      ? '选择扬声器、耳机或外接声卡'
+                      : '正在检测音频输出设备，或点击右侧刷新按钮重试')
+                  }
+                  control={
+                    <div className="flex items-center gap-2">
+                      <AudioOutputSelect
+                        value={outputDeviceId}
+                        selectedLabel={outputDeviceLabel}
+                        devices={audioDevices}
+                        onChange={(id, label) => {
+                          setOutputDevice(id, label)
+                          showToastMessage(`音频输出已切换为：${label}`)
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void refreshAudioDevices(true)}
+                        title="刷新音频输出设备"
+                        aria-label="刷新音频输出设备"
+                        className="w-8 h-8 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] inline-flex items-center justify-center text-[var(--am-text-secondary)] am-press cursor-pointer"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   }
                 />
               </SettingGroup>
@@ -859,7 +1278,7 @@ export function SettingsView({
                 />
                 <SettingRow
                   title="技术栈"
-                  description="Electron · React 19 · TypeScript · Vite · Tailwind CSS"
+                  description="Tauri v2 · Rust · React 19 · TypeScript · Vite · Tailwind CSS"
                   control={
                     <span className="text-[11px] font-mono text-[var(--am-text-faint)]">
                       Desktop Client
@@ -867,6 +1286,79 @@ export function SettingsView({
                   }
                 />
               </SettingGroup>
+
+              {hasDesktopBridge && desktopConfig && (
+                <SettingGroup label="软件更新">
+                  <SettingRow
+                    title="启动时自动检查更新"
+                    description="通过 GitHub Releases 检测最新版本（不自动静默安装）"
+                    control={
+                      <Switch
+                        checked={desktopConfig.autoCheckUpdate !== false}
+                        label="启动时自动检查更新"
+                        onToggle={() =>
+                          void applyDesktopPatch(
+                            { autoCheckUpdate: desktopConfig.autoCheckUpdate === false },
+                            desktopConfig.autoCheckUpdate === false
+                              ? '已开启启动检查更新'
+                              : '已关闭启动检查更新',
+                          )
+                        }
+                      />
+                    }
+                  />
+                  <SettingRow
+                    title="检查更新"
+                    description={
+                      updateInfo
+                        ? updateInfo.ok
+                          ? updateInfo.hasUpdate && updateInfo.latestVersion
+                            ? `发现新版本 v${updateInfo.latestVersion}${updateInfo.releaseNotes ? ` · ${updateInfo.releaseNotes.slice(0, 64)}` : ''}`
+                            : `当前已是最新版本 v${updateInfo.currentVersion}`
+                          : updateInfo.error || '检查更新失败'
+                        : '当前版本 v1.0.0'
+                    }
+                    control={
+                      <div className="flex items-center gap-2 flex-wrap justify-end">
+                        {updateInfo?.hasUpdate && updateInfo.downloadUrl && (
+                          <button
+                            type="button"
+                            disabled={downloadingUpdate}
+                            onClick={() => void handleDownloadUpdate()}
+                            className="h-8 px-3 rounded-lg bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] inline-flex items-center gap-1.5 am-press cursor-pointer disabled:opacity-50"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            <span>{downloadingUpdate ? '下载中...' : '下载并安装'}</span>
+                          </button>
+                        )}
+                        {updateInfo?.hasUpdate && updateInfo.releaseUrl && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (window.electronAPI?.openExternal) {
+                                void window.electronAPI.openExternal(updateInfo.releaseUrl!)
+                              }
+                            }}
+                            className="h-8 px-3 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-medium text-[var(--am-text-secondary)] inline-flex items-center gap-1.5 am-press cursor-pointer"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                            <span>发布页</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={checkingUpdate}
+                          onClick={() => void handleCheckUpdate()}
+                          className="h-8 px-3 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-medium text-[var(--am-text-primary)] inline-flex items-center gap-1.5 am-press cursor-pointer disabled:opacity-50"
+                        >
+                          <RotateCw className={`w-3.5 h-3.5 ${checkingUpdate ? 'animate-spin' : ''}`} />
+                          <span>{checkingUpdate ? '检查中...' : '检查更新'}</span>
+                        </button>
+                      </div>
+                    }
+                  />
+                </SettingGroup>
+              )}
             </div>
           )}
         </div>

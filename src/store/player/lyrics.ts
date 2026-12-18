@@ -1,4 +1,4 @@
-import { getSongArtists, type Song } from '../../api/types'
+import type { Song } from '../../api/types'
 import type { LyricLine } from '../../core/lyricParser'
 import {
   hasScrapableSources, scrapeLyricsForSong, type LyricScrapeNotifyMode, type LyricScrapeResult,
@@ -10,20 +10,10 @@ import type { PlayerGet, PlayerSet, PlayerState } from './types'
 function dispatchLyricFoundNotification(
   song: Song,
   result: LyricScrapeResult,
-  mode: LyricScrapeNotifyMode,
+  _mode: LyricScrapeNotifyMode,
 ): void {
   const detail = result.hasTranslation ? `${result.sourceLabel} · 含翻译` : result.sourceLabel
   showToastMessage(`已为《${song.name}》找到歌词（${detail}）`)
-
-  if ((mode === 'smart' || mode === 'system') && window.electronAPI?.showNotification) {
-    const artist = getSongArtists(song)
-    const body = `${song.name}${artist && artist !== '未知歌手' ? ` — ${artist}` : ''}\n来源：${detail}`
-    void window.electronAPI.showNotification({
-      title: 'cTunes · 已找到歌词',
-      body,
-      onlyWhenUnfocused: mode === 'smart',
-    })
-  }
 }
 
 export function createLyricSession(set: PlayerSet, get: PlayerGet) {

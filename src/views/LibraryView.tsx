@@ -1,4 +1,4 @@
-import { History, Play, Radio, Shuffle, Sparkles } from 'lucide-react'
+import { History, Play, Radio, Shuffle, Sparkles, Upload } from 'lucide-react'
 import {
   FM_MODES,
   type Album,
@@ -215,24 +215,84 @@ export function PersonalFmView({
   )
 }
 
+function formatCloudCapacityValue(bytes: number): string {
+  const TB = 1024 ** 4
+  const GB = 1024 ** 3
+  const MB = 1024 ** 2
+  if (bytes >= TB) return `${(bytes / TB).toFixed(1)}TB`
+  if (bytes >= GB * 0.1) return `${(bytes / GB).toFixed(1)}G`
+  if (bytes >= MB) return `${(bytes / MB).toFixed(1)}M`
+  if (bytes >= 1024) return `${(bytes / 1024).toFixed(0)}KB`
+  return `${Math.max(0, Math.round(bytes))}B`
+}
+
 export function CloudMusicView({
   songs,
+  totalCount,
+  usedBytes = 0,
+  maxBytes = 0,
+  addTimeBySongId,
+  uploading = false,
+  onUploadCloud,
   onDeleteCloud,
   renderSongList,
 }: {
   songs: Song[]
+  totalCount?: number
+  usedBytes?: number
+  maxBytes?: number
+  addTimeBySongId?: Record<number, number>
+  uploading?: boolean
+  onUploadCloud?: () => void
   onDeleteCloud?: (song: Song) => void
   renderSongList: RenderSongListFn
 }) {
+  const displayCount = totalCount && totalCount > songs.length ? totalCount : songs.length
+  const usedPercent =
+    maxBytes > 0
+      ? Math.max(usedBytes > 0 ? 0.6 : 0, Math.min(100, (usedBytes / maxBytes) * 100))
+      : 0
+
   return (
     <div className="w-full">
-      <h1 className="text-[28px] font-bold tracking-tight text-[var(--am-text-primary)] mb-6">
-        音乐云盘 ({songs.length})
-      </h1>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <h1 className="text-[28px] font-bold tracking-tight text-[var(--am-text-primary)]">
+          音乐云盘 ({displayCount})
+        </h1>
+        {onUploadCloud && (
+          <button
+            type="button"
+            disabled={uploading}
+            onClick={onUploadCloud}
+            className="h-9 px-4 rounded-xl bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] inline-flex items-center gap-1.5 am-press cursor-pointer disabled:opacity-55"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            <span>{uploading ? '上传中...' : '上传本地音频'}</span>
+          </button>
+        )}
+      </div>
+      {maxBytes > 0 && (
+        <div className="mb-6 flex items-center gap-3.5 text-xs text-[var(--am-text-muted)]">
+          <span className="shrink-0">网盘容量</span>
+          <div className="w-56 sm:w-72 h-1.5 rounded-full bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)] overflow-hidden">
+            <div
+              className="h-full rounded-full bg-[var(--am-accent)] transition-[width] duration-300"
+              style={{ width: `${usedPercent}%` }}
+            />
+          </div>
+          <span className="tabular-nums whitespace-nowrap">
+            {formatCloudCapacityValue(usedBytes)}/{formatCloudCapacityValue(maxBytes)}
+          </span>
+        </div>
+      )}
       {songs.length === 0 ? (
         <p className="text-sm text-[var(--am-text-faint)] py-16 text-center">云盘暂无歌曲</p>
       ) : (
-        renderSongList(songs, undefined, undefined, { onDeleteCloud })
+        renderSongList(songs, undefined, addTimeBySongId, {
+          onDeleteCloud,
+          timeColumnLabel: '上传时间',
+          showFullDate: true,
+        })
       )}
     </div>
   )

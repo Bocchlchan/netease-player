@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
@@ -20,6 +20,8 @@ pub struct DesktopLyricStyle {
     pub color_index: u32,
     pub show_translation: bool,
     pub locked: bool,
+    pub font_weight: u32,
+    pub stroke_style: String,
 }
 
 impl Default for DesktopLyricStyle {
@@ -29,6 +31,8 @@ impl Default for DesktopLyricStyle {
             color_index: 0,
             show_translation: true,
             locked: false,
+            font_weight: 700,
+            stroke_style: "shadow".into(),
         }
     }
 }
@@ -40,6 +44,7 @@ pub struct DesktopConfig {
     pub open_at_login: bool,
     pub proxy_rules: String,
     pub video_decode_mode: String,
+    pub auto_check_update: bool,
     pub desktop_lyric_style: DesktopLyricStyle,
 }
 
@@ -50,6 +55,7 @@ pub struct DesktopConfigPatch {
     pub open_at_login: Option<bool>,
     pub proxy_rules: Option<String>,
     pub video_decode_mode: Option<String>,
+    pub auto_check_update: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -127,6 +133,7 @@ pub struct ProgrammaticResize {
 pub struct AppState {
     pub data_dir: PathBuf,
     pub startup_video_decode_mode: String,
+    pub startup_browser_args: String,
     pub config: Mutex<Value>,
     pub cookies: Mutex<HashMap<String, String>>,
     pub http: RwLock<reqwest::Client>,
@@ -137,6 +144,7 @@ pub struct AppState {
     pub last_lyric_payload: Mutex<LyricPayload>,
     pub lyric_base_height: Mutex<u32>,
     pub lyric_programmatic_resize: Mutex<Option<ProgrammaticResize>>,
+    pub dropped_files: Mutex<HashSet<PathBuf>>,
     pub font_lock: tokio::sync::Mutex<()>,
 }
 
@@ -207,6 +215,24 @@ pub fn get_video_decode_mode(cfg: &Value) -> String {
 
 pub fn get_desktop_lyric_style(cfg: &Value) -> DesktopLyricStyle {
     let style = cfg.get("desktopLyricStyle").and_then(|v| v.as_object());
+    let font_weight = match style
+        .and_then(|s| s.get("fontWeight"))
+        .and_then(|v| v.as_u64())
+        .unwrap_or(700)
+    {
+        400 => 400,
+        _ => 700,
+    };
+    let stroke_style = match style
+        .and_then(|s| s.get("strokeStyle"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("shadow")
+    {
+        "outline" => "outline",
+        "none" => "none",
+        _ => "shadow",
+    }
+    .to_string();
     DesktopLyricStyle {
         font_size: style
             .and_then(|s| s.get("fontSize"))
@@ -224,6 +250,8 @@ pub fn get_desktop_lyric_style(cfg: &Value) -> DesktopLyricStyle {
             .and_then(|s| s.get("locked"))
             .and_then(|v| v.as_bool())
             .unwrap_or(false),
+        font_weight,
+        stroke_style,
     }
 }
 
@@ -282,6 +310,10 @@ pub fn build_desktop_config(app: &AppHandle, cfg: &Value) -> DesktopConfig {
             .unwrap_or("")
             .to_string(),
         video_decode_mode: get_video_decode_mode(cfg),
+        auto_check_update: cfg
+            .get("autoCheckUpdate")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(true),
         desktop_lyric_style: get_desktop_lyric_style(cfg),
     }
 }
@@ -426,6 +458,9 @@ pub fn desktop_update_config(
             if mode == "hardware" || mode == "software" {
                 obj.insert("videoDecodeMode".into(), Value::String(mode));
             }
+        }
+        if let Some(auto_check) = patch.auto_check_update {
+            obj.insert("autoCheckUpdate".into(), Value::Bool(auto_check));
         }
         save_config_locked(&state, &cfg);
         cfg.clone()

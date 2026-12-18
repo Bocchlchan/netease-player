@@ -11,8 +11,12 @@ let audioCtx: AudioContext | null = null
 let analyser: AnalyserNode | null = null
 let eqPreamp: GainNode | null = null
 let eqFilters: BiquadFilterNode[] = []
+let compNode: DynamicsCompressorNode | null = null
+let compDryGain: GainNode | null = null
+let compWetGain: GainNode | null = null
 let eqEnabled = false
 let eqGains: number[] = EQ_BANDS.map(() => 0)
+let loudnessNormalizeEnabled = false
 const deckChains: [DeckChain | null, DeckChain | null] = [null, null]
 let freqData: Uint8Array<ArrayBuffer> | null = null
 let rollingPeak = 0.45
@@ -147,6 +151,64 @@ export function setEqualizerParams(enabled: boolean, gains: readonly number[]): 
   applyEqualizerNodes(false)
 }
 
+function applyCompressorNodes(immediate = false): void {
+  if (!audioCtx || !compDryGain || !compWetGain) return
+  const now = audioCtx.currentTime
+  const dry = loudnessNormalizeEnabled ? 0 : 1
+  const wet = loudnessNormalizeEnabled ? 1 : 0
+  if (immediate) {
+    compDryGain.gain.setValueAtTime(dry, now)
+    compWetGain.gain.setValueAtTime(wet, now)
+  } else {
+    compDryGain.gain.cancelScheduledValues(now)
+    compWetGain.gain.cancelScheduledValues(now)
+    compDryGain.gain.setTargetAtTime(dry, now, 0.025)
+    compWetGain.gain.setTargetAtTime(wet, now, 0.025)
+  }
+}
+
+let preferredOutputDeviceId = ''
+
+function applyAudioContextSinkId(): void {
+  if (!audioCtx) return
+  const ctxWithSink = audioCtx as AudioContext & {
+    setSinkId?: (id: string) => Promise<void>
+  }
+  if (typeof ctxWithSink.setSinkId === 'function') {
+    void ctxWithSink.setSinkId(preferredOutputDeviceId || '').catch(() => {})
+  }
+}
+
+export function setAudioOutputDevice(deviceId: string): void {
+  preferredOutputDeviceId = deviceId || ''
+  applyAudioContextSinkId()
+}
+
+export function setLoudnessNormalize(enabled: boolean): void {
+  loudnessNormalizeEnabled = enabled
+  applyCompressorNodes(false)
+}
+
+export function rampDeckGain(
+  deckIndex: 0 | 1,
+  targetGain: number,
+  durationMs = 150,
+  startGain?: number,
+): boolean {
+  const chain = deckChains[deckIndex]
+  if (!chain || !audioCtx) return false
+  const now = audioCtx.currentTime
+  const clamped = Math.max(0, Math.min(1, targetGain))
+  const dur = Math.max(0.02, durationMs / 1000)
+  const param = chain.gain.gain
+  param.cancelScheduledValues(now)
+  const initial =
+    startGain !== undefined ? Math.max(0, Math.min(1, startGain)) : param.value
+  param.setValueAtTime(initial, now)
+  param.linearRampToValueAtTime(clamped, now + dur)
+  return true
+}
+
 function ensureMixerContext(): boolean {
   try {
     const Ctx =
@@ -157,6 +219,7 @@ function ensureMixerContext(): boolean {
     if (!audioCtx) {
       audioCtx = new Ctx()
       stateChangeListenerBound = false
+      applyAudioContextSinkId()
     }
     if (!stateChangeListenerBound) {
       stateChangeListenerBound = true
@@ -193,8 +256,21 @@ function ensureMixerContext(): boolean {
         tail.connect(filter)
         tail = filter
       }
-      tail.connect(analyser)
+      compNode = audioCtx.createDynamicsCompressor()
+      compNode.threshold.value = -18
+      compNode.knee.value = 24
+      compNode.ratio.value = 4
+      compNode.attack.value = 0.008
+      compNode.release.value = 0.2
+      compDryGain = audioCtx.createGain()
+      compWetGain = audioCtx.createGain()
+      tail.connect(compDryGain)
+      compDryGain.connect(analyser)
+      tail.connect(compNode)
+      compNode.connect(compWetGain)
+      compWetGain.connect(analyser)
       applyEqualizerNodes(true)
+      applyCompressorNodes(true)
     }
     return true
   } catch {

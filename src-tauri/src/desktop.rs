@@ -34,6 +34,8 @@ pub struct DesktopLyricEventData {
     pub color_index: u32,
     pub show_translation: bool,
     pub locked: bool,
+    pub font_weight: u32,
+    pub stroke_style: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -80,6 +82,8 @@ fn build_lyric_event_data(state: &AppState) -> DesktopLyricEventData {
         color_index: style.color_index,
         show_translation: style.show_translation,
         locked: style.locked,
+        font_weight: style.font_weight,
+        stroke_style: style.stroke_style,
     }
 }
 
@@ -185,7 +189,29 @@ pub fn set_lyric_locked_impl(app: &AppHandle, locked: bool) -> bool {
     locked
 }
 
-pub fn toggle_desktop_lyric_impl(app: &AppHandle, force_visible: Option<bool>) -> bool {
+fn is_bounds_visible(app: &AppHandle, b: &LyricBounds) -> bool {
+    let Ok(monitors) = app.available_monitors() else {
+        return true;
+    };
+    if monitors.is_empty() {
+        return true;
+    }
+    let min_x = b.x;
+    let min_y = b.y;
+    let max_x = b.x.saturating_add(b.width as i32);
+    let max_y = b.y.saturating_add(b.height as i32);
+    monitors.iter().any(|m| {
+        let scale = m.scale_factor();
+        let wa = m.work_area();
+        let wx1 = (wa.position.x as f64 / scale).round() as i32;
+        let wy1 = (wa.position.y as f64 / scale).round() as i32;
+        let wx2 = wx1.saturating_add((wa.size.width as f64 / scale).round() as i32);
+        let wy2 = wy1.saturating_add((wa.size.height as f64 / scale).round() as i32);
+        max_x > wx1 + 40 && min_x < wx2 - 40 && max_y > wy1 + 24 && min_y < wy2 - 24
+    })
+}
+
+pub fn toggle_desktop_lyric_impl(app: &AppHandle, force_visible: Option<bool>) -> Result<bool, String> {
     let currently_open = app.get_webview_window(LYRIC_WINDOW_LABEL).is_some();
     let target = force_visible.unwrap_or(!currently_open);
 
@@ -197,19 +223,21 @@ pub fn toggle_desktop_lyric_impl(app: &AppHandle, force_visible: Option<bool>) -
             let _ = main.emit("desktop:lyric-visible-change", false);
         }
         update_tray_menu(app);
-        return false;
+        return Ok(false);
     }
 
     if currently_open {
         if let Some(win) = app.get_webview_window(LYRIC_WINDOW_LABEL) {
+            let _ = win.unminimize();
             let _ = win.show();
             emit_desktop_lyric_data(app);
         }
-        return true;
+        return Ok(true);
     }
 
     let state = app.state::<AppState>();
-    let saved = load_lyric_bounds(&state);
+    let browser_args = state.startup_browser_args.clone();
+    let saved = load_lyric_bounds(&state).filter(|b| is_bounds_visible(app, b));
     let style = {
         let cfg = state.config.lock().unwrap();
         get_desktop_lyric_style(&cfg)
@@ -237,7 +265,8 @@ pub fn toggle_desktop_lyric_impl(app: &AppHandle, force_visible: Option<bool>) -
         .focused(false)
         .inner_size(width as f64, height as f64)
         .min_inner_size(360.0, 76.0)
-        .max_inner_size(1200.0, 320.0);
+        .max_inner_size(1200.0, 320.0)
+        .additional_browser_args(&browser_args);
 
     if let Some(ref b) = saved {
         builder = builder.position(b.x as f64, b.y as f64);
@@ -253,79 +282,82 @@ pub fn toggle_desktop_lyric_impl(app: &AppHandle, force_visible: Option<bool>) -
         builder = builder.position(x, y);
     }
 
-    if let Ok(win) = builder.build() {
-        if style.locked {
-            let _ = win.set_ignore_cursor_events(true);
+    let win = builder.build().map_err(|err| {
+        eprintln!("[desktop-lyric] failed to create window: {err}");
+        format!("无法打开桌面歌词：{err}")
+    })?;
+
+    if style.locked {
+        let _ = win.set_ignore_cursor_events(true);
+    }
+    let _ = win.show();
+    let app_for_ev = app.clone();
+    let win_for_ev = win.clone();
+    win.on_window_event(move |event| match event {
+        WindowEvent::Moved(_) => {
+            let state = app_for_ev.state::<AppState>();
+            let scale = win_for_ev.scale_factor().unwrap_or(1.0);
+            if let (Ok(pos), Ok(size)) = (win_for_ev.outer_position(), win_for_ev.inner_size()) {
+                let base_h = *state.lyric_base_height.lock().unwrap();
+                save_lyric_bounds(
+                    &state,
+                    &LyricBounds {
+                        x: (pos.x as f64 / scale).round() as i32,
+                        y: (pos.y as f64 / scale).round() as i32,
+                        width: (size.width as f64 / scale).round() as u32,
+                        height: base_h,
+                    },
+                );
+            }
         }
-        let app_for_ev = app.clone();
-        let win_for_ev = win.clone();
-        win.on_window_event(move |event| match event {
-            WindowEvent::Moved(_) => {
-                let state = app_for_ev.state::<AppState>();
-                let scale = win_for_ev.scale_factor().unwrap_or(1.0);
-                if let (Ok(pos), Ok(size)) = (win_for_ev.outer_position(), win_for_ev.inner_size())
-                {
-                    let base_h = *state.lyric_base_height.lock().unwrap();
+        WindowEvent::Resized(phys_size) => {
+            let state = app_for_ev.state::<AppState>();
+            let scale = win_for_ev.scale_factor().unwrap_or(1.0);
+            let logical_h = (phys_size.height as f64 / scale).round() as u32;
+            let logical_w = (phys_size.width as f64 / scale).round() as u32;
+            let skip = {
+                let guard = state.lyric_programmatic_resize.lock().unwrap();
+                guard.as_ref().is_some_and(|p| {
+                    Instant::now() < p.expires_at
+                        && (logical_h as i32 - p.height as i32).abs() <= 2
+                })
+            };
+            if !skip {
+                *state.lyric_programmatic_resize.lock().unwrap() = None;
+                *state.lyric_base_height.lock().unwrap() = logical_h;
+                if let Ok(pos) = win_for_ev.outer_position() {
                     save_lyric_bounds(
                         &state,
                         &LyricBounds {
                             x: (pos.x as f64 / scale).round() as i32,
                             y: (pos.y as f64 / scale).round() as i32,
-                            width: (size.width as f64 / scale).round() as u32,
-                            height: base_h,
+                            width: logical_w,
+                            height: logical_h,
                         },
                     );
                 }
             }
-            WindowEvent::Resized(phys_size) => {
-                let state = app_for_ev.state::<AppState>();
-                let scale = win_for_ev.scale_factor().unwrap_or(1.0);
-                let logical_h = (phys_size.height as f64 / scale).round() as u32;
-                let logical_w = (phys_size.width as f64 / scale).round() as u32;
-                let skip = {
-                    let guard = state.lyric_programmatic_resize.lock().unwrap();
-                    guard.as_ref().is_some_and(|p| {
-                        Instant::now() < p.expires_at
-                            && (logical_h as i32 - p.height as i32).abs() <= 2
-                    })
-                };
-                if !skip {
-                    *state.lyric_programmatic_resize.lock().unwrap() = None;
-                    *state.lyric_base_height.lock().unwrap() = logical_h;
-                    if let Ok(pos) = win_for_ev.outer_position() {
-                        save_lyric_bounds(
-                            &state,
-                            &LyricBounds {
-                                x: (pos.x as f64 / scale).round() as i32,
-                                y: (pos.y as f64 / scale).round() as i32,
-                                width: logical_w,
-                                height: logical_h,
-                            },
-                        );
-                    }
-                }
+        }
+        WindowEvent::Destroyed => {
+            if let Some(main) = app_for_ev.get_webview_window(MAIN_WINDOW_LABEL) {
+                let _ = main.emit("desktop:lyric-visible-change", false);
             }
-            WindowEvent::Destroyed => {
-                if let Some(main) = app_for_ev.get_webview_window(MAIN_WINDOW_LABEL) {
-                    let _ = main.emit("desktop:lyric-visible-change", false);
-                }
-                update_tray_menu(&app_for_ev);
-            }
-            _ => {}
-        });
+            update_tray_menu(&app_for_ev);
+        }
+        _ => {}
+    });
 
-        let app_clone = app.clone();
-        std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(250));
-            emit_desktop_lyric_data(&app_clone);
-        });
-    }
+    let app_clone = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(250));
+        emit_desktop_lyric_data(&app_clone);
+    });
 
     if let Some(main) = app.get_webview_window(MAIN_WINDOW_LABEL) {
         let _ = main.emit("desktop:lyric-visible-change", true);
     }
     update_tray_menu(app);
-    true
+    Ok(true)
 }
 
 pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
@@ -342,7 +374,10 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             "prev" => send_player_command(app, "prev"),
             "next" => send_player_command(app, "next"),
             "lyric" => {
-                toggle_desktop_lyric_impl(app, None);
+                let app_clone = app.clone();
+                std::thread::spawn(move || {
+                    let _ = toggle_desktop_lyric_impl(&app_clone, None);
+                });
             }
             "lock-lyric" => {
                 let state = app.state::<AppState>();
@@ -456,7 +491,12 @@ pub fn handle_asset_protocol(
         let file_path = Path::new(decoded_path.as_ref());
         let state = app.state::<AppState>();
         let allowed = get_local_music_dirs_for_app(app, &state);
-        if !is_path_in_allowed_dirs(file_path, &allowed) {
+        let in_allowed_dir = is_path_in_allowed_dirs(file_path, &allowed);
+        let in_dropped_allowlist = fs::canonicalize(file_path)
+            .ok()
+            .map(|p| state.dropped_files.lock().unwrap().contains(&p))
+            .unwrap_or(false);
+        if !in_allowed_dir && !in_dropped_allowlist {
             return cors_headers(Response::builder().status(StatusCode::FORBIDDEN))
                 .body(vec![])
                 .unwrap();
@@ -552,13 +592,17 @@ pub fn handle_asset_protocol(
 
 #[tauri::command]
 pub fn desktop_sync_playback_state(app: AppHandle, state: State<'_, AppState>, playback: PlaybackState) {
+    let is_playing = playback.is_playing;
     *state.last_playback_state.lock().unwrap() = playback;
     update_tray_menu(&app);
+    crate::taskbar::update_thumbar_buttons(&app, is_playing);
 }
 
 #[tauri::command]
-pub fn desktop_toggle_lyric(app: AppHandle, visible: Option<bool>) -> bool {
-    toggle_desktop_lyric_impl(&app, visible)
+pub async fn desktop_toggle_lyric(app: AppHandle, visible: Option<bool>) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || toggle_desktop_lyric_impl(&app, visible))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -568,8 +612,9 @@ pub fn desktop_update_lyric(app: AppHandle, state: State<'_, AppState>, payload:
 }
 
 #[tauri::command]
-pub fn desktop_update_lyric_style(state: State<'_, AppState>, style: Value) {
+pub fn desktop_update_lyric_style(app: AppHandle, state: State<'_, AppState>, style: Value) {
     update_lyric_style_patch(&state, &style);
+    emit_desktop_lyric_data(&app);
 }
 
 #[tauri::command]

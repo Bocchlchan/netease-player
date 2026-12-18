@@ -191,12 +191,45 @@ export async function getIntelligenceList(songId: number, playlistId: number): P
     .filter((s): s is Song => Boolean(s))
 }
 
-export async function getCloudSongs(limit = 100, offset = 0): Promise<Song[]> {
+export interface CloudLibraryResult {
+  songs: Song[]
+  count: number
+  usedBytes: number
+  maxBytes: number
+  addTimeBySongId: Record<number, number>
+}
+
+export async function getCloudLibrary(limit = 100, offset = 0): Promise<CloudLibraryResult> {
   const data = await weapiPost<{
     code: number
-    data?: Array<{ simpleSong?: Song }>
+    count?: number
+    size?: string | number
+    maxSize?: string | number
+    data?: Array<{ addTime?: number; songId?: number; simpleSong?: Song }>
   }>('/weapi/v1/cloud/get', { offset, limit })
-  return (data.data ?? []).map((item) => item.simpleSong).filter((s): s is Song => Boolean(s))
+  const songs: Song[] = []
+  const addTimeBySongId: Record<number, number> = {}
+  for (const item of data.data ?? []) {
+    if (!item.simpleSong) continue
+    songs.push(item.simpleSong)
+    const addTime = Number(item.addTime)
+    if (Number.isFinite(addTime) && addTime > 0) {
+      addTimeBySongId[item.simpleSong.id] = addTime
+    }
+  }
+  const usedBytes = Number(data.size ?? 0)
+  const maxBytes = Number(data.maxSize ?? 0)
+  return {
+    songs,
+    count: Number.isFinite(Number(data.count)) ? Number(data.count) : songs.length,
+    usedBytes: Number.isFinite(usedBytes) && usedBytes >= 0 ? usedBytes : 0,
+    maxBytes: Number.isFinite(maxBytes) && maxBytes >= 0 ? maxBytes : 0,
+    addTimeBySongId,
+  }
+}
+
+export async function getCloudSongs(limit = 100, offset = 0): Promise<Song[]> {
+  return (await getCloudLibrary(limit, offset)).songs
 }
 
 export async function getPlayRecordItems(

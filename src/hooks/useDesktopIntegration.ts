@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { getSongArtists, getSongCover } from '../api/netease'
 import { findActiveLyricIndex } from '../core/lyricParser'
 import { usePlayerStore } from '../store/playerStore'
+import { showToastMessage } from '../store/toastStore'
 
 export function useDesktopIntegration() {
   const currentSong = usePlayerStore((s) => s.currentSong)
@@ -147,8 +148,12 @@ export function useDesktopIntegration() {
 
   const handleToggleDesktopLyric = useCallback(async () => {
     if (!window.electronAPI?.toggleDesktopLyric) return
-    const next = await window.electronAPI.toggleDesktopLyric()
-    setDesktopLyricOpen(Boolean(next))
+    try {
+      const next = await window.electronAPI.toggleDesktopLyric()
+      setDesktopLyricOpen(Boolean(next))
+    } catch (err) {
+      showToastMessage(err instanceof Error ? err.message : '无法打开桌面歌词')
+    }
   }, [])
 
   return {

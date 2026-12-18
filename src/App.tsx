@@ -2,7 +2,8 @@ import { Suspense, useCallback, useEffect, useState } from 'react'
 import {
   clearSongListenMemoryCache,
   deleteCloudSong,
-  getCloudSongs,
+  getCloudLibrary,
+  type CloudLibraryResult,
   getDailyRecommendSongs,
   getHistoryRecommendDates,
   getHistoryRecommendSongs,
@@ -17,6 +18,7 @@ import { X } from 'lucide-react'
 import type { CommentTarget } from './components/CommentDrawer'
 import type { ShareTarget } from './components/ShareModal'
 import { DeferredOverlay } from './components/DeferredOverlay'
+import { uploadCloudAudioFiles } from './core/cloudUpload'
 import {
   AddToPlaylistModal,
   AlbumDetailView,
@@ -106,7 +108,15 @@ export default function App() {
   const [fmSongs, setFmSongs] = useState<Song[]>([])
   const [fmMode, setFmMode] = useState<PersonalFmModeId>('DEFAULT')
   const [fmLoading, setFmLoading] = useState(false)
-  const [cloudSongs, setCloudSongs] = useState<Song[]>([])
+  const [cloudLibrary, setCloudLibrary] = useState<CloudLibraryResult>({
+    songs: [],
+    count: 0,
+    usedBytes: 0,
+    maxBytes: 0,
+    addTimeBySongId: {},
+  })
+  const [uploadingCloud, setUploadingCloud] = useState(false)
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false)
   const [drawer, setDrawer] = useState<'queue' | 'together' | CommentTarget | null>(null)
   const commentTarget = typeof drawer === 'object' ? drawer : null
   const showQueue = drawer === 'queue'
@@ -199,17 +209,76 @@ export default function App() {
       .finally(() => {
         if (active) setInitializing(false)
       })
+    if (window.electronAPI?.getDesktopConfig && window.electronAPI?.checkForUpdate) {
+      void window.electronAPI
+        .getDesktopConfig()
+        .then((cfg) => {
+          if (!active || cfg.autoCheckUpdate === false) return null
+          return window.electronAPI?.checkForUpdate?.() ?? null
+        })
+        .then((res) => {
+          if (!active || !res || !res.ok || !res.hasUpdate || !res.latestVersion) return
+          showToastMessage(`发现新版本 v${res.latestVersion}，可在「设置 → 关于」下载更新`)
+        })
+        .catch(() => {})
+    }
     return () => {
       active = false
     }
   }, [loadDiscover, loadUserSession, refreshDownloads, restoreLastSession])
+
+  useEffect(() => {
+    const onFilesDropped = window.electronAPI?.onFilesDropped
+    if (!onFilesDropped) return
+    return onFilesDropped((ev) => {
+      if (ev.type === 'enter' || ev.type === 'over') {
+        setIsDraggingFiles(true)
+        return
+      }
+      if (ev.type === 'leave') {
+        setIsDraggingFiles(false)
+        return
+      }
+      if (ev.type === 'drop') {
+        setIsDraggingFiles(false)
+        const paths = ev.paths ?? []
+        if (paths.length === 0 || !window.electronAPI?.inspectLocalFiles) return
+        void window.electronAPI.inspectLocalFiles(paths).then((files) => {
+          if (files.length === 0) {
+            showToastMessage('未检测到支持的音频文件（MP3/FLAC/M4A/WAV/AAC/OGG）')
+            return
+          }
+          const first = files[0]
+          playLocalFile(
+            first.filePath,
+            first.title || first.fileName,
+            first.artist || '本地音乐',
+            first.ext,
+            first.size,
+            first.album,
+          )
+          showToastMessage(
+            files.length > 1
+              ? `已识别 ${files.length} 个音频文件，正在播放《${first.title || first.fileName}》`
+              : `正在播放本地音频《${first.title || first.fileName}》`,
+          )
+        })
+      }
+    })
+  }, [playLocalFile])
 
   const handleLogout = async () => {
     await logout()
     setDailySongs([])
     setHistoryDailyDates([])
     setSelectedDailyDate(null)
-    setCloudSongs([])
+    setCloudLibrary({
+      songs: [],
+      count: 0,
+      usedBytes: 0,
+      maxBytes: 0,
+      addTimeBySongId: {},
+    })
     setFmSongs([])
     if (['profile', 'daily', 'fm', 'following', 'cloud', 'record', 'sublist', 'podcasts', 'podcast', 'inbox'].includes(view)) {
       setView('new')
@@ -285,7 +354,7 @@ export default function App() {
         break
       case 'cloud':
         void runLoader(target, async () => {
-          setCloudSongs(await getCloudSongs())
+          setCloudLibrary(await getCloudLibrary())
         })
         break
       case 'record':
@@ -385,7 +454,14 @@ export default function App() {
       if (!window.confirm(`确定从音乐云盘删除《${song.name}》吗？`)) return
       try {
         await deleteCloudSong([song.id])
-        setCloudSongs((prev) => prev.filter((s) => s.id !== song.id))
+        setCloudLibrary((prev) => ({
+          ...prev,
+          songs: prev.songs.filter((s) => s.id !== song.id),
+          count: Math.max(0, prev.count - 1),
+        }))
+        void getCloudLibrary()
+          .then(setCloudLibrary)
+          .catch(() => {})
         showToastMessage(`已从云盘删除《${song.name}》`)
       } catch (err) {
         showToastMessage(err instanceof Error ? err.message : '删除云盘歌曲失败')
@@ -393,6 +469,39 @@ export default function App() {
     },
     [user, openLogin],
   )
+
+  const handleUploadCloudSong = useCallback(async () => {
+    if (!user) {
+      openLogin()
+      return
+    }
+    if (!window.electronAPI?.pickCloudAudioFiles || uploadingCloud) return
+    setUploadingCloud(true)
+    try {
+      const res = await uploadCloudAudioFiles()
+      if (res.canceled) return
+      if (res.error === 'NEED_LOGIN') {
+        openLogin()
+        return
+      }
+      const uploaded = res.uploaded ?? 0
+      const failedCount = res.failed.length
+      if (uploaded > 0) {
+        setCloudLibrary(await getCloudLibrary())
+      }
+      if (failedCount > 0) {
+        showToastMessage(`已上传 ${uploaded} 首，失败 ${failedCount} 首：${res.failed[0]}`)
+      } else if (uploaded > 0) {
+        showToastMessage(`已成功上传 ${uploaded} 首歌曲到音乐云盘`)
+      } else if (res.error) {
+        showToastMessage(res.error)
+      }
+    } catch (err) {
+      showToastMessage(err instanceof Error ? err.message : '上传云盘失败')
+    } finally {
+      setUploadingCloud(false)
+    }
+  }, [user, openLogin, uploadingCloud])
 
   const renderSongList = (
     songs: Song[],
@@ -643,7 +752,15 @@ export default function App() {
       case 'cloud':
         return (
           <CloudMusicView
-            songs={cloudSongs}
+            songs={cloudLibrary.songs}
+            totalCount={cloudLibrary.count}
+            usedBytes={cloudLibrary.usedBytes}
+            maxBytes={cloudLibrary.maxBytes}
+            addTimeBySongId={cloudLibrary.addTimeBySongId}
+            uploading={uploadingCloud}
+            onUploadCloud={
+              window.electronAPI?.pickCloudAudioFiles ? () => void handleUploadCloudSong() : undefined
+            }
             onDeleteCloud={(s) => void handleDeleteCloudSong(s)}
             renderSongList={renderSongList}
           />
@@ -978,6 +1095,21 @@ export default function App() {
       <ToastBanner />
       <MvMiniPlayer onReturnToMv={handleOpenMv} />
       <ContextMenu />
+      <div
+        className={`fixed inset-0 z-[90] flex items-center justify-center bg-black/50 backdrop-blur-sm pointer-events-none transition-opacity duration-150 ${
+          isDraggingFiles ? 'opacity-100' : 'opacity-0'
+        }`}
+        aria-hidden={!isDraggingFiles}
+      >
+        <div className="px-8 py-6 rounded-2xl border-2 border-dashed border-[var(--am-accent)] bg-[var(--am-bg-card)] text-center shadow-2xl">
+          <div className="text-[16px] font-bold text-[var(--am-text-primary)]">
+            松开以播放本地音频
+          </div>
+          <div className="text-xs text-[var(--am-text-muted)] mt-1">
+            支持 MP3、FLAC、M4A、WAV、AAC、OGG
+          </div>
+        </div>
+      </div>
     </div>
   )
 }

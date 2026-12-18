@@ -8,6 +8,8 @@ import type {
   DownloadProgressPayload,
   ExternalLyricCandidatePayload,
   GpuDecodeStatus,
+  LocalAudioMetaPayload,
+  UpdateCheckResult,
 } from './api/types'
 
 type DesktopLyricData = {
@@ -49,9 +51,10 @@ function installDragRegionHandler() {
     if (!target) return
     const inDragZone = target.closest('.app-drag, [data-tauri-drag-region]')
     if (!inDragZone) return
-    if (target.closest('.app-no-drag, button, input, select, textarea, a, [role="button"]')) {
+    if (target.closest('.app-no-drag, button, input, select, textarea, a, [role="button"], [role="slider"]')) {
       return
     }
+    event.preventDefault()
     void getCurrentWindow().startDragging()
   })
 
@@ -110,6 +113,53 @@ export function initTauriBridge(): void {
         dataUrl,
         suggestedName,
       }),
+    saveTextFile: (content, suggestedName, ext) =>
+      invoke<{ ok: boolean; filePath?: string; error?: string }>('desktop_save_text_file', {
+        content,
+        suggestedName,
+        ext,
+      }),
+    inspectLocalFiles: (paths) =>
+      invoke<LocalAudioMetaPayload[]>('netease_inspect_local_files', { paths }),
+    pickCloudAudioFiles: () => invoke('netease_pick_cloud_audio_files'),
+    uploadNosFile: (params) =>
+      invoke<void>('netease_upload_nos_file', {
+        filePath: params.filePath,
+        bucket: params.bucket,
+        objectKey: params.objectKey,
+        token: params.token,
+        md5Hex: params.md5Hex,
+        contentType: params.contentType,
+      }),
+    checkForUpdate: () => invoke<UpdateCheckResult>('app_check_update'),
+    downloadAndOpenUpdate: (url, fileName) =>
+      invoke<{ ok: boolean; error?: string }>('app_download_and_open_update', {
+        url,
+        fileName,
+      }),
+    onFilesDropped: (cb) => {
+      let unlisten: (() => void) | null = null
+      let cancelled = false
+      void getCurrentWindow()
+        .onDragDropEvent((event) => {
+          if (cancelled) return
+          const payload = event.payload
+          if (payload.type === 'enter' || payload.type === 'drop') {
+            cb({ type: payload.type, paths: payload.paths })
+          } else {
+            cb({ type: payload.type })
+          }
+        })
+        .then((fn) => {
+          if (cancelled) fn()
+          else unlisten = fn
+        })
+        .catch(() => {})
+      return () => {
+        cancelled = true
+        unlisten?.()
+      }
+    },
     onDownloadProgress: (cb) =>
       subscribe<DownloadProgressPayload>('netease:download-progress', cb),
     windowMinimize: () => invoke<void>('window_minimize'),

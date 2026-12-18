@@ -440,6 +440,126 @@ pub async fn desktop_save_image(
 }
 
 #[tauri::command]
+pub async fn desktop_save_text_file(
+    app: AppHandle,
+    content: String,
+    suggested_name: String,
+    ext: String,
+) -> Result<SaveImageResult, String> {
+    let clean_ext = match ext.trim().to_ascii_lowercase().as_str() {
+        "json" => "json",
+        "m3u" => "m3u",
+        _ => "txt",
+    };
+    let filter_label = match clean_ext {
+        "json" => "JSON 文件",
+        "m3u" => "M3U 播放列表",
+        _ => "文本文件",
+    };
+    let raw_name = sanitize_file_name(&suggested_name, &format!("playlist.{clean_ext}"));
+    let suffix = format!(".{clean_ext}");
+    let file_name = if raw_name.to_ascii_lowercase().ends_with(&suffix) {
+        raw_name
+    } else {
+        format!("{raw_name}{suffix}")
+    };
+    let default_dir = app
+        .path()
+        .document_dir()
+        .or_else(|_| app.path().download_dir())
+        .ok();
+    let (tx, rx) = oneshot::channel();
+    let mut builder = app
+        .dialog()
+        .file()
+        .set_title("导出歌单")
+        .set_file_name(&file_name)
+        .add_filter(filter_label, &[clean_ext]);
+    if let Some(dir) = default_dir {
+        builder = builder.set_directory(dir);
+    }
+    builder.save_file(move |p| {
+        let _ = tx.send(p);
+    });
+    let Some(chosen) = rx.await.ok().flatten() else {
+        return Ok(SaveImageResult {
+            ok: false,
+            file_path: None,
+            error: None,
+        });
+    };
+    let target = chosen.into_path().map_err(|e| e.to_string())?;
+    tokio::fs::write(&target, content.as_bytes())
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(SaveImageResult {
+        ok: true,
+        file_path: Some(target.to_string_lossy().to_string()),
+        error: None,
+    })
+}
+
+#[tauri::command]
+pub fn netease_inspect_local_files(
+    state: State<'_, AppState>,
+    paths: Vec<String>,
+) -> Vec<DownloadedFileInfo> {
+    let mut items = Vec::new();
+    let mut seen = HashSet::new();
+    for raw in paths {
+        let path = PathBuf::from(&raw);
+        let Ok(canon) = fs::canonicalize(&path) else {
+            continue;
+        };
+        if !canon.is_file() {
+            continue;
+        }
+        let ext_lower = canon
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if !AUDIO_EXTS.contains(&ext_lower.as_str()) {
+            continue;
+        }
+        let path_str = path.to_string_lossy().to_string();
+        if !seen.insert(canon.clone()) {
+            continue;
+        }
+        let Ok(stat) = fs::metadata(&canon) else {
+            continue;
+        };
+        let mtime_ms = stat
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map(|d| d.as_secs_f64() * 1000.0)
+            .unwrap_or(0.0);
+        let meta = parse_audio_metadata(&canon);
+        let file_name = canon
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("audio")
+            .to_string();
+        {
+            let mut allow = state.dropped_files.lock().unwrap();
+            allow.insert(canon);
+        }
+        items.push(DownloadedFileInfo {
+            file_name,
+            file_path: path_str,
+            ext: ext_lower.to_ascii_uppercase(),
+            size: stat.len(),
+            mtime_ms,
+            title: (!meta.title.is_empty()).then_some(meta.title),
+            artist: (!meta.artist.is_empty()).then_some(meta.artist),
+            album: (!meta.album.is_empty()).then_some(meta.album),
+        });
+    }
+    items
+}
+
+#[tauri::command]
 pub fn netease_cancel_download(state: State<'_, AppState>, id: i64) -> bool {
     let mut map = state.active_downloads.lock().unwrap();
     if let Some(cancel_tx) = map.remove(&id) {

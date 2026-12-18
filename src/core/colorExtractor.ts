@@ -102,16 +102,38 @@ function contrastRatio(l1: number, l2: number): number {
   return (hi + 0.05) / (lo + 0.05)
 }
 
+let overrideAmbientIntensity = 1
+let lastAdaptiveTheme: AdaptiveTheme = DEFAULT_THEME
+let lastResolvedTheme: 'light' | 'dark' = 'dark'
+
+export function setAmbientIntensityOverride(ambientIntensity: number): void {
+  overrideAmbientIntensity = Number.isFinite(ambientIntensity)
+    ? Math.max(0, Math.min(2, ambientIntensity))
+    : 1
+}
+
+export function reapplyCurrentAdaptiveTheme(): void {
+  if (typeof document === 'undefined') return
+  applyAdaptiveTheme(lastAdaptiveTheme, lastResolvedTheme)
+}
+
 export function applyAdaptiveTheme(
   theme: AdaptiveTheme,
   resolvedTheme: 'light' | 'dark' = 'dark',
 ): void {
+  lastAdaptiveTheme = theme
+  lastResolvedTheme = resolvedTheme
   const root = document.documentElement
   const palette = resolvedTheme === 'light' ? theme.light : theme.dark
   root.style.setProperty('--am-accent', palette.accent)
   root.style.setProperty('--am-accent-rgb', palette.accentRgb)
   root.style.setProperty('--am-accent-fg', palette.accentFg)
   root.style.setProperty('--am-ambient-rgb', palette.ambientRgb)
+  const ambientOpacity =
+    resolvedTheme === 'light'
+      ? 0.06
+      : Number((0.12 * overrideAmbientIntensity).toFixed(4))
+  root.style.setProperty('--am-ambient-opacity', String(ambientOpacity))
 }
 
 interface ColorBucket {

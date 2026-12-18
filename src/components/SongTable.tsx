@@ -31,20 +31,24 @@ function formatDurationMs(ms: number): string {
   return `${m}:${String(s).padStart(2, '0')}`
 }
 
-function formatPlayTime(ts: number | undefined, nowMs: number): string {
+function formatPlayTime(
+  ts: number | undefined,
+  nowMs: number,
+  showFullDate = false,
+): string {
   if (!ts || !Number.isFinite(ts) || ts <= 0) return '—'
   const ms = ts < 1e11 ? ts * 1000 : ts
   const diff = Math.max(0, nowMs - ms)
   if (diff < 60_000) return '刚刚'
   if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}分钟前`
   const d = new Date(ms)
-  if (diff < 86_400_000) {
+  if (!showFullDate && diff < 86_400_000) {
     return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
   }
   const nowDate = new Date(nowMs)
   const month = String(d.getMonth() + 1).padStart(2, '0')
   const day = String(d.getDate()).padStart(2, '0')
-  if (d.getFullYear() === nowDate.getFullYear()) {
+  if (!showFullDate && d.getFullYear() === nowDate.getFullYear()) {
     return `${month}-${day}`
   }
   return `${d.getFullYear()}-${month}-${day}`
@@ -54,6 +58,8 @@ interface SongTableProps {
   songs: Song[]
   fallbackCover?: string
   playTimeBySongId?: Record<number, number>
+  timeColumnLabel?: string
+  showFullDate?: boolean
   currentSongId?: number
   isPlaying: boolean
   likedIds: Set<number>
@@ -85,6 +91,8 @@ export function SongTable({
   songs,
   fallbackCover,
   playTimeBySongId,
+  timeColumnLabel = '播放时间',
+  showFullDate = false,
   currentSongId,
   isPlaying,
   likedIds,
@@ -300,7 +308,7 @@ export function SongTable({
   }, [shouldVirtualize, songs, startIdx, endIdx, fallbackCover])
 
   const gridColsCls = showPlayTime
-    ? 'grid-cols-[28px_40px_minmax(0,1.4fr)_124px_48px_72px] sm:grid-cols-[28px_40px_minmax(0,1.4fr)_minmax(0,1fr)_124px_48px_72px]'
+    ? 'grid-cols-[28px_40px_minmax(0,1.4fr)_124px_48px_84px] sm:grid-cols-[28px_40px_minmax(0,1.4fr)_minmax(0,1fr)_124px_48px_84px]'
     : 'grid-cols-[28px_40px_minmax(0,1.4fr)_124px_48px] sm:grid-cols-[28px_40px_minmax(0,1.4fr)_minmax(0,1fr)_124px_48px]'
 
   return (
@@ -312,7 +320,7 @@ export function SongTable({
         <span className="hidden sm:block">专辑</span>
         <span />
         <span className="text-right">时长</span>
-        {showPlayTime && <span className="text-right">播放时间</span>}
+        {showPlayTime && <span className="text-right">{timeColumnLabel}</span>}
       </div>
       <div
         ref={listWrapRef}
@@ -635,7 +643,7 @@ export function SongTable({
               </div>
               {showPlayTime && (
                 <div className="text-xs text-[var(--am-text-faint)] text-right tabular-nums whitespace-nowrap">
-                  {formatPlayTime(playTimeBySongId?.[song.id], nowMs)}
+                  {formatPlayTime(playTimeBySongId?.[song.id], nowMs, showFullDate)}
                 </div>
               )}
             </div>

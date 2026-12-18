@@ -6,6 +6,7 @@ import {
   extractThemeFromCover,
   type AdaptiveTheme,
 } from '../core/colorExtractor'
+import { getSavedLyricOffset, saveSongLyricOffset } from '../core/lyricOffsetStore'
 import { toLocalAssetUrl } from '../tauriBridge'
 import { createLyricSession } from './player/lyrics'
 import {
@@ -129,6 +130,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         pendingSeekTime: initialTime,
         errorMsg: null,
         ...lyrics.reset(),
+        lyricOffsetSec: getSavedLyricOffset(song.id),
         audioUrl: null,
         audioInfo: null,
         actualLevel: null,
@@ -205,6 +207,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         duration: 0,
         pendingSeekTime: null,
         ...lyrics.reset([], false, filePath),
+        lyricOffsetSec: getSavedLyricOffset(-1),
         errorMsg: null,
         theme: DEFAULT_THEME,
       })
@@ -416,12 +419,18 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     },
 
     adjustLyricOffset: (deltaSec) => {
-      set((s) => ({
-        lyricOffsetSec: Number(Math.max(-10, Math.min(10, s.lyricOffsetSec + deltaSec)).toFixed(1)),
-      }))
+      set((s) => {
+        const next = Number(Math.max(-10, Math.min(10, s.lyricOffsetSec + deltaSec)).toFixed(1))
+        saveSongLyricOffset(s.currentSong?.id && s.currentSong.id > 0 ? s.currentSong.id : -1, next)
+        return { lyricOffsetSec: next }
+      })
     },
 
-    resetLyricOffset: () => set({ lyricOffsetSec: 0 }),
+    resetLyricOffset: () => {
+      const id = get().currentSong?.id
+      saveSongLyricOffset(id && id > 0 ? id : -1, 0)
+      set({ lyricOffsetSec: 0 })
+    },
 
     setIsAutomixing: (isAutomixing) => set({ isAutomixing }),
 
@@ -443,6 +452,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       saveLastSession(prepared.song, nextQueue)
       set({
         ...readyTrack(prepared),
+        lyricOffsetSec: getSavedLyricOffset(prepared.song.id),
         queue: nextQueue,
         currentIndex: resolvedIdx,
         currentSong: prepared.song,

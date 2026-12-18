@@ -43,17 +43,43 @@ export interface GpuDecodeStatus {
   rasterization: string
 }
 
+export type DesktopLyricStrokeStyle = 'shadow' | 'outline' | 'none'
+
 export interface DesktopConfig {
   closeToTray: boolean
   openAtLogin: boolean
   proxyRules: string
   videoDecodeMode: VideoDecodeMode
+  autoCheckUpdate?: boolean
   desktopLyricStyle: {
     fontSize: number
     colorIndex: number
     showTranslation: boolean
     locked: boolean
+    fontWeight?: number
+    strokeStyle?: DesktopLyricStrokeStyle
   }
+}
+
+export interface UpdateCheckResult {
+  ok: boolean
+  currentVersion: string
+  latestVersion?: string
+  hasUpdate: boolean
+  releaseUrl?: string
+  downloadUrl?: string
+  releaseNotes?: string
+  error?: string
+}
+
+export interface LocalAudioMetaPayload {
+  fileName: string
+  filePath: string
+  ext: string
+  size: number
+  title?: string
+  artist?: string
+  album?: string
 }
 
 export interface DjRadio {

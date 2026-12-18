@@ -5,6 +5,8 @@ import type {
   DownloadProgressPayload,
   ExternalLyricCandidatePayload,
   GpuDecodeStatus,
+  LocalAudioMetaPayload,
+  UpdateCheckResult,
 } from '../api/types'
 
 interface DesktopLyricPayload {
@@ -57,6 +59,37 @@ declare global {
         dataUrl: string,
         suggestedName: string,
       ) => Promise<{ ok: boolean; filePath?: string; error?: string }>
+      saveTextFile?: (
+        content: string,
+        suggestedName: string,
+        ext: string,
+      ) => Promise<{ ok: boolean; filePath?: string; error?: string }>
+      inspectLocalFiles?: (paths: string[]) => Promise<LocalAudioMetaPayload[]>
+      pickCloudAudioFiles?: () => Promise<
+        Array<{
+          filePath: string
+          fileName: string
+          sanitizedName: string
+          ext: string
+          mimeType: string
+          size: number
+          md5: string
+          title: string
+          artist: string
+          album: string
+        }>
+      >
+      uploadNosFile?: (params: {
+        filePath: string
+        bucket: string
+        objectKey: string
+        token: string
+        md5Hex: string
+        contentType: string
+      }) => Promise<void>
+      checkForUpdate?: () => Promise<UpdateCheckResult>
+      downloadAndOpenUpdate?: (url: string, fileName: string) => Promise<{ ok: boolean; error?: string }>
+      onFilesDropped?: (cb: (event: { type: 'enter' | 'over' | 'drop' | 'leave'; paths?: string[] }) => void) => () => void
       onDownloadProgress: (cb: (payload: DownloadProgressPayload) => void) => () => void
       windowMinimize: () => Promise<void>
       windowToggleMaximize: () => Promise<boolean>

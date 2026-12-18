@@ -1,10 +1,13 @@
 mod audio_metadata;
+mod cloud;
 mod config;
 mod desktop;
 mod fonts;
 mod library;
 mod lyrics;
 mod netease;
+mod taskbar;
+mod updater;
 
 use config::{
     build_http_client, get_video_decode_mode, load_cookies_map, read_json_object,
@@ -14,7 +17,7 @@ use desktop::{
     handle_asset_protocol, set_power_save_internal, setup_tray, show_main_window,
     MAIN_WINDOW_LABEL,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, RwLock};
 use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
@@ -58,10 +61,12 @@ pub fn run() {
         .unwrap_or("")
         .to_string();
     let http_client = build_http_client(&proxy_rules);
+    let browser_args = build_browser_args(&startup_mode, &proxy_rules);
 
     let state = AppState {
         data_dir,
         startup_video_decode_mode: startup_mode.clone(),
+        startup_browser_args: browser_args.clone(),
         config: Mutex::new(initial_cfg),
         cookies: Mutex::new(initial_cookies),
         http: RwLock::new(http_client),
@@ -72,6 +77,7 @@ pub fn run() {
         last_lyric_payload: Mutex::new(Default::default()),
         lyric_base_height: Mutex::new(124),
         lyric_programmatic_resize: Mutex::new(None),
+        dropped_files: Mutex::new(HashSet::new()),
         font_lock: tokio::sync::Mutex::new(()),
     };
 
@@ -91,7 +97,6 @@ pub fn run() {
             handle_asset_protocol(ctx.app_handle(), req)
         })
         .setup(move |app| {
-            let browser_args = build_browser_args(&startup_mode, &proxy_rules);
             let win_builder = WebviewWindowBuilder::new(
                 app,
                 MAIN_WINDOW_LABEL,
@@ -105,6 +110,7 @@ pub fn run() {
             .additional_browser_args(&browser_args);
 
             let win = win_builder.build()?;
+            taskbar::setup_thumbar_buttons(app.handle(), &win);
             let app_handle = app.handle().clone();
             let win_for_ev = win.clone();
             win.on_window_event(move |event| match event {
@@ -159,8 +165,14 @@ pub fn run() {
             library::netease_delete_download,
             library::netease_open_download_dir,
             library::desktop_save_image,
+            library::desktop_save_text_file,
+            library::netease_inspect_local_files,
             library::netease_cancel_download,
             library::netease_download,
+            cloud::netease_pick_cloud_audio_files,
+            cloud::netease_upload_nos_file,
+            updater::app_check_update,
+            updater::app_download_and_open_update,
             lyrics::lyric_read_local_lrc,
             lyrics::lyric_scrape_external,
             lyrics::lyric_translate_bing,

@@ -5,13 +5,16 @@ import {
   cancelMixAutomation,
   getOutputEnergy,
   notifyAudioClockSeek,
+  rampDeckGain,
   registerAudioDecks,
   resumeAudioContext,
   scheduleMixAutomation,
   setActiveAudioDeck,
+  setAudioOutputDevice,
   setDeckMixParams,
   setPlaybackActive,
 } from '../core/audioReactive'
+import { useAudioPrefsStore } from '../store/audioPrefsStore'
 import { useListenTogetherStore } from '../store/listenTogetherStore'
 import { usePlayerStore, type PreparedSongPayload } from '../store/playerStore'
 import { showToastMessage } from '../store/toastStore'
@@ -43,6 +46,7 @@ export function useAudioEngine() {
   const mixFinishTimerRef = useRef<number | null>(null)
   const mixFallbackIntervalRef = useRef<number | null>(null)
   const stallTimerRef = useRef<number | null>(null)
+  const pauseFadeTimerRef = useRef<number | null>(null)
   const recoveringRef = useRef(false)
   const recoveryAttemptRef = useRef<{ songId: number; attempts: number }>({
     songId: 0,
@@ -73,6 +77,8 @@ export function useAudioEngine() {
   const sleepTimerEndAt = usePlayerStore((s) => s.sleepTimerEndAt)
   const playMode = usePlayerStore((s) => s.playMode)
   const seekTarget = usePlayerStore((s) => s.seekTarget)
+  const outputDeviceId = useAudioPrefsStore((s) => s.outputDeviceId)
+  const fadeOnPause = useAudioPrefsStore((s) => s.fadeOnPause)
   const {
     setIsAutomixing,
     setIsPlaying,
@@ -111,6 +117,13 @@ export function useAudioEngine() {
     if (stallTimerRef.current !== null) {
       window.clearTimeout(stallTimerRef.current)
       stallTimerRef.current = null
+    }
+  }, [])
+
+  const clearPauseFadeTimer = useCallback(() => {
+    if (pauseFadeTimerRef.current !== null) {
+      window.clearTimeout(pauseFadeTimerRef.current)
+      pauseFadeTimerRef.current = null
     }
   }, [])
 
@@ -222,6 +235,7 @@ export function useAudioEngine() {
   const abortCrossfade = useCallback(
     () => {
       clearMixTimers()
+      clearPauseFadeTimer()
       cancelMixAutomation(0)
       cancelMixAutomation(1)
       const activeIdx = activeDeckRef.current
@@ -240,7 +254,7 @@ export function useAudioEngine() {
       preparedRef.current = { forEpoch: -1, payload: null, status: 'idle' }
       lowEnergySinceRef.current = 0
     },
-    [applyDeckMix, clearMixTimers, getDeck, setDeckSource, setDuration, setIsAutomixing],
+    [applyDeckMix, clearMixTimers, clearPauseFadeTimer, getDeck, setDeckSource, setDuration, setIsAutomixing],
   )
 
   useEffect(() => {
@@ -252,14 +266,26 @@ export function useAudioEngine() {
   }, [isPlaying])
 
   useEffect(() => {
+    setAudioOutputDevice(outputDeviceId)
+    const targetId = outputDeviceId || ''
+    for (const el of [deck0Ref.current, deck1Ref.current]) {
+      const sinkEl = el as (HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> }) | null
+      if (sinkEl && typeof sinkEl.setSinkId === 'function') {
+        void sinkEl.setSinkId(targetId).catch(() => {})
+      }
+    }
+  }, [outputDeviceId])
+
+  useEffect(() => {
     registerAudioDecks(deck0Ref.current, deck1Ref.current, activeDeckRef.current)
     return () => {
       clearMixTimers()
+      clearPauseFadeTimer()
       clearStallTimer()
       setPlaybackActive(false)
       void window.electronAPI?.setPowerSaveBlocker?.(false)
     }
-  }, [clearMixTimers, clearStallTimer])
+  }, [clearMixTimers, clearPauseFadeTimer, clearStallTimer])
 
   useEffect(() => {
     const activeIdx = activeDeckRef.current
@@ -346,6 +372,7 @@ export function useAudioEngine() {
 
     if (loadedEpochRef.current !== trackEpoch) {
       clearStallTimer()
+      clearPauseFadeTimer()
       abortCrossfade()
       loadedEpochRef.current = trackEpoch
       setDeckSource(activeIdx, audioUrl)
@@ -363,31 +390,55 @@ export function useAudioEngine() {
 
     if (!audioUrl) {
       clearStallTimer()
+      clearPauseFadeTimer()
       activeEl.pause()
       return
     }
 
     if (isPlaying) {
+      const wasFadingOut = pauseFadeTimerRef.current !== null
+      clearPauseFadeTimer()
       ensureMixerReady()
       if (!mixSessionRef.current) {
-        applyDeckMix(activeIdx, 1, 18)
+        if (fadeOnPause && (activeEl.paused || wasFadingOut)) {
+          const ramped = rampDeckGain(activeIdx, 1, 150, activeEl.paused ? 0 : undefined)
+          if (!ramped) applyDeckMix(activeIdx, 1, 18)
+        } else {
+          applyDeckMix(activeIdx, 1, 18)
+        }
       }
       if (activeEl.paused) {
         safePlayElement(activeEl, activeIdx)
       }
     } else {
       clearStallTimer()
+      clearPauseFadeTimer()
       if (mixSessionRef.current) {
         abortCrossfade()
+        activeEl.pause()
+        return
       }
-      activeEl.pause()
+      if (fadeOnPause && !activeEl.paused && rampDeckGain(activeIdx, 0, 150)) {
+        const expectedEpoch = trackEpoch
+        pauseFadeTimerRef.current = window.setTimeout(() => {
+          pauseFadeTimerRef.current = null
+          if (loadedEpochRef.current !== expectedEpoch) return
+          if (usePlayerStore.getState().isPlaying) return
+          const el = getDeck(activeDeckRef.current)
+          el?.pause()
+        }, 155)
+      } else {
+        activeEl.pause()
+      }
     }
   }, [
     trackEpoch,
     audioUrl,
     isPlaying,
+    fadeOnPause,
     abortCrossfade,
     applyDeckMix,
+    clearPauseFadeTimer,
     clearStallTimer,
     ensureMixerReady,
     getDeck,

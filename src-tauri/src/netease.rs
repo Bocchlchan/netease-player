@@ -313,23 +313,22 @@ pub async fn netease_post(
     res.json::<Value>().await.map_err(|e| e.to_string())
 }
 
-#[tauri::command]
-pub async fn netease_eapi_post(
-    state: State<'_, AppState>,
-    host: String,
-    api_path: String,
-    payload: Option<Value>,
+pub async fn netease_eapi_post_internal(
+    state: &AppState,
+    host: &str,
+    api_path: &str,
+    payload: Value,
     header_override: Option<EapiHeaderOverride>,
 ) -> Result<Value, String> {
-    let target_host = if ALLOWED_EAPI_HOSTS.contains(&host.as_str()) {
-        host.as_str()
+    let target_host = if ALLOWED_EAPI_HOSTS.contains(&host) {
+        host
     } else {
         "clientlog3.music.163.com"
     };
     let sign_path = if let Some(rest) = api_path.strip_prefix("/eapi/") {
         format!("/api/{rest}")
     } else {
-        api_path.clone()
+        api_path.to_string()
     };
     let req_path = if let Some(rest) = sign_path.strip_prefix("/api/") {
         format!("/eapi/{rest}")
@@ -342,7 +341,7 @@ pub async fn netease_eapi_post(
         .get("deviceId")
         .filter(|s| !s.is_empty())
         .cloned()
-        .unwrap_or_else(|| get_or_create_device_id(&state));
+        .unwrap_or_else(|| get_or_create_device_id(state));
     let now_s = (now_ms() / 1000).to_string();
     let now_sec: String = now_s.chars().take(10).collect();
     let rand_suffix = format!("{:04}", rand::thread_rng().next_u32() % 1000);
@@ -362,9 +361,7 @@ pub async fn netease_eapi_post(
         ov.check_token.unwrap_or_default()
     };
 
-    let base_payload = payload
-        .and_then(|v| v.as_object().cloned())
-        .unwrap_or_default();
+    let base_payload = payload.as_object().cloned().unwrap_or_default();
 
     let (body, req_headers) = if is_pc_eapi {
         let pc_req_id = format!("{}", 10_000_000 + (rand::thread_rng().next_u32() % 90_000_000));
@@ -491,12 +488,30 @@ pub async fn netease_eapi_post(
     }
 
     let res = req.send().await.map_err(|e| e.to_string())?;
-    persist_set_cookies(&state, res.headers(), true);
+    persist_set_cookies(state, res.headers(), true);
 
     if !res.status().is_success() {
         return Err(format!("EAPI 请求失败 ({req_path}): {}", res.status()));
     }
     res.json::<Value>().await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn netease_eapi_post(
+    state: State<'_, AppState>,
+    host: String,
+    api_path: String,
+    payload: Option<Value>,
+    header_override: Option<EapiHeaderOverride>,
+) -> Result<Value, String> {
+    netease_eapi_post_internal(
+        &state,
+        &host,
+        &api_path,
+        payload.unwrap_or_else(|| json!({})),
+        header_override,
+    )
+    .await
 }
 
 #[tauri::command]

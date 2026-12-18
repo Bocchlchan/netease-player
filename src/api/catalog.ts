@@ -44,54 +44,104 @@ function inferActualLevel(
   return requested
 }
 
-export async function getSongUrl(
+interface SongUrlRespItem {
+  id: number
+  url: string | null
+  br?: number
+  level?: string
+  type?: string
+  size?: number
+  sr?: number
+  code: number
+}
+
+interface SongUrlResp {
+  code: number
+  data?: SongUrlRespItem[]
+}
+
+export function buildSongUrlParams(
   id: number,
   level: AudioQualityLevel = 'exhigh',
-): Promise<{ url: string | null; level: string } & AudioStreamInfo> {
-  const params: Record<string, unknown> =
-    level === 'dolby'
-      ? {
-          ids: JSON.stringify([id]),
-          level: 'hires',
-          effects: '["dolby"]',
-          encodeType: 'mp4',
-        }
-      : {
-          ids: JSON.stringify([id]),
-          level,
-          encodeType: 'flac',
-        }
+): Record<string, unknown> {
+  if (level === 'dolby') {
+    return {
+      ids: JSON.stringify([id]),
+      level: 'hires',
+      effects: '["dolby"]',
+      encodeType: 'mp4',
+    }
+  }
+  const params: Record<string, unknown> = {
+    ids: JSON.stringify([id]),
+    level,
+    encodeType: 'flac',
+  }
+  if (level === 'sky') {
+    params.immerseType = 'c51'
+  }
+  return params
+}
 
-  const data = await weapiPost<{
-    code: number
-    data?: Array<{
-      id: number
-      url: string | null
-      br?: number
-      level?: string
-      type?: string
-      size?: number
-      sr?: number
-      code: number
-    }>
-  }>(
-    '/weapi/song/enhance/player/url/v1',
-    params,
-    level === 'dolby' ? { os: 'pc', appver: '2.10.11.201538' } : undefined,
-  )
-
-  const item = data.data?.[0]
+function normalizeSongUrlResult(
+  requested: AudioQualityLevel,
+  item: SongUrlRespItem | undefined,
+): { url: string | null; level: string } & AudioStreamInfo {
   const url = item?.url ? item.url.replace(/^http:\/\//, 'https://') : null
   const br = item?.br ?? 0
   const type = (item?.type ?? '').toUpperCase()
   return {
     url,
-    level: inferActualLevel(level, item?.level, item?.type, br),
+    level: inferActualLevel(requested, item?.level, item?.type, br),
     br,
     type,
     size: item?.size ?? 0,
     sr: item?.sr ?? 0,
   }
+}
+
+export async function getSongUrl(
+  id: number,
+  level: AudioQualityLevel = 'exhigh',
+): Promise<{ url: string | null; level: string } & AudioStreamInfo> {
+  const params = buildSongUrlParams(id, level)
+  const data = await weapiPost<SongUrlResp>(
+    '/weapi/song/enhance/player/url/v1',
+    params,
+    level === 'dolby' ? { os: 'pc', appver: '2.10.11.201538' } : undefined,
+  )
+
+  let best = normalizeSongUrlResult(level, data.data?.[0])
+
+  const shouldTryEapi =
+    Boolean(window.electronAPI?.neteaseEapiPost) &&
+    (level === 'sky' || level === 'jymaster' || level === 'jyeffect') &&
+    (!best.url || best.level !== level)
+
+  if (shouldTryEapi && window.electronAPI?.neteaseEapiPost) {
+    const profiles = [
+      { os: 'pc', useWatchman: false },
+      { os: 'android', appver: '9.2.70', osver: '14' },
+    ]
+    for (const profile of profiles) {
+      try {
+        const eapiRes = (await window.electronAPI.neteaseEapiPost(
+          'interface.music.163.com',
+          '/eapi/song/enhance/player/url/v1',
+          params,
+          profile,
+        )) as SongUrlResp
+        const candidate = normalizeSongUrlResult(level, eapiRes?.data?.[0])
+        if (candidate.url && (candidate.level === level || !best.url)) {
+          best = candidate
+          if (candidate.level === level) break
+        }
+      } catch {
+      }
+    }
+  }
+
+  return best
 }
 
 export async function getSongAvailableQualities(id: number): Promise<AudioQualityLevel[]> {

@@ -109,11 +109,12 @@
 }
 
 .app-drag {
-  -webkit-app-region: drag;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .app-no-drag {
-  -webkit-app-region: no-drag;
+  user-select: auto;
 }
 
 @keyframes am-fade-up {
