@@ -139,7 +139,7 @@ export function AddToPlaylistModal({
           </button>
         </div>
 
-        <div className="p-3 space-y-2 max-h-[62vh] overflow-y-auto no-scrollbar">
+        <div className="px-3 pt-3 pb-6 space-y-2 max-h-[62vh] overflow-y-auto no-scrollbar am-fade-y-tight">
           {showCreate ? (
             <form
               onSubmit={(e) => void handleQuickCreate(e)}

@@ -21,7 +21,7 @@ import {
 import { getSongArtistList, getSongChorus, getSongCover, QUALITY_OPTIONS, type Song } from '../api/netease'
 import { notifyAudioClockSeek } from '../core/audioReactive'
 import { useAudioEngine } from '../hooks/useAudioEngine'
-import { copyTextWithToast, openActionMenu, openCopyMenu, type ContextMenuEntry } from '../store/contextMenuStore'
+import { openActionMenu, type ContextMenuEntry } from '../store/contextMenuStore'
 import { usePlayerStore } from '../store/playerStore'
 import { MarqueeText } from './MarqueeText'
 import { SearchBox } from './SearchBox'
@@ -238,7 +238,7 @@ export function PlayerBar({
     : ''
 
   return (
-    <header className="h-[50px] px-3 grid grid-cols-[minmax(0,1fr)_minmax(260px,460px)_minmax(0,1fr)] items-center gap-3 shrink-0 z-40 app-drag relative transition-colors duration-300">
+    <header className="h-[50px] px-3 grid grid-cols-[minmax(0,1fr)_minmax(260px,460px)_minmax(0,1fr)] items-center gap-3 shrink-0 z-40 app-drag relative transition-colors duration-300 select-none">
       <div
         aria-hidden
         className="absolute inset-0 bg-[var(--am-bg-topbar)] border-b border-[var(--am-border-subtle)] pointer-events-none transition-colors duration-300"
@@ -431,36 +431,7 @@ export function PlayerBar({
           <div
             onContextMenu={(e) => {
               if (!currentSong) return
-              const artistsText = getSongArtistList(currentSong)
-                .map((a) => a.name)
-                .filter(Boolean)
-                .join(' / ')
-              const albumName = currentSong.al?.name ?? currentSong.album?.name ?? ''
               const entries: ContextMenuEntry[] = [
-                {
-                  label: '复制歌名',
-                  icon: 'copy',
-                  onSelect: () => void copyTextWithToast(currentSong.name, '歌名'),
-                },
-                ...(artistsText
-                  ? [
-                      {
-                        label: '复制歌名 - 歌手',
-                        icon: 'copy' as const,
-                        onSelect: () =>
-                          void copyTextWithToast(`${currentSong.name} - ${artistsText}`, '歌曲信息'),
-                      },
-                    ]
-                  : []),
-                ...(albumName
-                  ? [
-                      {
-                        label: `复制专辑「${albumName}」`,
-                        icon: 'copy' as const,
-                        onSelect: () => void copyTextWithToast(albumName, '专辑'),
-                      },
-                    ]
-                  : []),
                 ...(songChorus && songChorus.songId === currentSong.id
                   ? [
                       {
@@ -472,7 +443,6 @@ export function PlayerBar({
                   : []),
                 ...(onOpenMemory && currentSong.id > 0
                   ? [
-                      { separator: true as const },
                       {
                         label: '回忆坐标（初听时间）',
                         icon: 'history' as const,
@@ -481,7 +451,7 @@ export function PlayerBar({
                     ]
                   : []),
               ]
-              openActionMenu(e, entries)
+              if (entries.length > 0) openActionMenu(e, entries)
             }}
             className="text-[12px] leading-tight font-medium text-[var(--am-text-primary)] truncate max-w-full"
           >
@@ -499,33 +469,22 @@ export function PlayerBar({
                 bleedLeft={false}
                 className="w-full min-w-0"
               >
-                {getSongArtistList(currentSong).map((ar, i, arr) => {
-                  const artistsText = arr.map((a) => a.name).filter(Boolean).join(' / ')
-                  return (
-                    <span key={`${ar.id}-${i}`} className="inline-flex items-center">
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          onOpenArtist(ar.id)
-                        }}
-                        onContextMenu={(e) =>
-                          openCopyMenu(e, [
-                            { label: `复制歌手「${ar.name}」`, value: ar.name, toastLabel: '歌手' },
-                            ...(arr.length > 1
-                              ? [{ label: '复制全部歌手', value: artistsText, toastLabel: '歌手' }]
-                              : []),
-                          ])
-                        }
-                        className="hover:text-[var(--am-text-primary)] cursor-pointer transition"
-                      >
-                        {ar.name}
-                      </button>
-                      {i < arr.length - 1 && (
-                        <span className="mx-1 text-[var(--am-text-faint)]">/</span>
-                      )}
-                    </span>
-                  )
-                })}
+                {getSongArtistList(currentSong).map((ar, i, arr) => (
+                  <span key={`${ar.id}-${i}`} className="inline-flex items-center">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        onOpenArtist(ar.id)
+                      }}
+                      className="hover:text-[var(--am-text-primary)] cursor-pointer transition"
+                    >
+                      {ar.name}
+                    </button>
+                    {i < arr.length - 1 && (
+                      <span className="mx-1 text-[var(--am-text-faint)]">/</span>
+                    )}
+                  </span>
+                ))}
                 {(currentSong.al?.name ?? currentSong.album?.name) && (
                   <span className="text-[var(--am-text-faint)]">
                     {' — '}

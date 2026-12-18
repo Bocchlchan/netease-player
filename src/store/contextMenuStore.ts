@@ -23,6 +23,7 @@ export type ContextMenuIcon =
   | 'sparkles'
   | 'film'
   | 'history'
+  | 'link'
 
 export type ContextMenuEntry =
   | {

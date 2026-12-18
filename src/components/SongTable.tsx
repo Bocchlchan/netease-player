@@ -3,6 +3,7 @@ import {
   CheckSquare,
   Download,
   Heart,
+  Link2,
   LocateFixed,
   MessageSquare,
   Play,
@@ -76,6 +77,7 @@ interface SongTableProps {
   onRemoveFromPlaylist?: (song: Song) => void
   onTrashFm?: (song: Song) => void
   onDeleteCloud?: (song: Song) => void
+  onMatchCloud?: (song: Song) => void
   onOpenSimilar?: (song: Song) => void
   onOpenMemory?: (song: Song) => void
   onOpenMv?: (song: Song) => void
@@ -109,6 +111,7 @@ export function SongTable({
   onRemoveFromPlaylist,
   onTrashFm,
   onDeleteCloud,
+  onMatchCloud,
   onOpenSimilar,
   onOpenMemory,
   onOpenMv,
@@ -307,9 +310,13 @@ export function SongTable({
     )
   }, [shouldVirtualize, songs, startIdx, endIdx, fallbackCover])
 
-  const gridColsCls = showPlayTime
-    ? 'grid-cols-[28px_40px_minmax(0,1.4fr)_124px_48px_84px] sm:grid-cols-[28px_40px_minmax(0,1.4fr)_minmax(0,1fr)_124px_48px_84px]'
-    : 'grid-cols-[28px_40px_minmax(0,1.4fr)_124px_48px] sm:grid-cols-[28px_40px_minmax(0,1.4fr)_minmax(0,1fr)_124px_48px]'
+  const gridColsCls = onMatchCloud
+    ? showPlayTime
+      ? 'grid-cols-[28px_40px_minmax(0,1.4fr)_184px_48px_84px] sm:grid-cols-[28px_40px_minmax(0,1.4fr)_minmax(0,1fr)_184px_48px_84px]'
+      : 'grid-cols-[28px_40px_minmax(0,1.4fr)_184px_48px] sm:grid-cols-[28px_40px_minmax(0,1.4fr)_minmax(0,1fr)_184px_48px]'
+    : showPlayTime
+      ? 'grid-cols-[28px_40px_minmax(0,1.4fr)_124px_48px_84px] sm:grid-cols-[28px_40px_minmax(0,1.4fr)_minmax(0,1fr)_124px_48px_84px]'
+      : 'grid-cols-[28px_40px_minmax(0,1.4fr)_124px_48px] sm:grid-cols-[28px_40px_minmax(0,1.4fr)_minmax(0,1fr)_124px_48px]'
 
   return (
     <div>
@@ -457,6 +464,15 @@ export function SongTable({
                   onSelect: () =>
                     void copyTextWithToast(`https://music.163.com/#/song?id=${song.id}`, '歌曲链接'),
                 },
+                ...(onMatchCloud
+                  ? [
+                      {
+                        label: '匹配 / 纠错正版信息…',
+                        icon: 'link' as const,
+                        onSelect: () => onMatchCloud(song),
+                      },
+                    ]
+                  : []),
                 ...(onRemoveFromPlaylist
                   ? [
                       { separator: true as const },
@@ -577,7 +593,7 @@ export function SongTable({
               </div>
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="flex items-center justify-end gap-1"
+                className={`flex items-center justify-end ${onMatchCloud ? 'gap-0.5' : 'gap-1'}`}
               >
                 <button
                   onClick={() => onToggleLike(song)}
@@ -619,6 +635,15 @@ export function SongTable({
                     className="p-1.5 rounded-md inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-rose-500 hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer opacity-0 group-hover:opacity-100 transition-opacity duration-150"
                   >
                     <ThumbsDown className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                {onMatchCloud && (
+                  <button
+                    onClick={() => onMatchCloud(song)}
+                    title="匹配 / 纠错正版信息"
+                    className="p-1.5 rounded-md inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-accent)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer opacity-0 group-hover:opacity-100 transition-opacity duration-150"
+                  >
+                    <Link2 className="w-3.5 h-3.5" />
                   </button>
                 )}
                 {onDeleteCloud && (

@@ -65,7 +65,7 @@ export function TopNavBar({
   return (
     <div
       onPointerDown={(e) => e.stopPropagation()}
-      className="h-9 border-b border-[var(--am-border-subtle)] bg-[var(--am-bg-subbar)] px-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center shrink-0 transition-colors duration-300 z-20 relative"
+      className="h-9 border-b border-[var(--am-border-subtle)] bg-[var(--am-bg-subbar)] px-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center shrink-0 transition-colors duration-300 z-20 relative select-none"
     >
       <div className="flex items-center gap-2">
         <div className="inline-flex items-center rounded-md border border-[var(--am-border)] bg-[var(--am-bg-main)] overflow-hidden">

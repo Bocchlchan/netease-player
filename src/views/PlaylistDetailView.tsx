@@ -30,6 +30,7 @@ import {
 } from '../core/playlistTools'
 import { showToastMessage } from '../store/toastStore'
 import type { CommentTarget } from '../components/CommentDrawer'
+import { ExpandableDescription } from '../components/ExpandableDescription'
 import { SegmentedTabs } from '../components/SegmentedTabs'
 import type { ShareTarget } from '../components/ShareModal'
 import { SmoothImage } from '../components/SmoothImage'
@@ -196,9 +197,11 @@ export function PlaylistDetailView({
               </span>
             ))}
           </div>
-          <p className="text-xs text-[var(--am-text-muted)] leading-relaxed mt-2.5 line-clamp-2 max-w-2xl">
-            {activePlaylist.description || '暂无简介'}
-          </p>
+          <ExpandableDescription
+            title={activePlaylist.name}
+            text={activePlaylist.description}
+            className="mt-2 max-w-2xl"
+          />
           <div className="mt-5 flex flex-wrap items-center gap-2.5">
             <button
               onClick={() => {
@@ -428,7 +431,8 @@ export function PlaylistDetailView({
             </p>
           )}
           {duplicateGroups.length > 0 && (
-            <div className="max-h-44 overflow-y-auto divide-y divide-[var(--am-border-subtle)] rounded-lg bg-[var(--am-bg-card)] border border-[var(--am-border-subtle)]">
+            <div className="rounded-lg bg-[var(--am-bg-card)] border border-[var(--am-border-subtle)] overflow-hidden">
+              <div className="max-h-44 overflow-y-auto divide-y divide-[var(--am-border-subtle)] pt-3 pb-6 am-fade-y-tight">
               {duplicateGroups.map((group) => (
                 <div
                   key={group.key}
@@ -453,6 +457,7 @@ export function PlaylistDetailView({
                   </div>
                 </div>
               ))}
+              </div>
             </div>
           )}
         </div>

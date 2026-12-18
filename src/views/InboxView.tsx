@@ -188,7 +188,7 @@ export function InboxView({
                   </button>
                 </div>
               )}
-              <div className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-3">
+              <div className="flex-1 overflow-y-auto no-scrollbar px-4 pt-3.5 pb-6 space-y-3 am-fade-y-tight">
                 {messages.map((m) => {
                   const isSelf = m.fromUser.userId === user.userId
                   return (

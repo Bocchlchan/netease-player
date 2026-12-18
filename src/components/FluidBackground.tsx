@@ -112,6 +112,7 @@ export function FluidBackground({ coverUrl, isPlaying }: FluidBackgroundProps) {
   }, [isPlaying])
 
   useEffect(() => {
+    if (!coverUrl) return
     let active = true
     void extractFluidPalette(coverUrl).then((palette) => {
       if (active) {
@@ -231,7 +232,7 @@ export function FluidBackground({ coverUrl, isPlaying }: FluidBackgroundProps) {
 
       const cur = currentColorsRef.current
       const tgt = targetColorsRef.current
-      const colorStep = 1 - Math.exp(-3 * dt)
+      const colorStep = 1 - Math.exp(-2.2 * dt)
       for (let i = 0; i < 4; i++) {
         cur[i][0] += (tgt[i][0] - cur[i][0]) * colorStep
         cur[i][1] += (tgt[i][1] - cur[i][1]) * colorStep

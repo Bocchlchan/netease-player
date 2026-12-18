@@ -416,7 +416,7 @@ export function QueueDrawer({
           )}
         </div>
 
-        <div ref={scrollRef} className="flex-1 overflow-y-auto no-scrollbar p-2">
+        <div ref={scrollRef} className="flex-1 overflow-y-auto no-scrollbar px-2 pt-3 pb-6 am-fade-y-tight">
           {queue.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-[var(--am-text-faint)] text-xs gap-2.5 pb-12">
               <ListMusic className="w-9 h-9 opacity-60" />

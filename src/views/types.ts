@@ -19,6 +19,7 @@ export interface RenderSongListOptions {
   onRemoveFromPlaylist?: (song: Song) => void
   onTrashFm?: (song: Song) => void
   onDeleteCloud?: (song: Song) => void
+  onMatchCloud?: (song: Song) => void
   timeColumnLabel?: string
   showFullDate?: boolean
 }

@@ -399,7 +399,7 @@ export function CommentDrawer({
           />
         </div>
 
-        <div className="flex-1 overflow-y-auto no-scrollbar px-4 py-3 space-y-3">
+        <div className="flex-1 overflow-y-auto no-scrollbar px-4 pt-3.5 pb-6 space-y-3 am-fade-y-tight">
           {loading ? (
             <div className="py-16 flex flex-col items-center justify-center gap-2 text-xs text-[var(--am-text-muted)]">
               <Loader2 className="w-5 h-5 animate-spin text-[var(--am-accent)]" />

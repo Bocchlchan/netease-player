@@ -23,6 +23,7 @@ import {
   AddToPlaylistModal,
   AlbumDetailView,
   ArtistDetailView,
+  CloudMatchModal,
   CloudMusicView,
   CommentDrawer,
   DailyRecommendView,
@@ -125,6 +126,7 @@ export default function App() {
   const [shareTarget, setShareTarget] = useState<ShareTarget | null>(null)
   const [similarSong, setSimilarSong] = useState<Song | null>(null)
   const [memorySong, setMemorySong] = useState<Song | null>(null)
+  const [matchCloudSongTarget, setMatchCloudSongTarget] = useState<Song | null>(null)
   const [posterState, setPosterState] = useState<{ open: boolean; lineIndex: number }>({
     open: false,
     lineIndex: 0,
@@ -762,6 +764,13 @@ export default function App() {
               window.electronAPI?.pickCloudAudioFiles ? () => void handleUploadCloudSong() : undefined
             }
             onDeleteCloud={(s) => void handleDeleteCloudSong(s)}
+            onMatchCloud={(s) => {
+              if (!user) {
+                openLogin()
+                return
+              }
+              setMatchCloudSongTarget(s)
+            }}
             renderSongList={renderSongList}
           />
         )
@@ -940,14 +949,16 @@ export default function App() {
         onLogout={handleLogout}
       />
 
-      <div className="flex-1 flex overflow-hidden">
+      <div
+        className="flex-1 flex relative overflow-hidden bg-[var(--am-bg-main)] transition-colors duration-700"
+        style={{
+          backgroundImage:
+            'radial-gradient(ellipse 80% 40% at 50% -10%, rgba(var(--am-ambient-rgb), var(--am-ambient-opacity)) 0%, transparent 70%)',
+        }}
+      >
         <main
           ref={mainRef}
-          className="flex-1 overflow-y-auto bg-[var(--am-bg-main)] px-7 lg:px-10 py-7 transition-all duration-700"
-          style={{
-            backgroundImage:
-              'radial-gradient(ellipse 80% 40% at 50% -10%, rgba(var(--am-ambient-rgb), var(--am-ambient-opacity)) 0%, transparent 70%)',
-          }}
+          className="flex-1 h-full overflow-y-auto px-7 lg:px-10 py-7 am-fade-y"
         >
           <div
             key={`${view}-${activePlaylist?.id ?? ''}-${activeAlbum?.album?.id ?? ''}-${activeArtist?.artist?.id ?? ''}-${activePodcast?.radio.id ?? ''}-${activeMvId ?? ''}`}
@@ -1073,6 +1084,19 @@ export default function App() {
           isLiked={memorySong ? likedIds.has(memorySong.id) : false}
           onClose={() => setMemorySong(null)}
           onRequireLogin={openLogin}
+        />
+      </DeferredOverlay>
+      <DeferredOverlay active={Boolean(matchCloudSongTarget)}>
+        <CloudMatchModal
+          song={matchCloudSongTarget}
+          userId={user?.userId}
+          onClose={() => setMatchCloudSongTarget(null)}
+          onRequireLogin={openLogin}
+          onMatched={() => {
+            void getCloudLibrary()
+              .then(setCloudLibrary)
+              .catch(() => {})
+          }}
         />
       </DeferredOverlay>
       <DeferredOverlay active={posterState.open && Boolean(currentSong)}>

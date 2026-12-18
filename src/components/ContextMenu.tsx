@@ -7,6 +7,7 @@ import {
   FolderPlus,
   Heart,
   History,
+  Link2,
   ListPlus,
   MessageSquare,
   Play,
@@ -46,6 +47,8 @@ function renderIcon(icon?: ContextMenuIcon) {
       return <Film className={cls} />
     case 'history':
       return <History className={cls} />
+    case 'link':
+      return <Link2 className={cls} />
     default:
       return <Copy className={cls} />
   }

@@ -465,3 +465,23 @@ export async function deleteCloudSong(songIds: number[]): Promise<boolean> {
   if (data.code !== 200) throw new Error(data.message || '删除云盘歌曲失败')
   return true
 }
+
+export async function matchCloudSong(
+  userId: number,
+  songId: number,
+  adjustSongId: number,
+): Promise<boolean> {
+  const data = await weapiPost<{ code: number; message?: string; msg?: string }>(
+    '/weapi/cloud/user/song/match',
+    {
+      userId,
+      songId,
+      adjustSongId,
+    },
+  )
+  if (data.code === 301) throw new Error('NEED_LOGIN')
+  if (data.code !== 200) {
+    throw new Error(data.message || data.msg || '匹配云盘歌曲失败')
+  }
+  return true
+}

@@ -12,10 +12,12 @@ import { getLiveAudioPlaybackTime, notifyAudioClockSeek } from '../core/audioRea
 import { findActiveLyricIndex } from '../core/lyricParser'
 import { needsLyricTranslation } from '../core/lyricTranslator'
 import { copyTextWithToast, openActionMenu, openCopyMenu } from '../store/contextMenuStore'
+import { useLyricFxStore, type LyricFxMode } from '../store/lyricFxStore'
 import { usePlayerStore } from '../store/playerStore'
 import { AudioSpectrum } from './AudioSpectrum'
 import { FluidBackground } from './FluidBackground'
 import { LyricCoverStage } from './LyricCoverStage'
+import { LyricPsychedelicCanvas } from './LyricPsychedelicCanvas'
 import { MarqueeText } from './MarqueeText'
 
 const LYRIC_DISTANCE_CLASSES = [
@@ -90,6 +92,7 @@ export function LyricDrawer({
   const showSpectrum = usePlayerStore((s) => s.showSpectrum)
   const showLyricAudioBadge = usePlayerStore((s) => s.showLyricAudioBadge)
   const showLyricMemoryBadge = usePlayerStore((s) => s.showLyricMemoryBadge)
+  const lyricFxMode = useLyricFxStore((s) => s.mode)
   const isScrapingLyric = usePlayerStore((s) => s.isScrapingLyric)
   const isTranslatingLyric = usePlayerStore((s) => s.isTranslatingLyric)
   const scrapedLyricSource = usePlayerStore((s) => s.scrapedLyricSource)
@@ -107,6 +110,7 @@ export function LyricDrawer({
 
   const [mounted, setMounted] = useState(open)
   const [visible, setVisible] = useState(false)
+  const [fxFailedMode, setFxFailedMode] = useState<LyricFxMode | null>(null)
   const [memoryBadge, setMemoryBadge] = useState<{
     key: string
     stats: SongMemoryStats | null
@@ -562,6 +566,7 @@ export function LyricDrawer({
   if (!mounted || !currentSong) return null
 
   const cover = getSongCover(currentSong, '400y400')
+  const showFx = lyricFxMode !== 'off' && fxFailedMode !== lyricFxMode
   const songArtists = getSongArtistList(currentSong)
   const artistsText = songArtists.map((a) => a.name).filter(Boolean).join(' / ')
   const albumName = currentSong.al?.name ?? currentSong.album?.name ?? ''
@@ -602,8 +607,28 @@ export function LyricDrawer({
           : 'opacity-0 pointer-events-none'
       }`}
     >
-      <FluidBackground coverUrl={cover} isPlaying={isPlaying} />
-      <div className="absolute inset-0 bg-gradient-to-b from-black/15 via-black/22 to-black/45 pointer-events-none" />
+      {showFx ? (
+        <LyricPsychedelicCanvas
+          mode={lyricFxMode}
+          songKey={currentSong.id}
+          coverUrl={cover}
+          isPlaying={isPlaying}
+          active={open && visible}
+          onUnavailable={() => setFxFailedMode(lyricFxMode)}
+        />
+      ) : (
+        <FluidBackground coverUrl={cover} isPlaying={isPlaying} />
+      )}
+      <div
+        className={`absolute inset-0 bg-gradient-to-b pointer-events-none ${
+          showFx
+            ? 'from-black/22 via-black/30 to-black/52'
+            : 'from-black/15 via-black/22 to-black/45'
+        }`}
+      />
+      {showFx && (
+        <div className="absolute inset-0 bg-gradient-to-r from-black/8 via-black/28 to-black/58 pointer-events-none" />
+      )}
 
       <div className="group absolute top-3 right-5 z-20 pt-1 pb-6 pl-16 flex justify-end">
         <div className="inline-flex items-center gap-0.5 p-1 rounded-full bg-white/[0.06] backdrop-blur-md border border-white/[0.08] opacity-0 group-hover:opacity-100 transition-opacity duration-300">
@@ -770,7 +795,7 @@ export function LyricDrawer({
               watchKey={`${currentSong.id}-${currentSong.name}`}
               align="center-md-left"
               fadePx={18}
-              className="w-full text-[clamp(20px,2vw,28px)] font-bold text-white tracking-tight leading-tight"
+              className="w-full text-[clamp(21px,2.15vw,30px)] font-bold text-white tracking-[-0.025em] leading-tight [text-shadow:0_2px_16px_rgba(0,0,0,0.58)]"
             >
               {currentSong.name}
             </MarqueeText>
@@ -1005,12 +1030,14 @@ export function LyricDrawer({
                         }
                       >
                         <p
-                          className={`text-[clamp(22px,2.45vw,34px)] font-bold text-white leading-[1.3] tracking-[-0.015em] ${
+                          className={`text-[clamp(22px,2.45vw,34px)] font-bold text-white leading-[1.3] tracking-[-0.02em] ${
                             hasWords
-                              ? ''
+                              ? active
+                                ? '[filter:drop-shadow(0_2px_12px_rgba(0,0,0,0.72))_drop-shadow(0_0_16px_rgba(255,255,255,0.2))]'
+                                : '[filter:drop-shadow(0_2px_10px_rgba(0,0,0,0.58))]'
                               : active
-                                ? '[text-shadow:0_2px_14px_rgba(0,0,0,0.46)]'
-                                : '[text-shadow:0_2px_10px_rgba(0,0,0,0.36)]'
+                                ? '[text-shadow:0_2px_18px_rgba(0,0,0,0.7),0_0_24px_rgba(255,255,255,0.24)]'
+                                : '[text-shadow:0_2px_14px_rgba(0,0,0,0.62)]'
                           }`}
                         >
                           {hasWords
@@ -1053,8 +1080,8 @@ export function LyricDrawer({
                           >
                             <div className="overflow-hidden min-h-0">
                               <p
-                                className={`text-[clamp(14px,1.18vw,17px)] font-medium pt-1.5 leading-snug [text-shadow:0_1px_10px_rgba(0,0,0,0.4)] ${
-                                  active ? 'text-white/75' : 'text-white/60'
+                                className={`text-[clamp(14px,1.18vw,17px)] font-medium pt-1.5 leading-snug [text-shadow:0_1px_12px_rgba(0,0,0,0.65)] ${
+                                  active ? 'text-white/85' : 'text-white/70'
                                 }`}
                               >
                                 {line.translation}

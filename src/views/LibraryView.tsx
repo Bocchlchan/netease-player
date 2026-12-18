@@ -84,7 +84,7 @@ export function DailyRecommendView({
       </div>
 
       {historyDates.length > 0 && (
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 px-3 -mx-3 am-fade-x">
           <button
             type="button"
             onClick={() => onSelectDate(null)}
@@ -235,6 +235,7 @@ export function CloudMusicView({
   uploading = false,
   onUploadCloud,
   onDeleteCloud,
+  onMatchCloud,
   renderSongList,
 }: {
   songs: Song[]
@@ -245,6 +246,7 @@ export function CloudMusicView({
   uploading?: boolean
   onUploadCloud?: () => void
   onDeleteCloud?: (song: Song) => void
+  onMatchCloud?: (song: Song) => void
   renderSongList: RenderSongListFn
 }) {
   const displayCount = totalCount && totalCount > songs.length ? totalCount : songs.length
@@ -290,6 +292,7 @@ export function CloudMusicView({
       ) : (
         renderSongList(songs, undefined, addTimeBySongId, {
           onDeleteCloud,
+          onMatchCloud,
           timeColumnLabel: '上传时间',
           showFullDate: true,
         })

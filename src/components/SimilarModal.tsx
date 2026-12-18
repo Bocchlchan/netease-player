@@ -86,7 +86,7 @@ export function SimilarModal({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto no-scrollbar p-5 space-y-6">
+        <div className="flex-1 overflow-y-auto no-scrollbar px-5 pt-4 pb-7 space-y-6 am-fade-y-tight">
           {loading ? (
             <div className="py-12 text-center text-xs text-[var(--am-text-muted)]">正在寻找相似歌曲...</div>
           ) : (

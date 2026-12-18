@@ -185,7 +185,7 @@ export function SongMemoryModal({
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto no-scrollbar p-5 space-y-5">
+        <div className="flex-1 overflow-y-auto no-scrollbar px-5 pt-4 pb-7 space-y-5 am-fade-y-tight">
           <div className="flex items-center gap-3.5 p-3 rounded-xl bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)]">
             {cover ? (
               <SmoothImage

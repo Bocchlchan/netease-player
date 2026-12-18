@@ -321,7 +321,7 @@ export function ListenTogetherDrawer({
             暂无关注的好友
           </p>
         ) : (
-          <div className="max-h-48 overflow-y-auto space-y-1 pr-0.5">
+          <div className="max-h-48 overflow-y-auto space-y-1 pr-0.5 pt-3 pb-6 am-fade-y-tight">
             {displayFollows.map((friend) => {
               const isSending = sendingUid === friend.userId
               const isSent = sentUids.has(friend.userId)
@@ -420,7 +420,7 @@ export function ListenTogetherDrawer({
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3.5">
+        <div className="flex-1 overflow-y-auto px-4 pt-4 pb-6 space-y-3.5 am-fade-y-tight">
           {!user ? (
             <div className="rounded-xl border border-[var(--am-border)] bg-[var(--am-bg-surface)] p-5 text-center space-y-3">
               <Users className="w-8 h-8 text-[var(--am-text-faint)] mx-auto" />
@@ -618,7 +618,7 @@ export function ListenTogetherDrawer({
                 </div>
 
                 {roomUsers.length > 0 && (
-                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5 px-3 -mx-3 am-fade-x">
                     {roomUsers.map((member) => (
                       <div
                         key={member.userId}
@@ -754,7 +754,7 @@ export function ListenTogetherDrawer({
 
               {activeTab === 'chat' && (
                 <div className="rounded-xl border border-[var(--am-border)] bg-[var(--am-bg-surface)] p-3 flex flex-col gap-2.5">
-                  <div className="max-h-72 min-h-[160px] overflow-y-auto space-y-2.5 pr-0.5">
+                  <div className="max-h-72 min-h-[160px] overflow-y-auto space-y-2.5 pr-0.5 pt-3 pb-6 am-fade-y-tight">
                     {chatMessages.length === 0 ? (
                       <div className="py-10 text-center text-[11.5px] text-[var(--am-text-faint)]">
                         暂无聊天消息，打个招呼吧

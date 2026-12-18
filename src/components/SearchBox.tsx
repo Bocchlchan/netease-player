@@ -141,7 +141,7 @@ export function SearchBox({
             setOpen(true)
           }}
           placeholder="搜索"
-          className="w-24 sm:w-28 xl:w-36 2xl:w-44 h-7 bg-[var(--am-bg-main)] hover:bg-[var(--am-bg-surface)] border border-[var(--am-border)] rounded-md pl-7 pr-6 text-[12px] text-[var(--am-text-primary)] placeholder:text-[var(--am-text-faint)] focus:outline-none focus:ring-1 focus:ring-[var(--am-accent)] transition"
+          className="w-24 sm:w-28 xl:w-36 2xl:w-44 h-7 bg-[var(--am-bg-main)] hover:bg-[var(--am-bg-surface)] border border-[var(--am-border)] rounded-md pl-7 pr-6 text-[12px] text-[var(--am-text-primary)] placeholder:text-[var(--am-text-faint)] focus:outline-none focus:ring-1 focus:ring-[var(--am-accent)] transition select-text"
         />
         {value && (
           <button

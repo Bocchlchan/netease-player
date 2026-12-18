@@ -105,6 +105,38 @@ function contrastRatio(l1: number, l2: number): number {
 let overrideAmbientIntensity = 1
 let lastAdaptiveTheme: AdaptiveTheme = DEFAULT_THEME
 let lastResolvedTheme: 'light' | 'dark' = 'dark'
+let displayAccentRgb: [number, number, number] | null = null
+let displayAmbientRgb: [number, number, number] | null = null
+let displayAmbientOpacity: number | null = null
+let themeTransitionRaf = 0
+
+function parseRgbTuple(rgb: string, fallback: [number, number, number]): [number, number, number] {
+  const parts = rgb.split(',').map((s) => Number(s.trim()))
+  if (parts.length === 3 && parts.every((n) => Number.isFinite(n))) {
+    return [clamp(parts[0], 0, 255), clamp(parts[1], 0, 255), clamp(parts[2], 0, 255)]
+  }
+  return fallback
+}
+
+function writeThemeVars(
+  root: HTMLElement,
+  accentRgb: [number, number, number],
+  ambientRgb: [number, number, number],
+  accentFg: string,
+  ambientOpacity: number,
+): void {
+  const ar = Math.round(accentRgb[0])
+  const ag = Math.round(accentRgb[1])
+  const ab = Math.round(accentRgb[2])
+  const br = Math.round(ambientRgb[0])
+  const bg = Math.round(ambientRgb[1])
+  const bb = Math.round(ambientRgb[2])
+  root.style.setProperty('--am-accent', `rgb(${ar}, ${ag}, ${ab})`)
+  root.style.setProperty('--am-accent-rgb', `${ar}, ${ag}, ${ab}`)
+  root.style.setProperty('--am-accent-fg', accentFg)
+  root.style.setProperty('--am-ambient-rgb', `${br}, ${bg}, ${bb}`)
+  root.style.setProperty('--am-ambient-opacity', String(Number(ambientOpacity.toFixed(4))))
+}
 
 export function setAmbientIntensityOverride(ambientIntensity: number): void {
   overrideAmbientIntensity = Number.isFinite(ambientIntensity)
@@ -114,26 +146,77 @@ export function setAmbientIntensityOverride(ambientIntensity: number): void {
 
 export function reapplyCurrentAdaptiveTheme(): void {
   if (typeof document === 'undefined') return
-  applyAdaptiveTheme(lastAdaptiveTheme, lastResolvedTheme)
+  applyAdaptiveTheme(lastAdaptiveTheme, lastResolvedTheme, true)
 }
 
 export function applyAdaptiveTheme(
   theme: AdaptiveTheme,
   resolvedTheme: 'light' | 'dark' = 'dark',
+  immediate = false,
 ): void {
+  const themeChanged = resolvedTheme !== lastResolvedTheme
   lastAdaptiveTheme = theme
   lastResolvedTheme = resolvedTheme
   const root = document.documentElement
   const palette = resolvedTheme === 'light' ? theme.light : theme.dark
-  root.style.setProperty('--am-accent', palette.accent)
-  root.style.setProperty('--am-accent-rgb', palette.accentRgb)
-  root.style.setProperty('--am-accent-fg', palette.accentFg)
-  root.style.setProperty('--am-ambient-rgb', palette.ambientRgb)
-  const ambientOpacity =
+  const targetAccent = parseRgbTuple(palette.accentRgb, [250, 45, 72])
+  const targetAmbient = parseRgbTuple(palette.ambientRgb, targetAccent)
+  const targetOpacity =
     resolvedTheme === 'light'
       ? 0.06
       : Number((0.12 * overrideAmbientIntensity).toFixed(4))
-  root.style.setProperty('--am-ambient-opacity', String(ambientOpacity))
+
+  if (themeTransitionRaf && typeof window !== 'undefined') {
+    window.cancelAnimationFrame(themeTransitionRaf)
+    themeTransitionRaf = 0
+  }
+
+  const canAnimate =
+    !immediate &&
+    !themeChanged &&
+    displayAccentRgb !== null &&
+    displayAmbientRgb !== null &&
+    displayAmbientOpacity !== null &&
+    typeof window !== 'undefined' &&
+    typeof window.requestAnimationFrame === 'function'
+
+  if (!canAnimate) {
+    displayAccentRgb = [...targetAccent]
+    displayAmbientRgb = [...targetAmbient]
+    displayAmbientOpacity = targetOpacity
+    writeThemeVars(root, targetAccent, targetAmbient, palette.accentFg, targetOpacity)
+    return
+  }
+
+  const startAccent: [number, number, number] = [...displayAccentRgb!]
+  const startAmbient: [number, number, number] = [...displayAmbientRgb!]
+  const startOpacity = displayAmbientOpacity!
+  const durationMs = 650
+  const startAt = performance.now()
+
+  const step = (now: number) => {
+    const rawT = Math.min(1, Math.max(0, (now - startAt) / durationMs))
+    const eased = 1 - Math.pow(1 - rawT, 3)
+    displayAccentRgb = [
+      startAccent[0] + (targetAccent[0] - startAccent[0]) * eased,
+      startAccent[1] + (targetAccent[1] - startAccent[1]) * eased,
+      startAccent[2] + (targetAccent[2] - startAccent[2]) * eased,
+    ]
+    displayAmbientRgb = [
+      startAmbient[0] + (targetAmbient[0] - startAmbient[0]) * eased,
+      startAmbient[1] + (targetAmbient[1] - startAmbient[1]) * eased,
+      startAmbient[2] + (targetAmbient[2] - startAmbient[2]) * eased,
+    ]
+    displayAmbientOpacity = startOpacity + (targetOpacity - startOpacity) * eased
+    writeThemeVars(root, displayAccentRgb, displayAmbientRgb, palette.accentFg, displayAmbientOpacity)
+    if (rawT < 1) {
+      themeTransitionRaf = window.requestAnimationFrame(step)
+    } else {
+      themeTransitionRaf = 0
+    }
+  }
+
+  themeTransitionRaf = window.requestAnimationFrame(step)
 }
 
 interface ColorBucket {

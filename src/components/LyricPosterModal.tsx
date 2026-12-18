@@ -277,7 +277,7 @@ export function LyricPosterModal({
                   )}
                 </div>
               </div>
-              <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-1 pr-1">
+              <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-1 pr-1 pt-3 pb-6 am-fade-y-tight">
                 {lyrics.length === 0 ? (
                   <div className="py-8 text-center text-xs text-[var(--am-text-faint)]">
                     暂无歌词，将直接生成纯音乐专辑封面卡片

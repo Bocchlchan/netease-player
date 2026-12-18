@@ -33,6 +33,7 @@ import { FontSettings } from '../components/FontSettings'
 import { EqualizerSettings } from '../components/EqualizerSettings'
 import { useAppearanceStore } from '../store/appearanceStore'
 import { useAudioPrefsStore } from '../store/audioPrefsStore'
+import { FX_GROUPS, FX_PRESETS, useLyricFxStore } from '../store/lyricFxStore'
 import { usePlayerStore, type ThemeMode } from '../store/playerStore'
 import { showToastMessage } from '../store/toastStore'
 
@@ -315,6 +316,8 @@ export function SettingsView({
   const showSpectrum = usePlayerStore((s) => s.showSpectrum)
   const showLyricAudioBadge = usePlayerStore((s) => s.showLyricAudioBadge)
   const showLyricMemoryBadge = usePlayerStore((s) => s.showLyricMemoryBadge)
+  const lyricFxMode = useLyricFxStore((s) => s.mode)
+  const setLyricFxMode = useLyricFxStore((s) => s.setMode)
   const automixEnabled = usePlayerStore((s) => s.automixEnabled)
   const mvMiniWindowEnabled = usePlayerStore((s) => s.mvMiniWindowEnabled)
   const autoScrapeLyricEnabled = usePlayerStore((s) => s.autoScrapeLyricEnabled)
@@ -745,7 +748,7 @@ export function SettingsView({
                 />
                 <SettingRow
                   title="封面自适应主题色"
-                  description="根据当前播放歌曲的封面自动提取强调色"
+                  description="跟随封面自动换色"
                   control={
                     <Switch
                       checked={adaptiveThemeEnabled}
@@ -757,7 +760,7 @@ export function SettingsView({
                 {resolvedTheme === 'dark' && (
                   <SettingRow
                     title="背景氛围光强度"
-                    description={`仅深色模式生效 · 当前强度 ${Math.round(ambientIntensity * 100)}%`}
+                    description={`仅深色模式 · ${Math.round(ambientIntensity * 100)}%`}
                     control={
                       <div className="flex items-center gap-2.5">
                         <input
@@ -793,7 +796,7 @@ export function SettingsView({
               <SettingGroup label="歌词">
                 <SettingRow
                   title="显示歌词翻译"
-                  description="在外语歌词下方同步展示中文翻译"
+                  description="显示中文翻译"
                   control={
                     <Switch
                       checked={showTranslation}
@@ -804,7 +807,7 @@ export function SettingsView({
                 />
                 <SettingRow
                   title="歌词页音频频谱"
-                  description="在专辑封面下方展示实时音频频谱"
+                  description="封面下方显示频谱"
                   control={
                     <Switch
                       checked={showSpectrum}
@@ -815,7 +818,7 @@ export function SettingsView({
                 />
                 <SettingRow
                   title="歌词页音质规格徽标"
-                  description="在专辑封面下方展示音质格式、码率与采样率"
+                  description="封面下方显示音质信息"
                   control={
                     <Switch
                       checked={showLyricAudioBadge}
@@ -826,7 +829,7 @@ export function SettingsView({
                 />
                 <SettingRow
                   title="歌词页回忆坐标徽标"
-                  description="在专辑封面下方展示初次听歌时间与累计次数"
+                  description="封面下方显示初听时间"
                   control={
                     <Switch
                       checked={showLyricMemoryBadge}
@@ -835,10 +838,80 @@ export function SettingsView({
                     />
                   }
                 />
+                <div className="px-4 py-3.5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="text-[13px] font-medium text-[var(--am-text-primary)]">
+                        歌词背景特效
+                      </div>
+                      <div className="text-[11.5px] text-[var(--am-text-muted)] mt-0.5">
+                        随机时切歌自动切换
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setLyricFxMode('off')}
+                        className={`h-7 px-3 rounded-full text-xs font-medium border cursor-pointer transition-colors ${
+                          lyricFxMode === 'off'
+                            ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)] border-transparent'
+                            : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] border-[var(--am-border-subtle)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
+                        }`}
+                      >
+                        关闭
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setLyricFxMode('random')}
+                        className={`h-7 px-3 rounded-full text-xs font-medium border cursor-pointer transition-colors ${
+                          lyricFxMode === 'random'
+                            ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)] border-transparent'
+                            : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] border-[var(--am-border-subtle)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
+                        }`}
+                      >
+                        随机
+                      </button>
+                    </div>
+                  </div>
+                  <div className="border-t border-[var(--am-border-subtle)]">
+                    <div
+                      className="max-h-56 overflow-y-auto pr-1 pt-5 pb-8 space-y-2.5 am-fade-y"
+                      role="group"
+                      aria-label="歌词页迷幻视觉特效列表"
+                    >
+                    {FX_GROUPS.map((group) => (
+                      <div key={group} className="space-y-1.5">
+                        <div className="text-[11px] font-medium text-[var(--am-text-faint)]">
+                          {group}
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {FX_PRESETS.filter((p) => p.group === group).map((preset) => {
+                            const active = lyricFxMode === preset.id
+                            return (
+                              <button
+                                key={preset.id}
+                                type="button"
+                                onClick={() => setLyricFxMode(preset.id)}
+                                className={`h-6 px-2.5 rounded-full text-[11.5px] font-medium border cursor-pointer transition-colors ${
+                                  active
+                                    ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)] border-transparent'
+                                    : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] border-[var(--am-border-subtle)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
+                                }`}
+                              >
+                                {preset.label}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                    </div>
+                  </div>
+                </div>
                 {hasDesktopBridge && (
                   <SettingRow
                     title="桌面悬浮歌词"
-                    description="置顶透明歌词条，支持锁定穿透与调字号"
+                    description="置顶悬浮显示歌词"
                     control={
                       <Switch
                         checked={desktopLyricOpen}
@@ -852,7 +925,7 @@ export function SettingsView({
                   <>
                     <SettingRow
                       title="桌面歌词字重"
-                      description="调节桌面悬浮歌词的文字粗细"
+                      description="文字粗细"
                       control={
                         <SegmentedTabs<400 | 700>
                           items={[
@@ -867,7 +940,7 @@ export function SettingsView({
                     />
                     <SettingRow
                       title="桌面歌词描边"
-                      description="在浅色或复杂壁纸上增强可读性"
+                      description="文字阴影或描边"
                       control={
                         <SegmentedTabs<DesktopLyricStrokeStyle>
                           items={[
@@ -885,7 +958,7 @@ export function SettingsView({
                 )}
                 <SettingRow
                   title="自动刮削歌词"
-                  description="没有歌词时自动从本地文件与在线曲库匹配歌词"
+                  description="无歌词时自动匹配"
                   control={
                     <Switch
                       checked={autoScrapeLyricEnabled}
@@ -896,7 +969,7 @@ export function SettingsView({
                 />
                 <SettingRow
                   title="找到歌词发送通知"
-                  description="刮削成功匹配到歌词后发送通知提醒"
+                  description="匹配成功后提醒"
                   control={
                     <Switch
                       checked={lyricScrapeNotifyEnabled}
@@ -907,7 +980,7 @@ export function SettingsView({
                 />
                 <SettingRow
                   title="自动翻译歌词"
-                  description="外语歌词缺少译文时，自动使用必应翻译"
+                  description="缺译文时用必应翻译"
                   control={
                     <Switch
                       checked={autoTranslateLyricEnabled}
@@ -925,12 +998,12 @@ export function SettingsView({
               <SettingGroup label="音频">
                 <SettingRow
                   title="默认播放音质"
-                  description="与顶部播放栏音质设置保持同步"
+                  description="同步顶栏音质设置"
                   control={<QualitySelect value={quality} onChange={setQuality} />}
                 />
                 <SettingRow
                   title="启动时续播上次歌曲"
-                  description="打开客户端后自动接续上次播放进度"
+                  description="启动后继续上次播放"
                   control={
                     <Switch
                       checked={autoPlayLast}
@@ -941,7 +1014,7 @@ export function SettingsView({
                 />
                 <SettingRow
                   title="AutoMix 智能过渡"
-                  description="曲末预载下一首并平滑交叉淡入淡出"
+                  description="切歌淡入淡出"
                   control={
                     <Switch
                       checked={automixEnabled}
@@ -952,7 +1025,7 @@ export function SettingsView({
                 />
                 <SettingRow
                   title="暂停 / 恢复淡入淡出"
-                  description="手动暂停与继续播放时执行 150ms 平滑音量过渡"
+                  description="暂停和恢复时渐变音量"
                   control={
                     <Switch
                       checked={fadeOnPause}
@@ -967,7 +1040,7 @@ export function SettingsView({
                 />
                 <SettingRow
                   title="响度均衡"
-                  description="使用动态压缩器平衡不同歌曲间的响度差异"
+                  description="平衡不同歌曲音量"
                   control={
                     <Switch
                       checked={loudnessNormalize}
@@ -1059,7 +1132,7 @@ export function SettingsView({
               <SettingGroup label="MV 播放">
                 <SettingRow
                   title="切换界面时小窗播放 MV"
-                  description="播放 MV 时切换到其他页面，在右下角保留悬浮小窗继续播放"
+                  description="切页面时右下角小窗播放"
                   control={
                     <Switch
                       checked={mvMiniWindowEnabled}
@@ -1077,7 +1150,7 @@ export function SettingsView({
               <SettingGroup label="下载">
                 <SettingRow
                   title="默认下载音质"
-                  description="单曲与批量下载时使用的目标音质"
+                  description="下载时的默认音质"
                   control={
                     <QualitySelect value={downloadQuality} onChange={onSelectDownloadQuality} />
                   }
@@ -1138,7 +1211,7 @@ export function SettingsView({
               <SettingGroup label="窗口与启动">
                 <SettingRow
                   title="关闭主窗口时"
-                  description="选择隐藏到系统托盘保持播放，或直接退出程序"
+                  description="最小化到托盘或直接退出"
                   control={
                     <SegmentedTabs<'tray' | 'quit'>
                       items={[
@@ -1158,7 +1231,7 @@ export function SettingsView({
                 />
                 <SettingRow
                   title="开机自动启动"
-                  description="系统登录时自动运行 cTunes"
+                  description="登录系统后自动启动"
                   control={
                     <Switch
                       checked={desktopConfig.openAtLogin}
@@ -1177,7 +1250,7 @@ export function SettingsView({
               <SettingGroup label="网络">
                 <SettingRow
                   title="代理服务器"
-                  description="留空跟随系统，支持 http:// 或 socks5:// 地址"
+                  description="留空跟随系统，支持 http / socks5"
                   control={
                     <div className="flex items-center gap-2">
                       <input
@@ -1291,7 +1364,7 @@ export function SettingsView({
                 <SettingGroup label="软件更新">
                   <SettingRow
                     title="启动时自动检查更新"
-                    description="通过 GitHub Releases 检测最新版本（不自动静默安装）"
+                    description="启动时检测新版本"
                     control={
                       <Switch
                         checked={desktopConfig.autoCheckUpdate !== false}

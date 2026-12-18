@@ -209,6 +209,7 @@ export interface Album {
   artists?: Artist[]
   publishTime?: number
   size?: number
+  description?: string
 }
 
 export interface Song {

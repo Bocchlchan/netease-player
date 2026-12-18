@@ -28,6 +28,12 @@ const { findDuplicateSongs, formatPlaylistExport } = await server.ssrLoadModule(
   '/src/core/playlistTools.ts',
 )
 const { buildSongUrlParams } = await server.ssrLoadModule('/src/api/catalog.ts')
+const { parseNeteaseSongId } = await server.ssrLoadModule('/src/core/cloudMatch.ts')
+const {
+  FX_PRESETS,
+  drawNextFromShuffleBag,
+} = await server.ssrLoadModule('/src/core/lyricFxPresets.ts')
+const { useLyricFxStore } = await server.ssrLoadModule('/src/store/lyricFxStore.ts')
 
 beforeEach(() => {
   storageMap.clear()
@@ -112,4 +118,57 @@ test('buildSongUrlParams includes immerseType=c51 for sky and dolby effects for 
     effects: '["dolby"]',
     encodeType: 'mp4',
   })
+})
+
+test('parseNeteaseSongId parses numeric IDs and song URLs cleanly', () => {
+  assert.equal(parseNeteaseSongId('186016'), 186016)
+  assert.equal(parseNeteaseSongId('  186016  '), 186016)
+  assert.equal(parseNeteaseSongId('https://music.163.com/#/song?id=186016'), 186016)
+  assert.equal(
+    parseNeteaseSongId('https://y.music.163.com/m/song?id=20012345&userid=99'),
+    20012345,
+  )
+  assert.equal(parseNeteaseSongId(''), null)
+  assert.equal(parseNeteaseSongId('0'), null)
+  assert.equal(parseNeteaseSongId('not-an-id'), null)
+})
+
+test('useLyricFxStore defaults to off, persists mode, and draws without repeating from shuffle bag', () => {
+  assert.equal(useLyricFxStore.getState().mode, 'off')
+  useLyricFxStore.getState().setMode('melt')
+  assert.equal(useLyricFxStore.getState().mode, 'melt')
+  assert.equal(storageMap.get('netease_player_lyric_fx'), 'melt')
+  useLyricFxStore.getState().setMode('random')
+  assert.equal(storageMap.get('netease_player_lyric_fx'), 'random')
+  useLyricFxStore.getState().setMode('cau_ocean')
+  assert.equal(useLyricFxStore.getState().mode, 'cau_ocean')
+  const drawn1 = useLyricFxStore.getState().drawRandomMode('cau_ocean')
+  assert.notEqual(drawn1, 'cau_ocean')
+  const persistedBag = JSON.parse(storageMap.get('netease_player_lyric_fx_bag') || '[]')
+  assert.equal(persistedBag.includes(drawn1), false)
+  useLyricFxStore.getState().setMode('off')
+  assert.equal(storageMap.get('netease_player_lyric_fx'), 'off')
+})
+
+test('FX_PRESETS has 50 unique effects and shuffle bag visits all 50 before repeating', () => {
+  assert.equal(FX_PRESETS.length, 50)
+  const uniqueIds = new Set(FX_PRESETS.map((p) => p.id))
+  assert.equal(uniqueIds.size, 50)
+
+  let bag = []
+  let lastId = null
+  const seen = new Set()
+  for (let i = 0; i < 50; i++) {
+    const res = drawNextFromShuffleBag(bag, lastId)
+    assert.equal(seen.has(res.nextId), false, `duplicate before full cycle: ${res.nextId}`)
+    assert.notEqual(res.nextId, lastId)
+    seen.add(res.nextId)
+    lastId = res.nextId
+    bag = res.remainingBag
+  }
+  assert.equal(seen.size, 50)
+  assert.equal(bag.length, 0)
+
+  const boundary = drawNextFromShuffleBag(bag, lastId)
+  assert.notEqual(boundary.nextId, lastId)
 })

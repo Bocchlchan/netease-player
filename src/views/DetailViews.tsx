@@ -1,6 +1,7 @@
 import { Download, Heart, MessageSquare, Play, Share2 } from 'lucide-react'
 import { normalizeImgUrl, type Album, type DjRadio, type Song } from '../api/netease'
 import type { CommentTarget } from '../components/CommentDrawer'
+import { ExpandableDescription } from '../components/ExpandableDescription'
 import type { ShareTarget } from '../components/ShareModal'
 import { SmoothImage } from '../components/SmoothImage'
 import { openCopyMenu } from '../store/contextMenuStore'
@@ -152,6 +153,12 @@ export function AlbumDetailView({
               {album.artist.name}
             </button>
           )}
+          <ExpandableDescription
+            title={album.name}
+            text={album.description}
+            hideWhenEmpty
+            className="mt-2 max-w-2xl block"
+          />
           <div className="mt-5 flex flex-wrap items-center gap-3">
             <button
               onClick={() => {

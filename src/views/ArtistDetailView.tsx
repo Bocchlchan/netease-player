@@ -1,5 +1,6 @@
 import { Play, Share2, Shuffle, UserCheck, UserPlus } from 'lucide-react'
 import { normalizeImgUrl, type Artist, type Song } from '../api/netease'
+import { ExpandableDescription } from '../components/ExpandableDescription'
 import { AlbumGrid, ArtistGrid, MvGrid } from '../components/MediaGrids'
 import { SegmentedTabs } from '../components/SegmentedTabs'
 import type { ShareTarget } from '../components/ShareModal'
@@ -147,15 +148,12 @@ export function ArtistDetailView({
                 </span>
               )}
             </div>
-            {briefText && (
-              <p
-                onClick={() => onSelectTab('about')}
-                title="点击查看完整艺人资料"
-                className="text-xs text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] mt-2.5 line-clamp-2 max-w-2xl cursor-pointer transition"
-              >
-                {briefText}
-              </p>
-            )}
+            <ExpandableDescription
+              title={artist.name}
+              text={briefText}
+              hideWhenEmpty
+              className="mt-2 max-w-2xl block"
+            />
             <div className="mt-4 flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
               <button
                 onClick={() => {
