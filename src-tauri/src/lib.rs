@@ -1,0 +1,187 @@
+mod audio_metadata;
+mod config;
+mod desktop;
+mod fonts;
+mod library;
+mod lyrics;
+mod netease;
+
+use config::{
+    build_http_client, get_video_decode_mode, load_cookies_map, read_json_object,
+    resolve_data_dir, AppState, CONFIG_FILE,
+};
+use desktop::{
+    handle_asset_protocol, set_power_save_internal, setup_tray, show_main_window,
+    MAIN_WINDOW_LABEL,
+};
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, RwLock};
+use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+
+fn build_browser_args(video_decode_mode: &str, proxy_rules: &str) -> String {
+    let mut args = vec![
+        "--enable-gpu-rasterization".to_string(),
+        "--ignore-gpu-blocklist".to_string(),
+        "--enable-webgl".to_string(),
+        "--disable-renderer-backgrounding".to_string(),
+        "--disable-background-timer-throttling".to_string(),
+        "--disable-backgrounding-occluded-windows".to_string(),
+        "--autoplay-policy=no-user-gesture-required".to_string(),
+    ];
+    if video_decode_mode == "software" {
+        args.push("--disable-accelerated-video-decode".into());
+        args.push("--disable-features=D3D11VideoDecoder,MediaFoundationVideoDecoder".into());
+    } else {
+        args.push("--enable-accelerated-video-decode".into());
+        args.push(
+            "--enable-features=D3D11VideoDecoder,DirectCompositionUseNV12DecodeSwapChain".into(),
+        );
+        #[cfg(windows)]
+        args.push("--use-angle=d3d11".into());
+    }
+    if let Some(proxy_url) = config::normalize_proxy_url(proxy_rules) {
+        args.push(format!("--proxy-server={proxy_url}"));
+    }
+    args.join(" ")
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let data_dir = resolve_data_dir();
+    let initial_cfg = read_json_object(&data_dir, CONFIG_FILE);
+    let initial_cookies = load_cookies_map(&data_dir);
+    let startup_mode = get_video_decode_mode(&initial_cfg);
+    let proxy_rules = initial_cfg
+        .get("proxyRules")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let http_client = build_http_client(&proxy_rules);
+
+    let state = AppState {
+        data_dir,
+        startup_video_decode_mode: startup_mode.clone(),
+        config: Mutex::new(initial_cfg),
+        cookies: Mutex::new(initial_cookies),
+        http: RwLock::new(http_client),
+        is_quitting: AtomicBool::new(false),
+        power_save_active: AtomicBool::new(false),
+        active_downloads: Mutex::new(HashMap::new()),
+        last_playback_state: Mutex::new(Default::default()),
+        last_lyric_payload: Mutex::new(Default::default()),
+        lyric_base_height: Mutex::new(124),
+        lyric_programmatic_resize: Mutex::new(None),
+        font_lock: tokio::sync::Mutex::new(()),
+    };
+
+    tauri::Builder::default()
+        .manage(state)
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            show_main_window(app);
+        }))
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
+        .register_uri_scheme_protocol("ctunes-asset", |ctx, req| {
+            handle_asset_protocol(ctx.app_handle(), req)
+        })
+        .setup(move |app| {
+            let browser_args = build_browser_args(&startup_mode, &proxy_rules);
+            let win_builder = WebviewWindowBuilder::new(
+                app,
+                MAIN_WINDOW_LABEL,
+                WebviewUrl::App("index.html".into()),
+            )
+            .title("cTunes")
+            .decorations(false)
+            .inner_size(1160.0, 780.0)
+            .min_inner_size(1040.0, 680.0)
+            .center()
+            .additional_browser_args(&browser_args);
+
+            let win = win_builder.build()?;
+            let app_handle = app.handle().clone();
+            let win_for_ev = win.clone();
+            win.on_window_event(move |event| match event {
+                WindowEvent::CloseRequested { api, .. } => {
+                    let state = app_handle.state::<AppState>();
+                    let is_quitting = state.is_quitting.load(Ordering::SeqCst);
+                    let close_to_tray = state
+                        .config
+                        .lock()
+                        .unwrap()
+                        .get("closeToTray")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(true);
+                    if !is_quitting && close_to_tray {
+                        api.prevent_close();
+                        let _ = win_for_ev.hide();
+                    }
+                }
+                WindowEvent::Resized(_) => {
+                    if let Ok(max) = win_for_ev.is_maximized() {
+                        let _ = win_for_ev.emit("window:maximized-change", max);
+                    }
+                }
+                WindowEvent::Destroyed => {
+                    set_power_save_internal(false);
+                }
+                _ => {}
+            });
+
+            let _ = setup_tray(app.handle());
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            config::desktop_get_config,
+            config::desktop_update_config,
+            config::desktop_get_gpu_status,
+            config::desktop_get_cache_size,
+            config::desktop_clear_cache,
+            fonts::fonts_prepare,
+            netease::netease_clear_cookies,
+            netease::netease_get_csrf,
+            netease::netease_post,
+            netease::netease_eapi_post,
+            netease::netease_get_check_token,
+            library::netease_get_download_dir,
+            library::netease_choose_download_dir,
+            library::netease_get_local_music_dirs,
+            library::netease_add_local_music_dir,
+            library::netease_remove_local_music_dir,
+            library::netease_list_downloads,
+            library::netease_show_item_in_folder,
+            library::netease_delete_download,
+            library::netease_open_download_dir,
+            library::desktop_save_image,
+            library::netease_cancel_download,
+            library::netease_download,
+            lyrics::lyric_read_local_lrc,
+            lyrics::lyric_scrape_external,
+            lyrics::lyric_translate_bing,
+            desktop::desktop_sync_playback_state,
+            desktop::desktop_toggle_lyric,
+            desktop::desktop_update_lyric,
+            desktop::desktop_update_lyric_style,
+            desktop::desktop_set_lyric_locked,
+            desktop::desktop_get_lyric_data,
+            desktop::desktop_fit_lyric_height,
+            desktop::desktop_set_lyric_ignore_mouse,
+            desktop::desktop_player_command,
+            desktop::desktop_show_notification,
+            desktop::app_set_power_save,
+            desktop::app_relaunch,
+            desktop::app_open_external,
+            desktop::window_minimize,
+            desktop::window_toggle_maximize,
+            desktop::window_is_maximized,
+            desktop::window_close,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}

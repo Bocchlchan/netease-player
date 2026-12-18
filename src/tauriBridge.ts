@@ -1,0 +1,175 @@
+import { invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
+import { getCurrentWindow } from '@tauri-apps/api/window'
+import type {
+  BingTranslationItem,
+  DesktopConfig,
+  DownloadedFileInfo,
+  DownloadProgressPayload,
+  ExternalLyricCandidatePayload,
+  GpuDecodeStatus,
+} from './api/types'
+
+type DesktopLyricData = {
+  text: string
+  translation: string
+  isPlaying: boolean
+} & DesktopConfig['desktopLyricStyle']
+
+export function isTauriRuntime(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+}
+
+export function toLocalAssetUrl(filePath: string): string {
+  if (isTauriRuntime()) {
+    return `http://ctunes-asset.localhost/local?path=${encodeURIComponent(filePath)}`
+  }
+  return `file:///${filePath.replace(/\\/g, '/')}`
+}
+
+function subscribe<T>(eventName: string, callback: (payload: T) => void): () => void {
+  let unlisten: (() => void) | null = null
+  let cancelled = false
+  void listen<T>(eventName, (event) => {
+    if (!cancelled) callback(event.payload)
+  }).then((fn) => {
+    if (cancelled) fn()
+    else unlisten = fn
+  })
+  return () => {
+    cancelled = true
+    unlisten?.()
+  }
+}
+
+function installDragRegionHandler() {
+  document.addEventListener('mousedown', (event) => {
+    if (event.button !== 0 || event.detail > 1) return
+    const target = event.target instanceof Element ? event.target : null
+    if (!target) return
+    const inDragZone = target.closest('.app-drag, [data-tauri-drag-region]')
+    if (!inDragZone) return
+    if (target.closest('.app-no-drag, button, input, select, textarea, a, [role="button"]')) {
+      return
+    }
+    void getCurrentWindow().startDragging()
+  })
+
+  document.addEventListener('dblclick', (event) => {
+    if (event.button !== 0) return
+    const target = event.target instanceof Element ? event.target : null
+    if (!target) return
+    const inHeaderDrag = target.closest('.app-drag')
+    if (!inHeaderDrag) return
+    if (target.closest('.app-no-drag, button, input, select, textarea, a, [role="button"]')) {
+      return
+    }
+    void invoke<boolean>('window_toggle_maximize')
+  })
+}
+
+export function initTauriBridge(): void {
+  if (!isTauriRuntime() || window.electronAPI) return
+
+  window.electronAPI = {
+    prepareFonts: () =>
+      invoke<Array<{ weight: string; url: string }> | null>('fonts_prepare'),
+    neteasePost: (apiPath, body, customCookies) =>
+      invoke('netease_post', { apiPath, body, customCookies: customCookies ?? null }),
+    neteaseEapiPost: (host, apiPath, payload, headerOverride) =>
+      invoke('netease_eapi_post', {
+        host,
+        apiPath,
+        payload,
+        headerOverride: headerOverride ?? null,
+      }),
+    getCheckToken: () => invoke<string>('netease_get_check_token'),
+    getCsrfToken: () => invoke<string>('netease_get_csrf'),
+    clearCookies: () => invoke<boolean>('netease_clear_cookies'),
+    downloadFile: (id, url, fileName) =>
+      invoke<{ ok: boolean; filePath?: string; dir?: string }>('netease_download', {
+        id,
+        url,
+        fileName,
+      }),
+    cancelDownload: (id) => invoke<boolean>('netease_cancel_download', { id }),
+    getDownloadDir: () => invoke<string>('netease_get_download_dir'),
+    chooseDownloadDir: () => invoke<{ ok: boolean; dir: string }>('netease_choose_download_dir'),
+    getLocalMusicDirs: () => invoke<string[]>('netease_get_local_music_dirs'),
+    addLocalMusicDir: () =>
+      invoke<{ ok: boolean; dirs: string[] }>('netease_add_local_music_dir'),
+    removeLocalMusicDir: (dir) =>
+      invoke<string[]>('netease_remove_local_music_dir', { dirToRemove: dir }),
+    listDownloads: () => invoke<DownloadedFileInfo[]>('netease_list_downloads'),
+    showItemInFolder: (filePath) =>
+      invoke<boolean>('netease_show_item_in_folder', { filePath }),
+    deleteDownload: (filePath) => invoke<boolean>('netease_delete_download', { filePath }),
+    openDownloadDir: () => invoke<boolean>('netease_open_download_dir'),
+    saveImageFile: (dataUrl, suggestedName) =>
+      invoke<{ ok: boolean; filePath?: string; error?: string }>('desktop_save_image', {
+        dataUrl,
+        suggestedName,
+      }),
+    onDownloadProgress: (cb) =>
+      subscribe<DownloadProgressPayload>('netease:download-progress', cb),
+    windowMinimize: () => invoke<void>('window_minimize'),
+    windowToggleMaximize: () => invoke<boolean>('window_toggle_maximize'),
+    windowIsMaximized: () => invoke<boolean>('window_is_maximized'),
+    windowClose: () => invoke<void>('window_close'),
+    onWindowMaximizedChange: (cb) => subscribe<boolean>('window:maximized-change', cb),
+    setPowerSaveBlocker: (active) => invoke<boolean>('app_set_power_save', { active }),
+    getDesktopConfig: () => invoke<DesktopConfig>('desktop_get_config'),
+    updateDesktopConfig: (patch) =>
+      invoke<{ config: DesktopConfig }>('desktop_update_config', { patch }),
+    getGpuStatus: () => invoke<GpuDecodeStatus>('desktop_get_gpu_status'),
+    relaunchApp: () => invoke<void>('app_relaunch'),
+    getCacheSize: () => invoke<number>('desktop_get_cache_size'),
+    clearCache: () => invoke<{ ok: boolean; size: number }>('desktop_clear_cache'),
+    syncPlaybackState: (playback) => {
+      void invoke('desktop_sync_playback_state', { playback })
+    },
+    toggleDesktopLyric: (visible) =>
+      invoke<boolean>('desktop_toggle_lyric', {
+        visible: typeof visible === 'boolean' ? visible : null,
+      }),
+    updateDesktopLyric: (payload) => {
+      void invoke('desktop_update_lyric', { payload })
+    },
+    updateDesktopLyricStyle: (style) => {
+      void invoke('desktop_update_lyric_style', { style })
+    },
+    getDesktopLyricData: () => invoke<DesktopLyricData>('desktop_get_lyric_data'),
+    fitDesktopLyricHeight: (height) => {
+      void invoke('desktop_fit_lyric_height', { height })
+    },
+    setDesktopLyricIgnoreMouse: (ignore) => {
+      void invoke('desktop_set_lyric_ignore_mouse', { ignore })
+    },
+    setDesktopLyricLocked: (locked) =>
+      invoke<boolean>('desktop_set_lyric_locked', { locked }),
+    sendPlayerCommand: (cmd) => {
+      void invoke('desktop_player_command', { cmd })
+    },
+    openExternal: (url) => invoke<boolean>('app_open_external', { url }),
+    readLocalLrc: (audioPath) =>
+      invoke<{ ok: boolean; lrc: string; fileName?: string }>('lyric_read_local_lrc', {
+        audioPath,
+      }),
+    scrapeExternalLyric: (params) =>
+      invoke<{ ok: boolean; candidates: ExternalLyricCandidatePayload[] }>(
+        'lyric_scrape_external',
+        { params },
+      ),
+    translateLyricsBing: (params) =>
+      invoke<{ ok: boolean; items: BingTranslationItem[] }>('lyric_translate_bing', { params }),
+    showNotification: (payload) =>
+      invoke<{ shown: boolean; reason?: string }>('desktop_show_notification', { payload }),
+    onPlayerCommand: (cb) => subscribe<string>('desktop:player-command', cb),
+    onDesktopLyricStateChange: (cb) => subscribe<boolean>('desktop:lyric-visible-change', cb),
+    onDesktopLyricData: (cb) => subscribe<DesktopLyricData>('desktop:lyric-data', cb),
+  }
+
+  installDragRegionHandler()
+}
+
+initTauriBridge()

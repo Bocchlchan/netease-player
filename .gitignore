@@ -27,3 +27,7 @@ release
 # GemLatch runtime/delegation artifacts
 .mcp-trash/
 .gemlatch/
+
+# Tauri build output
+src-tauri/target/
+src-tauri/gen/

@@ -1,0 +1,737 @@
+use crate::config::{
+    get_desktop_lyric_style, load_lyric_bounds, save_lyric_bounds, update_lyric_style_patch,
+    AppState, DesktopLyricStyle, LyricBounds, LyricPayload, PlaybackState, ProgrammaticResize,
+};
+use crate::fonts;
+use crate::library::{get_local_music_dirs_for_app, is_path_in_allowed_dirs};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::fs::{self, File};
+use std::io::{Read, Seek, SeekFrom};
+use std::path::Path;
+use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{
+    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, State, WebviewUrl,
+    WebviewWindowBuilder, WindowEvent,
+};
+use tauri_plugin_notification::NotificationExt;
+use tauri_plugin_opener::OpenerExt;
+
+pub const MAIN_WINDOW_LABEL: &str = "main";
+pub const LYRIC_WINDOW_LABEL: &str = "desktop-lyric";
+const TRAY_ID: &str = "ctunes-tray";
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopLyricEventData {
+    pub text: String,
+    pub translation: String,
+    pub is_playing: bool,
+    pub font_size: f64,
+    pub color_index: u32,
+    pub show_translation: bool,
+    pub locked: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NotificationPayload {
+    pub title: Option<String>,
+    pub body: Option<String>,
+    pub only_when_unfocused: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NotificationResult {
+    pub shown: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+pub fn show_main_window(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window(MAIN_WINDOW_LABEL) {
+        let _ = win.unminimize();
+        let _ = win.show();
+        let _ = win.set_focus();
+    }
+}
+
+pub fn send_player_command(app: &AppHandle, cmd: &str) {
+    if let Some(win) = app.get_webview_window(MAIN_WINDOW_LABEL) {
+        let _ = win.emit("desktop:player-command", cmd);
+    }
+}
+
+fn build_lyric_event_data(state: &AppState) -> DesktopLyricEventData {
+    let payload = state.last_lyric_payload.lock().unwrap().clone();
+    let style = {
+        let cfg = state.config.lock().unwrap();
+        get_desktop_lyric_style(&cfg)
+    };
+    DesktopLyricEventData {
+        text: payload.text,
+        translation: payload.translation,
+        is_playing: payload.is_playing,
+        font_size: style.font_size,
+        color_index: style.color_index,
+        show_translation: style.show_translation,
+        locked: style.locked,
+    }
+}
+
+pub fn emit_desktop_lyric_data(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let data = build_lyric_event_data(&state);
+    if let Some(win) = app.get_webview_window(LYRIC_WINDOW_LABEL) {
+        let _ = win.emit("desktop:lyric-data", data);
+    }
+}
+
+pub fn build_tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let state = app.state::<AppState>();
+    let playback = state.last_playback_state.lock().unwrap().clone();
+    let style: DesktopLyricStyle = {
+        let cfg = state.config.lock().unwrap();
+        get_desktop_lyric_style(&cfg)
+    };
+    let lyric_open = app.get_webview_window(LYRIC_WINDOW_LABEL).is_some();
+    let title_line = if playback.artist.is_empty() {
+        if playback.title.is_empty() {
+            "cTunes".to_string()
+        } else {
+            playback.title
+        }
+    } else {
+        format!("{} - {}", playback.title, playback.artist)
+    };
+    let short_title: String = title_line.chars().take(42).collect();
+
+    let header = MenuItem::with_id(app, "header", short_title, false, None::<&str>)?;
+    let sep1 = PredefinedMenuItem::separator(app)?;
+    let toggle = MenuItem::with_id(
+        app,
+        "toggle",
+        if playback.is_playing { "暂停" } else { "播放" },
+        true,
+        None::<&str>,
+    )?;
+    let prev = MenuItem::with_id(app, "prev", "上一首", true, None::<&str>)?;
+    let next = MenuItem::with_id(app, "next", "下一首", true, None::<&str>)?;
+    let sep2 = PredefinedMenuItem::separator(app)?;
+    let lyric = CheckMenuItem::with_id(app, "lyric", "桌面歌词", true, lyric_open, None::<&str>)?;
+    let show = MenuItem::with_id(app, "show", "显示主窗口", true, None::<&str>)?;
+    let sep3 = PredefinedMenuItem::separator(app)?;
+    let quit = MenuItem::with_id(app, "quit", "退出 cTunes", true, None::<&str>)?;
+
+    let menu = Menu::new(app)?;
+    menu.append(&header)?;
+    menu.append(&sep1)?;
+    menu.append(&toggle)?;
+    menu.append(&prev)?;
+    menu.append(&next)?;
+    menu.append(&sep2)?;
+    menu.append(&lyric)?;
+    if lyric_open {
+        let lock_item = MenuItem::with_id(
+            app,
+            "lock-lyric",
+            if style.locked {
+                "解锁桌面歌词"
+            } else {
+                "锁定桌面歌词"
+            },
+            true,
+            None::<&str>,
+        )?;
+        menu.append(&lock_item)?;
+    }
+    menu.append(&show)?;
+    menu.append(&sep3)?;
+    menu.append(&quit)?;
+    Ok(menu)
+}
+
+pub fn update_tray_menu(app: &AppHandle) {
+    let Some(tray) = app.tray_by_id(TRAY_ID) else {
+        return;
+    };
+    let state = app.state::<AppState>();
+    let playback = state.last_playback_state.lock().unwrap().clone();
+    let tip = if playback.artist.is_empty() {
+        playback.title
+    } else {
+        format!("{} - {}", playback.title, playback.artist)
+    };
+    let short_tip: String = tip.chars().take(120).collect();
+    let _ = tray.set_tooltip(Some(&short_tip));
+    if let Ok(menu) = build_tray_menu(app) {
+        let _ = tray.set_menu(Some(menu));
+    }
+}
+
+pub fn set_lyric_locked_impl(app: &AppHandle, locked: bool) -> bool {
+    let state = app.state::<AppState>();
+    let patch = serde_json::json!({ "locked": locked });
+    update_lyric_style_patch(&state, &patch);
+    if let Some(win) = app.get_webview_window(LYRIC_WINDOW_LABEL) {
+        let _ = win.set_ignore_cursor_events(locked);
+        emit_desktop_lyric_data(app);
+    }
+    update_tray_menu(app);
+    locked
+}
+
+pub fn toggle_desktop_lyric_impl(app: &AppHandle, force_visible: Option<bool>) -> bool {
+    let currently_open = app.get_webview_window(LYRIC_WINDOW_LABEL).is_some();
+    let target = force_visible.unwrap_or(!currently_open);
+
+    if !target {
+        if let Some(win) = app.get_webview_window(LYRIC_WINDOW_LABEL) {
+            let _ = win.close();
+        }
+        if let Some(main) = app.get_webview_window(MAIN_WINDOW_LABEL) {
+            let _ = main.emit("desktop:lyric-visible-change", false);
+        }
+        update_tray_menu(app);
+        return false;
+    }
+
+    if currently_open {
+        if let Some(win) = app.get_webview_window(LYRIC_WINDOW_LABEL) {
+            let _ = win.show();
+            emit_desktop_lyric_data(app);
+        }
+        return true;
+    }
+
+    let state = app.state::<AppState>();
+    let saved = load_lyric_bounds(&state);
+    let style = {
+        let cfg = state.config.lock().unwrap();
+        get_desktop_lyric_style(&cfg)
+    };
+    let width = saved
+        .as_ref()
+        .map(|b| b.width.clamp(380, 1200))
+        .unwrap_or(720);
+    let height = saved
+        .as_ref()
+        .map(|b| b.height.clamp(80, 320))
+        .unwrap_or(124);
+    *state.lyric_base_height.lock().unwrap() = height;
+    *state.lyric_programmatic_resize.lock().unwrap() = None;
+
+    let url = WebviewUrl::App("desktop-lyric.html".into());
+    let mut builder = WebviewWindowBuilder::new(app, LYRIC_WINDOW_LABEL, url)
+        .title("cTunes · 桌面歌词")
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .resizable(true)
+        .focused(false)
+        .inner_size(width as f64, height as f64)
+        .min_inner_size(360.0, 76.0)
+        .max_inner_size(1200.0, 320.0);
+
+    if let Some(ref b) = saved {
+        builder = builder.position(b.x as f64, b.y as f64);
+    } else if let Ok(Some(monitor)) = app.primary_monitor() {
+        let scale = monitor.scale_factor();
+        let wa = monitor.work_area();
+        let wa_x = wa.position.x as f64 / scale;
+        let wa_y = wa.position.y as f64 / scale;
+        let wa_w = wa.size.width as f64 / scale;
+        let wa_h = wa.size.height as f64 / scale;
+        let x = wa_x + (wa_w - width as f64) / 2.0;
+        let y = wa_y + wa_h - height as f64 - 28.0;
+        builder = builder.position(x, y);
+    }
+
+    if let Ok(win) = builder.build() {
+        if style.locked {
+            let _ = win.set_ignore_cursor_events(true);
+        }
+        let app_for_ev = app.clone();
+        let win_for_ev = win.clone();
+        win.on_window_event(move |event| match event {
+            WindowEvent::Moved(_) => {
+                let state = app_for_ev.state::<AppState>();
+                let scale = win_for_ev.scale_factor().unwrap_or(1.0);
+                if let (Ok(pos), Ok(size)) = (win_for_ev.outer_position(), win_for_ev.inner_size())
+                {
+                    let base_h = *state.lyric_base_height.lock().unwrap();
+                    save_lyric_bounds(
+                        &state,
+                        &LyricBounds {
+                            x: (pos.x as f64 / scale).round() as i32,
+                            y: (pos.y as f64 / scale).round() as i32,
+                            width: (size.width as f64 / scale).round() as u32,
+                            height: base_h,
+                        },
+                    );
+                }
+            }
+            WindowEvent::Resized(phys_size) => {
+                let state = app_for_ev.state::<AppState>();
+                let scale = win_for_ev.scale_factor().unwrap_or(1.0);
+                let logical_h = (phys_size.height as f64 / scale).round() as u32;
+                let logical_w = (phys_size.width as f64 / scale).round() as u32;
+                let skip = {
+                    let guard = state.lyric_programmatic_resize.lock().unwrap();
+                    guard.as_ref().is_some_and(|p| {
+                        Instant::now() < p.expires_at
+                            && (logical_h as i32 - p.height as i32).abs() <= 2
+                    })
+                };
+                if !skip {
+                    *state.lyric_programmatic_resize.lock().unwrap() = None;
+                    *state.lyric_base_height.lock().unwrap() = logical_h;
+                    if let Ok(pos) = win_for_ev.outer_position() {
+                        save_lyric_bounds(
+                            &state,
+                            &LyricBounds {
+                                x: (pos.x as f64 / scale).round() as i32,
+                                y: (pos.y as f64 / scale).round() as i32,
+                                width: logical_w,
+                                height: logical_h,
+                            },
+                        );
+                    }
+                }
+            }
+            WindowEvent::Destroyed => {
+                if let Some(main) = app_for_ev.get_webview_window(MAIN_WINDOW_LABEL) {
+                    let _ = main.emit("desktop:lyric-visible-change", false);
+                }
+                update_tray_menu(&app_for_ev);
+            }
+            _ => {}
+        });
+
+        let app_clone = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(250));
+            emit_desktop_lyric_data(&app_clone);
+        });
+    }
+
+    if let Some(main) = app.get_webview_window(MAIN_WINDOW_LABEL) {
+        let _ = main.emit("desktop:lyric-visible-change", true);
+    }
+    update_tray_menu(app);
+    true
+}
+
+pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
+    let icon_bytes = include_bytes!("../icons/tray.png");
+    let icon = tauri::image::Image::from_bytes(icon_bytes)?;
+    let menu = build_tray_menu(app)?;
+    TrayIconBuilder::with_id(TRAY_ID)
+        .icon(icon)
+        .tooltip("cTunes")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "toggle" => send_player_command(app, "toggle"),
+            "prev" => send_player_command(app, "prev"),
+            "next" => send_player_command(app, "next"),
+            "lyric" => {
+                toggle_desktop_lyric_impl(app, None);
+            }
+            "lock-lyric" => {
+                let state = app.state::<AppState>();
+                let locked = {
+                    let cfg = state.config.lock().unwrap();
+                    get_desktop_lyric_style(&cfg).locked
+                };
+                set_lyric_locked_impl(app, !locked);
+            }
+            "show" => show_main_window(app),
+            "quit" => {
+                let state = app.state::<AppState>();
+                state.is_quitting.store(true, Ordering::SeqCst);
+                set_power_save_internal(false);
+                app.exit(0);
+            }
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            }
+            | TrayIconEvent::DoubleClick {
+                button: MouseButton::Left,
+                ..
+            } = event
+            {
+                show_main_window(tray.app_handle());
+            }
+        })
+        .build(app)?;
+    Ok(())
+}
+
+pub fn set_power_save_internal(active: bool) -> bool {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::Power::{
+            SetThreadExecutionState, ES_CONTINUOUS, ES_SYSTEM_REQUIRED,
+        };
+        unsafe {
+            if active {
+                SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED);
+            } else {
+                SetThreadExecutionState(ES_CONTINUOUS);
+            }
+        }
+    }
+    active
+}
+
+pub fn handle_asset_protocol(
+    app: &AppHandle,
+    request: tauri::http::Request<Vec<u8>>,
+) -> tauri::http::Response<Vec<u8>> {
+    use tauri::http::{header, Response, StatusCode};
+    let uri = request.uri();
+    let path = uri.path();
+    let cors_headers = |builder: tauri::http::response::Builder| {
+        builder
+            .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+            .header(header::ACCESS_CONTROL_ALLOW_METHODS, "GET, OPTIONS")
+            .header(header::ACCESS_CONTROL_ALLOW_HEADERS, "Range")
+    };
+
+    if request.method() == "OPTIONS" {
+        return cors_headers(Response::builder().status(StatusCode::NO_CONTENT))
+            .body(vec![])
+            .unwrap();
+    }
+
+    if let Some(filename) = path.strip_prefix("/font/") {
+        if !fonts::is_valid_font_filename(filename) {
+            return cors_headers(Response::builder().status(StatusCode::NOT_FOUND))
+                .body(vec![])
+                .unwrap();
+        }
+        let state = app.state::<AppState>();
+        let font_path = fonts::fonts_dir(&state.data_dir).join(filename);
+        return match fs::read(font_path) {
+            Ok(bytes) => cors_headers(
+                Response::builder()
+                    .status(StatusCode::OK)
+                    .header(header::CONTENT_TYPE, "font/woff2")
+                    .header(header::CACHE_CONTROL, "public, max-age=31536000"),
+            )
+            .body(bytes)
+            .unwrap(),
+            Err(_) => cors_headers(Response::builder().status(StatusCode::NOT_FOUND))
+                .body(vec![])
+                .unwrap(),
+        };
+    }
+
+    if path == "/local" {
+        let query = uri.query().unwrap_or("");
+        let encoded_path = query.split('&').find_map(|kv| kv.strip_prefix("path="));
+        let Some(encoded_path) = encoded_path else {
+            return cors_headers(Response::builder().status(StatusCode::BAD_REQUEST))
+                .body(vec![])
+                .unwrap();
+        };
+        let Ok(decoded_path) = percent_encoding::percent_decode_str(encoded_path).decode_utf8()
+        else {
+            return cors_headers(Response::builder().status(StatusCode::BAD_REQUEST))
+                .body(vec![])
+                .unwrap();
+        };
+        let file_path = Path::new(decoded_path.as_ref());
+        let state = app.state::<AppState>();
+        let allowed = get_local_music_dirs_for_app(app, &state);
+        if !is_path_in_allowed_dirs(file_path, &allowed) {
+            return cors_headers(Response::builder().status(StatusCode::FORBIDDEN))
+                .body(vec![])
+                .unwrap();
+        }
+        let Ok(mut file) = File::open(file_path) else {
+            return cors_headers(Response::builder().status(StatusCode::NOT_FOUND))
+                .body(vec![])
+                .unwrap();
+        };
+        let Ok(meta) = file.metadata() else {
+            return cors_headers(Response::builder().status(StatusCode::NOT_FOUND))
+                .body(vec![])
+                .unwrap();
+        };
+        let total = meta.len();
+        let mime = match file_path
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "mp3" => "audio/mpeg",
+            "flac" => "audio/flac",
+            "m4a" => "audio/mp4",
+            "mp4" => "video/mp4",
+            "wav" => "audio/wav",
+            "aac" => "audio/aac",
+            "ogg" => "audio/ogg",
+            _ => "application/octet-stream",
+        };
+        if let Some(range_hdr) = request
+            .headers()
+            .get(header::RANGE)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.strip_prefix("bytes="))
+        {
+            let mut parts = range_hdr.splitn(2, '-');
+            let start = parts
+                .next()
+                .and_then(|s| s.trim().parse::<u64>().ok())
+                .unwrap_or(0);
+            let max_chunk = 4 * 1024 * 1024u64;
+            let requested_end = parts
+                .next()
+                .and_then(|s| s.trim().parse::<u64>().ok())
+                .unwrap_or_else(|| start.saturating_add(max_chunk - 1));
+            let end = requested_end.min(total.saturating_sub(1));
+            if total == 0 || start >= total || start > end {
+                return cors_headers(
+                    Response::builder()
+                        .status(StatusCode::RANGE_NOT_SATISFIABLE)
+                        .header(header::CONTENT_RANGE, format!("bytes */{total}")),
+                )
+                .body(vec![])
+                .unwrap();
+            }
+            let len = (end - start + 1) as usize;
+            let mut buf = vec![0u8; len];
+            if file.seek(SeekFrom::Start(start)).is_err() || file.read_exact(&mut buf).is_err() {
+                return cors_headers(Response::builder().status(StatusCode::INTERNAL_SERVER_ERROR))
+                    .body(vec![])
+                    .unwrap();
+            }
+            return cors_headers(
+                Response::builder()
+                    .status(StatusCode::PARTIAL_CONTENT)
+                    .header(header::CONTENT_TYPE, mime)
+                    .header(header::ACCEPT_RANGES, "bytes")
+                    .header(header::CONTENT_RANGE, format!("bytes {start}-{end}/{total}"))
+                    .header(header::CONTENT_LENGTH, len.to_string()),
+            )
+            .body(buf)
+            .unwrap();
+        }
+        let mut buf = Vec::new();
+        let _ = file.read_to_end(&mut buf);
+        return cors_headers(
+            Response::builder()
+                .status(StatusCode::OK)
+                .header(header::CONTENT_TYPE, mime)
+                .header(header::ACCEPT_RANGES, "bytes")
+                .header(header::CONTENT_LENGTH, buf.len().to_string()),
+        )
+        .body(buf)
+        .unwrap();
+    }
+
+    cors_headers(Response::builder().status(StatusCode::NOT_FOUND))
+        .body(vec![])
+        .unwrap()
+}
+
+#[tauri::command]
+pub fn desktop_sync_playback_state(app: AppHandle, state: State<'_, AppState>, playback: PlaybackState) {
+    *state.last_playback_state.lock().unwrap() = playback;
+    update_tray_menu(&app);
+}
+
+#[tauri::command]
+pub fn desktop_toggle_lyric(app: AppHandle, visible: Option<bool>) -> bool {
+    toggle_desktop_lyric_impl(&app, visible)
+}
+
+#[tauri::command]
+pub fn desktop_update_lyric(app: AppHandle, state: State<'_, AppState>, payload: LyricPayload) {
+    *state.last_lyric_payload.lock().unwrap() = payload;
+    emit_desktop_lyric_data(&app);
+}
+
+#[tauri::command]
+pub fn desktop_update_lyric_style(state: State<'_, AppState>, style: Value) {
+    update_lyric_style_patch(&state, &style);
+}
+
+#[tauri::command]
+pub fn desktop_set_lyric_locked(app: AppHandle, locked: bool) -> bool {
+    set_lyric_locked_impl(&app, locked)
+}
+
+#[tauri::command]
+pub fn desktop_get_lyric_data(state: State<'_, AppState>) -> DesktopLyricEventData {
+    build_lyric_event_data(&state)
+}
+
+#[tauri::command]
+pub fn desktop_fit_lyric_height(app: AppHandle, state: State<'_, AppState>, height: f64) {
+    if !height.is_finite() || height <= 0.0 {
+        return;
+    }
+    let Some(win) = app.get_webview_window(LYRIC_WINDOW_LABEL) else {
+        return;
+    };
+    let scale = win.scale_factor().unwrap_or(1.0);
+    let Ok(cur_size) = win.inner_size() else {
+        return;
+    };
+    let Ok(cur_pos) = win.outer_position() else {
+        return;
+    };
+    let cur_w = cur_size.width as f64 / scale;
+    let cur_h = cur_size.height as f64 / scale;
+    let cur_y = cur_pos.y as f64 / scale;
+    let base_h = *state.lyric_base_height.lock().unwrap() as f64;
+    let target_min = height.ceil().clamp(76.0, 300.0);
+    let target_h = base_h.max(target_min);
+    let (wa_y, wa_h) = win
+        .current_monitor()
+        .ok()
+        .flatten()
+        .map(|m| {
+            let s = m.scale_factor();
+            let wa = m.work_area();
+            (wa.position.y as f64 / s, wa.size.height as f64 / s)
+        })
+        .unwrap_or((0.0, 1080.0));
+    let clamped_h = target_h.min(320.0).min(wa_h.max(76.0));
+    let clamped_min = target_min.min(clamped_h);
+
+    if (cur_h - clamped_h).abs() <= 1.0 {
+        let _ = win.set_min_size(Some(LogicalSize::new(360.0, clamped_min)));
+        return;
+    }
+    let center_y = cur_y + cur_h / 2.0;
+    let max_top = wa_y + wa_h - clamped_h;
+    let next_y = (center_y - clamped_h / 2.0).round().clamp(wa_y, max_top);
+
+    *state.lyric_programmatic_resize.lock().unwrap() = Some(ProgrammaticResize {
+        height: clamped_h.round() as u32,
+        expires_at: Instant::now() + Duration::from_millis(400),
+    });
+    let _ = win.set_min_size(Some(LogicalSize::new(360.0, clamped_min)));
+    let _ = win.set_size(LogicalSize::new(cur_w, clamped_h));
+    let _ = win.set_position(LogicalPosition::new(cur_pos.x as f64 / scale, next_y));
+}
+
+#[tauri::command]
+pub fn desktop_set_lyric_ignore_mouse(app: AppHandle, ignore: bool) {
+    if let Some(win) = app.get_webview_window(LYRIC_WINDOW_LABEL) {
+        let _ = win.set_ignore_cursor_events(ignore);
+    }
+}
+
+#[tauri::command]
+pub fn desktop_player_command(app: AppHandle, cmd: String) {
+    send_player_command(&app, &cmd);
+}
+
+#[tauri::command]
+pub fn desktop_show_notification(
+    app: AppHandle,
+    payload: NotificationPayload,
+) -> NotificationResult {
+    let only_when_unfocused = payload.only_when_unfocused.unwrap_or(false);
+    if only_when_unfocused {
+        if let Some(main) = app.get_webview_window(MAIN_WINDOW_LABEL) {
+            if main.is_visible().unwrap_or(false) && main.is_focused().unwrap_or(false) {
+                return NotificationResult {
+                    shown: false,
+                    reason: Some("focused".into()),
+                };
+            }
+        }
+    }
+    let title = payload.title.unwrap_or_else(|| "cTunes".into());
+    let body = payload.body.unwrap_or_default();
+    match app.notification().builder().title(title).body(body).show() {
+        Ok(()) => NotificationResult {
+            shown: true,
+            reason: None,
+        },
+        Err(_) => NotificationResult {
+            shown: false,
+            reason: Some("error".into()),
+        },
+    }
+}
+
+#[tauri::command]
+pub fn app_set_power_save(state: State<'_, AppState>, active: bool) -> bool {
+    state.power_save_active.store(active, Ordering::SeqCst);
+    set_power_save_internal(active)
+}
+
+#[tauri::command]
+pub fn app_relaunch(app: AppHandle, state: State<'_, AppState>) {
+    state.is_quitting.store(true, Ordering::SeqCst);
+    set_power_save_internal(false);
+    app.restart();
+}
+
+#[tauri::command]
+pub fn app_open_external(app: AppHandle, url: String) -> bool {
+    if let Ok(parsed) = url::Url::parse(&url) {
+        if parsed.scheme() == "https" || parsed.scheme() == "http" {
+            let _ = app.opener().open_url(parsed.as_str(), None::<&str>);
+            return true;
+        }
+    }
+    false
+}
+
+#[tauri::command]
+pub fn window_minimize(app: AppHandle) {
+    if let Some(win) = app.get_webview_window(MAIN_WINDOW_LABEL) {
+        let _ = win.minimize();
+    }
+}
+
+#[tauri::command]
+pub fn window_toggle_maximize(app: AppHandle) -> bool {
+    let Some(win) = app.get_webview_window(MAIN_WINDOW_LABEL) else {
+        return false;
+    };
+    let is_max = win.is_maximized().unwrap_or(false);
+    if is_max {
+        let _ = win.unmaximize();
+    } else {
+        let _ = win.maximize();
+    }
+    let next = win.is_maximized().unwrap_or(!is_max);
+    let _ = win.emit("window:maximized-change", next);
+    next
+}
+
+#[tauri::command]
+pub fn window_is_maximized(app: AppHandle) -> bool {
+    app.get_webview_window(MAIN_WINDOW_LABEL)
+        .and_then(|w| w.is_maximized().ok())
+        .unwrap_or(false)
+}
+
+#[tauri::command]
+pub fn window_close(app: AppHandle) {
+    if let Some(win) = app.get_webview_window(MAIN_WINDOW_LABEL) {
+        let _ = win.close();
+    }
+}

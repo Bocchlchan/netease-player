@@ -6,7 +6,7 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   base: './',
   build: {
-    rolldownOptions: { input: ['index.html', 'electron/desktop-lyric.html'] },
+    rolldownOptions: { input: ['index.html', 'desktop-lyric.html'] },
   },
   plugins: [react(), tailwindcss()],
   server: {

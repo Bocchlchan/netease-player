@@ -18,14 +18,14 @@
 
 ## 技术栈
 
-`Electron` · `React 19` · `TypeScript` · `Tailwind CSS` · `Zustand` · `Vite`
+`Tauri v2` · `Rust` · `React 19` · `TypeScript` · `Tailwind CSS` · `Zustand` · `Vite`
 
 ## 项目结构
 
 | 位置 | 职责 |
 | --- | --- |
-| `electron/main.cjs` | 启动应用、管理主窗口，注册配置、桌面控制、曲库、歌词和网易云服务 |
-| `electron/preload.cjs`、`src/types/electron.d.ts` | 向界面提供桌面功能，并声明参数和返回值 |
+| `src-tauri/src/` | Tauri v2 / Rust 主进程，提供配置、托盘、桌面歌词、下载、本地曲库、歌词刮削/翻译和网易云请求 |
+| `src/tauriBridge.ts`、`src/types/electron.d.ts` | 将 Tauri IPC 与事件适配到界面桌面接口，并声明类型 |
 | `src/App.tsx`、`src/lazyComponents.ts` | 组织页面和弹窗，按需加载组件 |
 | `src/views/`、`src/components/` | 页面与可复用的界面组件 |
 | `src/hooks/` | 导航、账号、歌单、下载、音频引擎和一起听等交互逻辑 |
@@ -55,14 +55,12 @@ npm run build
 ## 离线测试
 
 ```bash
-# 播放队列、AutoMix、歌词、旧设置兼容和一起听同步
+# 前端逻辑单元测试（播放队列、AutoMix、歌词、字体、图片加载和一起听同步）
 npm test
 
-# 构建后在隐藏的 Electron 窗口中验证主要操作
-npm run test:desktop
+# Rust 后端单元测试
+npm run test:rust
 ```
-
-桌面测试需要可运行 Electron 的图形环境。它使用临时配置目录、模拟接口和静音音频，不调用真实账号或个人曲库。真实账号权限、跨设备同步和显卡解码效果需另行验证。
 
 ## 作者
 

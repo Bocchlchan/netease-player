@@ -231,11 +231,11 @@
     </style>
   </head>
   <body>
-    <div id="shell" class="shell">
-      <div id="unlockHotspot" class="unlock-hotspot">
-        <button id="unlockBtn" class="unlock-pill" type="button">解锁歌词</button>
+    <div id="shell" class="shell app-drag">
+      <div id="unlockHotspot" class="unlock-hotspot app-no-drag">
+        <button id="unlockBtn" class="unlock-pill app-no-drag" type="button">解锁歌词</button>
       </div>
-      <div class="toolbar">
+      <div class="toolbar app-no-drag">
         <button id="prevBtn" class="btn" type="button" title="上一首">◀</button>
         <button id="toggleBtn" class="btn" type="button" title="播放 / 暂停">▶</button>
         <button id="nextBtn" class="btn" type="button" title="下一首">▶|</button>
@@ -250,8 +250,10 @@
         <div id="lyricStageInner" class="lyric-stage-inner"></div>
       </div>
     </div>
-    <script type="module" src="../src/store/fontStore.ts"></script>
-    <script>
+    <script type="module">
+      import './src/tauriBridge.ts'
+      import './src/store/fontStore.ts'
+
       const COLORS = ['#ffffff', '#ffd166', '#ff758f', '#72efdd', '#8ecae6', '#a7f3d0']
       const state = {
         text: 'cTunes · 桌面歌词',
@@ -570,6 +572,7 @@
 
       function render() {
         shell.classList.toggle('locked', state.locked)
+        shell.classList.toggle('app-drag', !state.locked)
         if (!state.locked) {
           window.electronAPI?.setDesktopLyricIgnoreMouse?.(false)
         }
@@ -677,7 +680,7 @@
         window.electronAPI?.setDesktopLyricLocked?.(false)
       })
 
-      window.electronAPI?.onDesktopLyricData?.((payload) => {
+      function applyLyricPayload(payload) {
         if (!payload) return
         if (typeof payload.text === 'string') state.text = payload.text
         if (typeof payload.translation === 'string') state.translation = payload.translation
@@ -689,7 +692,10 @@
         }
         if (typeof payload.locked === 'boolean') state.locked = payload.locked
         render()
-      })
+      }
+
+      window.electronAPI?.onDesktopLyricData?.(applyLyricPayload)
+      window.electronAPI?.getDesktopLyricData?.().then(applyLyricPayload).catch(() => {})
 
       render()
     </script>

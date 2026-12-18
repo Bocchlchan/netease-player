@@ -76,6 +76,7 @@ declare global {
       toggleDesktopLyric?: (visible?: boolean) => Promise<boolean>
       updateDesktopLyric?: (payload: DesktopLyricPayload) => void
       updateDesktopLyricStyle?: (style: Partial<DesktopConfig['desktopLyricStyle']>) => void
+      getDesktopLyricData?: () => Promise<DesktopLyricPayload & DesktopConfig['desktopLyricStyle']>
       fitDesktopLyricHeight?: (height: number) => void
       setDesktopLyricIgnoreMouse?: (ignore: boolean) => void
       onDesktopLyricData?: (

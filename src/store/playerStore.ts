@@ -6,6 +6,7 @@ import {
   extractThemeFromCover,
   type AdaptiveTheme,
 } from '../core/colorExtractor'
+import { toLocalAssetUrl } from '../tauriBridge'
 import { createLyricSession } from './player/lyrics'
 import {
   loadLastSession, loadPreferences, loadRecentHistory, prependRecentSong, saveLastSession, savePreference,
@@ -180,7 +181,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     },
 
     playLocalFile: (filePath, title, artist, ext, size, album) => {
-      const fileUrl = `file:///${filePath.replace(/\\/g, '/')}`
+      const fileUrl = toLocalAssetUrl(filePath)
       trackRequest += 1
       applyAdaptiveTheme(DEFAULT_THEME, get().resolvedTheme)
       set({

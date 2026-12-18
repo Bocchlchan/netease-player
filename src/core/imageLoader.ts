@@ -10,6 +10,7 @@ interface QueueTask {
 }
 
 interface InflightEntry {
+  url: string
   promise: Promise<string>
   ctrl: AbortController
   waiters: number
@@ -63,6 +64,10 @@ function getWorkerPool(): Worker[] | null {
       }
       worker.onerror = () => {
         workerPool = null
+        for (const [id, pending] of pendingWorkerTasks) {
+          pendingWorkerTasks.delete(id)
+          pending.reject(new Error('Image worker failed'))
+        }
       }
       created.push(worker)
     }
@@ -214,6 +219,9 @@ function attachToInflight(entry: InflightEntry, task: QueueTask) {
     settled = true
     entry.waiters -= 1
     if (entry.waiters <= 0) {
+      if (inflightMap.get(entry.url) === entry) {
+        inflightMap.delete(entry.url)
+      }
       entry.ctrl.abort()
     }
   }
@@ -277,7 +285,7 @@ function pumpQueue() {
     }
 
     const inflight = inflightMap.get(task.url)
-    if (inflight) {
+    if (inflight && !inflight.ctrl.signal.aborted) {
       attachToInflight(inflight, task)
       continue
     }
@@ -287,11 +295,16 @@ function pumpQueue() {
     if (isLow) activeLowCount += 1
     const ctrl = new AbortController()
     const entry: InflightEntry = {
+      url: task.url,
       ctrl,
       waiters: 0,
       promise: (async () => {
         try {
           const objectUrl = await fetchSingleBlob(task.url, task.maxSize, ctrl.signal)
+          if (ctrl.signal.aborted) {
+            URL.revokeObjectURL(objectUrl)
+            throw new DOMException('Aborted', 'AbortError')
+          }
           setCachedBlob(task.url, objectUrl)
           return objectUrl
         } catch (err) {
@@ -299,13 +312,19 @@ function pumpQueue() {
           const fallback = buildFallbackImageUrl(task.url)
           if (fallback !== task.url) {
             const objectUrl = await fetchSingleBlob(fallback, task.maxSize, ctrl.signal)
+            if (ctrl.signal.aborted) {
+              URL.revokeObjectURL(objectUrl)
+              throw new DOMException('Aborted', 'AbortError')
+            }
             setCachedBlob(task.url, objectUrl)
             return objectUrl
           }
           throw err
         }
       })().finally(() => {
-        inflightMap.delete(task.url)
+        if (inflightMap.get(task.url) === entry) {
+          inflightMap.delete(task.url)
+        }
         activeCount -= 1
         if (isLow) activeLowCount -= 1
         pumpQueue()
@@ -328,7 +347,7 @@ export function loadPrioritizedImage(
   if (signal.aborted) return Promise.reject(new DOMException('Aborted', 'AbortError'))
 
   const existingInflight = inflightMap.get(url)
-  if (existingInflight) {
+  if (existingInflight && !existingInflight.ctrl.signal.aborted) {
     return new Promise<string>((resolve, reject) => {
       attachToInflight(existingInflight, { url, priority, maxSize, signal, resolve, reject })
     })
@@ -383,7 +402,12 @@ function prefetchImageUrls(
   for (const item of entries) {
     if (!item.url || seen.has(item.url)) continue
     seen.add(item.url)
-    if (blobCache.has(item.url) || failedCache.has(item.url) || inflightMap.has(item.url)) {
+    const pending = inflightMap.get(item.url)
+    if (
+      blobCache.has(item.url) ||
+      failedCache.has(item.url) ||
+      (pending && !pending.ctrl.signal.aborted)
+    ) {
       continue
     }
     unique.push({ url: item.url, maxSize: item.maxSize ?? 240 })
