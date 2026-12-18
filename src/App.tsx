@@ -84,7 +84,6 @@ export default function App() {
     view, mainRef, loading, runLoader, canGoBack, canGoForward, setView, goBack, goForward,
   } = useNavigation('new')
   const [initializing, setInitializing] = useState(true)
-  const [appEntered, setAppEntered] = useState(false)
   const [activeMvId, setActiveMvId] = useState<number | null>(null)
 
   const [searchInput, setSearchInput] = useState('')
@@ -191,29 +190,6 @@ export default function App() {
   useEffect(() => {
     document.title = currentSong ? `${currentSong.name} - ${getSongArtists(currentSong)}` : 'cTunes'
   }, [currentSong])
-
-  useEffect(() => {
-    const splash = document.getElementById('ctunes-splash')
-    const minWait = Math.max(0, 560 - performance.now())
-    let rafId = 0
-    let removeTimer = 0
-    const enterTimer = window.setTimeout(() => {
-      rafId = window.requestAnimationFrame(() => {
-        setAppEntered(true)
-        if (splash) {
-          splash.classList.add('is-leaving')
-          removeTimer = window.setTimeout(() => {
-            splash.remove()
-          }, 460)
-        }
-      })
-    }, minWait)
-    return () => {
-      window.clearTimeout(enterTimer)
-      window.clearTimeout(removeTimer)
-      if (rafId) window.cancelAnimationFrame(rafId)
-    }
-  }, [])
 
   useEffect(() => {
     let active = true
@@ -805,9 +781,7 @@ export default function App() {
   }
 
   return (
-    <div
-      className={`am-app-shell ${appEntered ? 'is-entered' : ''} h-screen flex flex-col bg-[var(--am-bg-main)] text-[var(--am-text-primary)] select-none`}
-    >
+    <div className="am-app-shell h-screen flex flex-col bg-[var(--am-bg-main)] text-[var(--am-text-primary)] select-none transition-colors duration-300">
       <PlayerBar
         showQueue={showQueue}
         showListenTogether={showListenTogether}
