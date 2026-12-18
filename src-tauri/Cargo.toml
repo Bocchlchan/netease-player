@@ -40,6 +40,9 @@ http = "1"
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = ["Win32_System_Power", "Win32_Foundation"] }
 
+[profile.dev.package.sha2]
+opt-level = 3
+
 [profile.release]
 panic = "abort"
 codegen-units = 1

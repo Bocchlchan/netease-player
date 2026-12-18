@@ -99,6 +99,7 @@ pub fn run() {
             )
             .title("cTunes")
             .decorations(false)
+            .background_color(tauri::window::Color(22, 22, 24, 255))
             .inner_size(1160.0, 780.0)
             .min_inner_size(1040.0, 680.0)
             .center()
