@@ -26,6 +26,7 @@ import {
   type VideoDecodeMode,
 } from '../api/netease'
 import { SegmentedTabs } from '../components/SegmentedTabs'
+import { FontSettings } from '../components/FontSettings'
 import { usePlayerStore, type ThemeMode } from '../store/playerStore'
 import { showToastMessage } from '../store/toastStore'
 
@@ -455,6 +456,10 @@ export function SettingsView({
                     />
                   }
                 />
+              </SettingGroup>
+
+              <SettingGroup label="字体">
+                <FontSettings />
               </SettingGroup>
 
               <SettingGroup label="歌词">

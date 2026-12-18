@@ -1,31 +1,12 @@
 @import "tailwindcss";
 
-@font-face {
-  font-family: "PingFang SC";
-  src: url("./assets/fonts/PingFangSC-Regular.woff2") format("woff2");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "PingFang SC";
-  src: url("./assets/fonts/PingFangSC-Medium.woff2") format("woff2");
-  font-weight: 500;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "PingFang SC";
-  src: url("./assets/fonts/PingFangSC-Semibold.woff2") format("woff2");
-  font-weight: 600 700;
-  font-style: normal;
-  font-display: swap;
-}
-
 @theme {
-  --font-sans: "PingFang SC", -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Microsoft YaHei", sans-serif;
+  --font-sans: var(--am-font-ui, "Microsoft YaHei", system-ui, sans-serif);
+  --font-mono: inherit;
+}
+
+.am-lyric-surface {
+  font-family: var(--am-font-lyrics, inherit);
 }
 
 :root,
@@ -121,7 +102,7 @@
     margin: 0;
     background-color: var(--am-bg);
     color: var(--am-text-primary);
-    font-family: "PingFang SC", -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Microsoft YaHei", sans-serif;
+    font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }

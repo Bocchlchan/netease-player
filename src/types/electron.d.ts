@@ -15,7 +15,9 @@ interface DesktopLyricPayload {
 
 declare global {
   interface Window {
+    queryLocalFonts?: () => Promise<Array<{ family: string }>>
     electronAPI?: {
+      prepareFonts?: () => Promise<Array<{ weight: string } & ({ url: string } | { bytes: Uint8Array })> | null>
       neteasePost: (
         path: string,
         body: string,

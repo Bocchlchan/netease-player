@@ -305,7 +305,12 @@ function registerDesktopControls({ getMainWindow, showMainWindow, quit }) {
     })
 
     desktopLyricWindow.setAlwaysOnTop(true, 'screen-saver')
-    desktopLyricWindow.loadFile(path.join(__dirname, 'desktop-lyric.html'))
+    const devUrl = process.env.VITE_DEV_SERVER_URL
+    if (devUrl) {
+      desktopLyricWindow.loadURL(new URL('/electron/desktop-lyric.html', devUrl).href)
+    } else {
+      desktopLyricWindow.loadFile(path.join(__dirname, '../dist/electron/desktop-lyric.html'))
+    }
 
     const saveMovedBounds = () => {
       if (!desktopLyricWindow || desktopLyricWindow.isDestroyed()) return

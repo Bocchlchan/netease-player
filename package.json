@@ -31,6 +31,7 @@
     "files": [
       "dist/**/*",
       "electron/**/*",
+      "!electron/desktop-lyric.html",
       "!node_modules/**/*"
     ],
     "win": {

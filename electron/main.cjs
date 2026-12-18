@@ -5,6 +5,7 @@ const {
 } = require('./config.cjs')
 const { loadBundledIcon, registerDesktopControls } = require('./desktop.cjs')
 const { registerLibraryIpc } = require('./library.cjs')
+const { registerFontIpc } = require('./fonts.cjs')
 const { registerLyricsIpc } = require('./lyrics.cjs')
 const { registerNeteaseIpc } = require('./netease.cjs')
 
@@ -174,6 +175,7 @@ app.whenReady().then(async () => {
   }
 
   registerSettingsIpc(startupVideoDecodeMode)
+  registerFontIpc()
   registerLibraryIpc()
   registerLyricsIpc()
   registerNeteaseIpc()

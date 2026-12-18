@@ -86,6 +86,13 @@ async function run() {
   globalThis.fetch = async () => { throw new Error('Network disabled in desktop tests') }
 
   require('../electron/config.cjs').registerSettingsIpc('hardware')
+  let fontRequests = 0
+  let allowDownload = false
+  require('../electron/fonts.cjs').registerFontIpc(async (url) => {
+    fontRequests++
+    if (!allowDownload) throw new Error('Simulated offline startup')
+    return new Response(fs.readFileSync(path.join(__dirname, '../src/assets/fonts', path.basename(url))))
+  })
   require('../electron/library.cjs').registerLibraryIpc()
   require('../electron/lyrics.cjs').registerLyricsIpc()
   require('../electron/desktop.cjs').registerDesktopControls({ getMainWindow: () => win })
@@ -167,6 +174,67 @@ async function run() {
   await clickButton('音乐')
   await clickButton('偏好设置')
   await visible('自动刮削歌词')
+  await visible('苹方载入失败')
+  const fontOf = (selector) => evaluate('getComputedStyle(document.querySelector(' + JSON.stringify(selector) + ')).fontFamily')
+  const select = async (target, value) => {
+    const result = await evaluate(`(() => {
+      const el = document.getElementById('font-' + ${JSON.stringify(target)})
+      el.value = ${JSON.stringify(value)}
+      el.dispatchEvent(new Event('change', { bubbles: true }))
+      return el.value
+    })()`)
+    assert.equal(result, value)
+  }
+  assert.match(await fontOf('body'), /^"Microsoft YaHei"/)
+  await select('lyrics', 'local:Arial')
+  allowDownload = true
+  await clickButton('重试')
+  await visible('苹方已缓存')
+  assert.match(await fontOf('body'), /cTunes PingFang SC/)
+  assert.equal(fontRequests, 6)
+  assert.ok(await evaluate("document.querySelector('#font-ui').options.length > 1"))
+  const lyric = new BrowserWindow({
+    show: false,
+    webPreferences: { preload: path.resolve(__dirname, '../electron/preload.cjs'), backgroundThrottling: false },
+  })
+  await lyric.loadFile(path.resolve(__dirname, '../dist/electron/desktop-lyric.html'))
+  const expectLyricFont = async (family) => {
+    const deadline = Date.now() + 5000
+    while (true) {
+      const name = await lyric.webContents.executeJavaScript("getComputedStyle(document.querySelector('.lyric-stage')).fontFamily")
+      if (name.includes(family)) break
+      if (Date.now() > deadline) throw new Error('Expected ' + family + ', got ' + name)
+      await delay(40)
+    }
+  }
+  await expectLyricFont('Arial')
+  await select('ui', 'local:Arial')
+  await select('lyrics', 'inherit')
+  await select('ui', 'local:Microsoft YaHei')
+  await expectLyricFont('Microsoft YaHei')
+  await clickButton('恢复默认字体')
+  await waitFor("getComputedStyle(document.body).fontFamily.includes('cTunes PingFang SC')")
+  await expectLyricFont('cTunes PingFang SC')
+  await evaluate(`(async () => {
+    const [font] = await window.electronAPI.prepareFonts()
+    const bytes = await (await fetch(font.url)).arrayBuffer()
+    const files = new DataTransfer()
+    files.items.add(new File([bytes], 'test.woff2'))
+    const input = document.querySelectorAll('input[type=file]')[1]
+    input.files = files.files
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+  })()`)
+  await waitFor("document.getElementById('font-lyrics').value === 'file'")
+  await expectLyricFont('cTunes-lyrics')
+  await lyric.loadFile(path.resolve(__dirname, '../dist/electron/desktop-lyric.html'))
+  await expectLyricFont('cTunes-lyrics')
+  await select('lyrics', 'inherit')
+  await expectLyricFont('cTunes PingFang SC')
+  await select('lyrics', 'file')
+  await expectLyricFont('cTunes-lyrics')
+  await select('lyrics', 'local:Arial')
+  assert.equal(fontRequests, 6)
+  lyric.destroy()
   await clickButton('播放与视频')
   await visible('切换界面时小窗播放 MV')
   await clickButton('下载与存储')
@@ -193,6 +261,8 @@ async function run() {
   await waitFor("[...document.querySelectorAll('audio')].some(a => a.currentTime > 0 && !a.paused)")
   await clickTitle('点击展开/收起歌词')
   await visible('离线歌词测试')
+  assert.match(await fontOf('.am-lyric-surface'), /^Arial/)
+  assert.match(await fontOf('body'), /cTunes PingFang SC/)
   await clickTitle('点击展开/收起歌词')
   await clickTitle('暂停')
   await clickTitle('当前播放列表')

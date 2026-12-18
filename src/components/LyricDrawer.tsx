@@ -320,7 +320,11 @@ export function LyricDrawer({
     })
     observer.observe(viewport)
     observer.observe(list)
-    return () => observer.disconnect()
+    window.addEventListener('ctunes-font-change', measureLayout)
+    return () => {
+      window.removeEventListener('ctunes-font-change', measureLayout)
+      observer.disconnect()
+    }
   }, [mounted, currentSong?.id, lyrics.length, measureLayout])
 
   useEffect(() => {

@@ -27,7 +27,10 @@
         height: 100%;
         overflow: hidden;
         background: transparent;
-        font-family: 'PingFang SC', 'Microsoft YaHei UI', system-ui, sans-serif;
+        font-family: var(--am-font-ui, 'Microsoft YaHei', system-ui, sans-serif);
+      }
+      button {
+        font-family: inherit;
       }
       .shell {
         width: 100%;
@@ -127,6 +130,7 @@
         background: rgba(214, 30, 60, 0.92);
       }
       .lyric-stage {
+        font-family: var(--am-font-lyrics, inherit);
         flex-shrink: 0;
         position: relative;
         width: 100%;
@@ -246,6 +250,7 @@
         <div id="lyricStageInner" class="lyric-stage-inner"></div>
       </div>
     </div>
+    <script type="module" src="../src/store/fontStore.ts"></script>
     <script>
       const COLORS = ['#ffffff', '#ffd166', '#ff758f', '#72efdd', '#8ecae6', '#a7f3d0']
       const state = {
@@ -331,7 +336,7 @@
 
       function syncMarqueeSlot(layer, slot, clipEl, trackEl, textEl, textValue, fontSizePx, speed) {
         const clipW = clipEl.clientWidth
-        const nextKey = `${textValue}|${fontSizePx}|${clipW}`
+        const nextKey = `${textValue}|${fontSizePx}|${clipW}|${textEl.scrollWidth}`
         const ctrl = layer.marquees[slot]
         if (ctrl.key === nextKey) return
         ctrl.key = nextKey
@@ -604,7 +609,7 @@
           scheduleMarqueeSync()
         }).observe(lyricStage)
       }
-      document.fonts?.ready?.then(() => {
+      window.addEventListener('ctunes-font-change', () => {
         reportRequiredHeight()
         scheduleMarqueeSync()
       })

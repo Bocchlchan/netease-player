@@ -7,6 +7,7 @@ function subscribe(channel, callback) {
 }
 
 contextBridge.exposeInMainWorld('electronAPI', {
+  prepareFonts: () => ipcRenderer.invoke('fonts:prepare'),
   neteasePost: (apiPath, body, customCookies) =>
     ipcRenderer.invoke('netease:post', apiPath, body, customCookies),
   neteaseEapiPost: (host, apiPath, payload, headerOverride) =>
