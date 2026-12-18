@@ -1,0 +1,407 @@
+import { useEffect, useState } from 'react'
+import { FolderPlus, ListPlus, Lock, Pencil, Plus, X } from 'lucide-react'
+import {
+  createPlaylist,
+  manipulatePlaylistTracks,
+  normalizeImgUrl,
+  updatePlaylistMeta,
+  type PlaylistDetail,
+  type PlaylistSummary,
+  type Song,
+  type UserProfile,
+} from '../api/netease'
+import { showToastMessage } from '../store/toastStore'
+import { SmoothImage } from './SmoothImage'
+
+export function AddToPlaylistModal({
+  songs,
+  user,
+  userPlaylists,
+  onClose,
+  onRequireLogin,
+  onPlaylistsChanged,
+}: {
+  songs: Song[] | null
+  user: UserProfile | null
+  userPlaylists: PlaylistSummary[]
+  onClose: () => void
+  onRequireLogin: () => void
+  onPlaylistsChanged: () => void
+}) {
+  const [busyId, setBusyId] = useState<number | null>(null)
+  const [creating, setCreating] = useState(false)
+  const [newName, setNewName] = useState('')
+  const [showCreate, setShowCreate] = useState(false)
+
+  useEffect(() => {
+    if (!songs) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [songs, onClose])
+
+  if (!songs || songs.length === 0) return null
+
+  const ownedPlaylists = user
+    ? userPlaylists.filter(
+        (pl) => pl.creator?.userId === undefined || pl.creator.userId === user.userId,
+      )
+    : []
+
+  const validIds = songs.map((s) => s.id).filter((id) => id > 0)
+
+  const handleAdd = async (playlist: PlaylistSummary) => {
+    if (busyId !== null) return
+    if (!user) {
+      onRequireLogin()
+      return
+    }
+    if (validIds.length === 0) {
+      showToastMessage('所选曲目中没有在线歌曲')
+      return
+    }
+    setBusyId(playlist.id)
+    try {
+      await manipulatePlaylistTracks('add', playlist.id, validIds)
+      onPlaylistsChanged()
+      showToastMessage(
+        validIds.length === 1
+          ? `已收藏到歌单《${playlist.name}》`
+          : `已将 ${validIds.length} 首歌曲收藏到《${playlist.name}》`,
+      )
+      onClose()
+    } catch (err) {
+      if (err instanceof Error && err.message === 'NEED_LOGIN') {
+        showToastMessage('登录已过期，请重新登录')
+        onRequireLogin()
+      } else {
+        showToastMessage(err instanceof Error ? err.message : '收藏到歌单失败')
+      }
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const handleQuickCreate = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (creating) return
+    if (!user) {
+      onRequireLogin()
+      return
+    }
+    const trimmed = newName.trim()
+    if (!trimmed) return
+    setCreating(true)
+    try {
+      const created = await createPlaylist(trimmed)
+      if (created?.id && validIds.length > 0) {
+        await manipulatePlaylistTracks('add', created.id, validIds)
+      }
+      setNewName('')
+      setShowCreate(false)
+      onPlaylistsChanged()
+      showToastMessage(`已新建歌单《${trimmed}》并添加歌曲`)
+      onClose()
+    } catch (err) {
+      if (err instanceof Error && err.message === 'NEED_LOGIN') {
+        showToastMessage('登录已过期，请重新登录')
+        onRequireLogin()
+      } else {
+        showToastMessage(err instanceof Error ? err.message : '新建歌单失败')
+      }
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  return (
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-[80] bg-black/55 backdrop-blur-sm flex items-center justify-center p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-[420px] rounded-2xl bg-[var(--am-bg-modal)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] overflow-hidden am-popover-enter"
+      >
+        <div className="px-5 py-3.5 border-b border-[var(--am-border-subtle)] flex items-center justify-between">
+          <div className="flex items-center gap-2 text-sm font-semibold text-[var(--am-text-primary)]">
+            <ListPlus className="w-4 h-4 text-[var(--am-accent)]" />
+            <span>收藏到歌单（{songs.length} 首）</span>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-7 h-7 rounded-md inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-3 space-y-2 max-h-[62vh] overflow-y-auto no-scrollbar">
+          {showCreate ? (
+            <form
+              onSubmit={(e) => void handleQuickCreate(e)}
+              className="p-2.5 rounded-xl bg-[var(--am-bg-surface)] border border-[var(--am-border)] flex items-center gap-2"
+            >
+              <input
+                type="text"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder="输入新歌单标题..."
+                maxLength={40}
+                autoFocus
+                className="flex-1 h-8 bg-[var(--am-bg-main)] border border-[var(--am-border)] rounded-lg px-2.5 text-xs text-[var(--am-text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--am-accent)]"
+              />
+              <button
+                type="submit"
+                disabled={creating || !newName.trim()}
+                className="h-8 px-3 rounded-lg bg-[var(--am-accent)] text-[var(--am-accent-fg)] text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {creating ? '...' : '创建并添加'}
+              </button>
+            </form>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setShowCreate(true)}
+              className="w-full px-3 py-2.5 rounded-xl border border-dashed border-[var(--am-border)] hover:border-[var(--am-accent)] hover:bg-[var(--am-bg-surface-hover)] flex items-center gap-3 text-left transition cursor-pointer"
+            >
+              <div className="w-10 h-10 rounded-lg bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)] flex items-center justify-center shrink-0">
+                <Plus className="w-5 h-5" />
+              </div>
+              <div className="text-[13px] font-semibold text-[var(--am-text-primary)]">
+                新建歌单并收藏
+              </div>
+            </button>
+          )}
+
+          {!user ? (
+            <div className="py-8 text-center text-xs text-[var(--am-text-muted)]">
+              请先登录后收藏到歌单
+            </div>
+          ) : ownedPlaylists.length === 0 ? (
+            <div className="py-8 text-center text-xs text-[var(--am-text-muted)]">
+              暂无自建歌单，可点击上方新建
+            </div>
+          ) : (
+            ownedPlaylists.map((pl) => (
+              <button
+                key={pl.id}
+                type="button"
+                disabled={busyId !== null}
+                onClick={() => void handleAdd(pl)}
+                className="w-full px-3 py-2 rounded-xl hover:bg-[var(--am-bg-surface-hover)] flex items-center gap-3 text-left transition cursor-pointer disabled:opacity-60"
+              >
+                <SmoothImage
+                  src={normalizeImgUrl(pl.coverImgUrl ?? pl.picUrl, '100y100')}
+                  alt={pl.name}
+                  wrapperClassName="w-10 h-10 rounded-lg ring-1 ring-[var(--am-border)] shrink-0"
+                  className="w-full h-full object-cover"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="text-[13px] font-medium text-[var(--am-text-primary)] truncate">
+                    {pl.name}
+                  </div>
+                  <div className="text-[11px] text-[var(--am-text-muted)] tabular-nums mt-0.5">
+                    {pl.trackCount ?? 0} 首
+                  </div>
+                </div>
+                {busyId === pl.id && (
+                  <span className="text-[11px] text-[var(--am-accent)] shrink-0">添加中...</span>
+                )}
+              </button>
+            ))
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export function PlaylistEditorModal({
+  mode,
+  playlist,
+  onClose,
+  onRequireLogin,
+  onSaved,
+}: {
+  mode: 'create' | 'edit' | null
+  playlist?: PlaylistDetail | null
+  onClose: () => void
+  onRequireLogin: () => void
+  onSaved: (updated?: { name: string; description: string; tags: string[] }) => void
+}) {
+  const [name, setName] = useState('')
+  const [desc, setDesc] = useState('')
+  const [tagsText, setTagsText] = useState('')
+  const [privacy, setPrivacy] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+
+  useEffect(() => {
+    if (!mode) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [mode, onClose])
+
+  if (!mode) return null
+
+  const initialName = mode === 'edit' ? (playlist?.name ?? '') : ''
+  const initialDesc = mode === 'edit' ? (playlist?.description ?? '') : ''
+  const initialTags = mode === 'edit' ? (playlist?.tags ?? []).join(' ') : ''
+  const currentName = name || initialName
+  const currentDesc = desc || initialDesc
+  const currentTags = tagsText || initialTags
+
+  const handleClose = () => {
+    setName('')
+    setDesc('')
+    setTagsText('')
+    setPrivacy(false)
+    onClose()
+  }
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (submitting) return
+    const finalName = (mode === 'edit' ? (name === '' ? initialName : name) : name).trim()
+    if (!finalName) {
+      showToastMessage('请输入歌单名称')
+      return
+    }
+    setSubmitting(true)
+    try {
+      if (mode === 'create') {
+        await createPlaylist(finalName, privacy)
+        showToastMessage(`已新建歌单《${finalName}》`)
+        onSaved()
+        handleClose()
+      } else if (playlist) {
+        const finalDesc = (desc === '' ? initialDesc : desc).trim()
+        const finalTags = (tagsText === '' ? initialTags : tagsText)
+          .split(/[\s,，;；]+/)
+          .map((t) => t.trim())
+          .filter(Boolean)
+          .slice(0, 3)
+        await updatePlaylistMeta(playlist.id, finalName, finalDesc, finalTags)
+        showToastMessage('歌单信息已更新')
+        onSaved({ name: finalName, description: finalDesc, tags: finalTags })
+        handleClose()
+      }
+    } catch (err) {
+      if (err instanceof Error && err.message === 'NEED_LOGIN') {
+        showToastMessage('登录已过期，请重新登录')
+        onRequireLogin()
+      } else {
+        showToastMessage(err instanceof Error ? err.message : '保存失败')
+      }
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <div
+      onClick={handleClose}
+      className="fixed inset-0 z-[80] bg-black/55 backdrop-blur-sm flex items-center justify-center p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-[430px] rounded-2xl bg-[var(--am-bg-modal)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] overflow-hidden am-popover-enter"
+      >
+        <div className="px-5 py-3.5 border-b border-[var(--am-border-subtle)] flex items-center justify-between">
+          <div className="flex items-center gap-2 text-sm font-semibold text-[var(--am-text-primary)]">
+            {mode === 'create' ? (
+              <FolderPlus className="w-4 h-4 text-[var(--am-accent)]" />
+            ) : (
+              <Pencil className="w-4 h-4 text-[var(--am-accent)]" />
+            )}
+            <span>{mode === 'create' ? '新建歌单' : '编辑歌单信息'}</span>
+          </div>
+          <button
+            type="button"
+            onClick={handleClose}
+            className="w-7 h-7 rounded-md inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <form onSubmit={(e) => void handleSubmit(e)} className="p-5 space-y-4">
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-[var(--am-text-muted)]">歌单名称</label>
+            <input
+              type="text"
+              value={mode === 'edit' ? currentName : name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="请输入歌单标题..."
+              maxLength={40}
+              autoFocus
+              className="w-full h-9 bg-[var(--am-bg-main)] border border-[var(--am-border)] rounded-lg px-3 text-xs text-[var(--am-text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--am-accent)]"
+            />
+          </div>
+
+          {mode === 'create' ? (
+            <label className="flex items-center gap-2 text-xs text-[var(--am-text-secondary)] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={privacy}
+                onChange={(e) => setPrivacy(e.target.checked)}
+                className="rounded accent-[var(--am-accent)]"
+              />
+              <Lock className="w-3.5 h-3.5 text-[var(--am-text-muted)]" />
+              <span>设为隐私歌单（仅自己可见）</span>
+            </label>
+          ) : (
+            <>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-[var(--am-text-muted)]">
+                  歌单标签（空格分隔，最多 3 个）
+                </label>
+                <input
+                  type="text"
+                  value={currentTags}
+                  onChange={(e) => setTagsText(e.target.value)}
+                  placeholder="例如：华语 流行 夜晚"
+                  className="w-full h-9 bg-[var(--am-bg-main)] border border-[var(--am-border)] rounded-lg px-3 text-xs text-[var(--am-text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--am-accent)]"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-[var(--am-text-muted)]">歌单简介</label>
+                <textarea
+                  value={currentDesc}
+                  onChange={(e) => setDesc(e.target.value)}
+                  rows={3}
+                  maxLength={300}
+                  placeholder="介绍一下这个歌单..."
+                  className="w-full rounded-xl bg-[var(--am-bg-main)] border border-[var(--am-border)] px-3 py-2 text-xs text-[var(--am-text-primary)] resize-none focus:outline-none focus:ring-1 focus:ring-[var(--am-accent)]"
+                />
+              </div>
+            </>
+          )}
+
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={handleClose}
+              className="h-8 px-3.5 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-medium text-[var(--am-text-secondary)] cursor-pointer"
+            >
+              取消
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="h-8 px-4 rounded-lg bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] cursor-pointer disabled:opacity-60"
+            >
+              {submitting ? '保存中...' : mode === 'create' ? '创建' : '保存修改'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}

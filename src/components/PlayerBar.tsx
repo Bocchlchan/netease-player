@@ -1,0 +1,554 @@
+import { useEffect, useState } from 'react'
+import {
+  Check,
+  Disc3,
+  Heart,
+  ListMusic,
+  Loader2,
+  Maximize2,
+  Minimize2,
+  Minus,
+  Pause,
+  Play,
+  Repeat,
+  Repeat1,
+  Shuffle,
+  SkipBack,
+  SkipForward,
+  Users,
+  X,
+} from 'lucide-react'
+import { getSongArtistList, getSongCover, QUALITY_OPTIONS, type Song } from '../api/netease'
+import { useAudioEngine } from '../hooks/useAudioEngine'
+import { openCopyMenu } from '../store/contextMenuStore'
+import { usePlayerStore } from '../store/playerStore'
+import { MarqueeText } from './MarqueeText'
+import { SearchBox } from './SearchBox'
+import { SmoothImage } from './SmoothImage'
+
+function formatTime(sec: number): string {
+  if (!Number.isFinite(sec) || sec < 0) return '0:00'
+  const m = Math.floor(sec / 60)
+  const s = Math.floor(sec % 60)
+  return `${m}:${String(s).padStart(2, '0')}`
+}
+
+interface TopPlayerBarProps {
+  showQueue: boolean
+  showListenTogether?: boolean
+  inListenTogetherRoom?: boolean
+  desktopLyricOpen?: boolean
+  searchInput: string
+  onSearchInputChange: (value: string) => void
+  onSearchKeyword: (keyword: string) => void
+  onToggleQueue: () => void
+  onToggleListenTogether?: () => void
+  onToggleDesktopLyric?: () => void
+  onToggleLyrics: () => void
+  onOpenArtist: (artistId: number) => void
+  onOpenAlbum?: (albumId: number) => void
+  onOpenPlaylist?: (playlistId: number) => void
+  onPlaySong?: (song: Song) => void
+  isLiked?: boolean
+  onToggleLike?: () => void
+}
+
+export function PlayerBar({
+  showQueue,
+  showListenTogether = false,
+  inListenTogetherRoom = false,
+  desktopLyricOpen = false,
+  searchInput,
+  onSearchInputChange,
+  onSearchKeyword,
+  onToggleQueue,
+  onToggleListenTogether,
+  onToggleDesktopLyric,
+  onToggleLyrics,
+  onOpenArtist,
+  onOpenAlbum,
+  onOpenPlaylist,
+  onPlaySong,
+  isLiked = false,
+  onToggleLike,
+}: TopPlayerBarProps) {
+  const [showQualityMenu, setShowQualityMenu] = useState(false)
+  const [isMaximized, setIsMaximized] = useState(false)
+
+  const {
+    currentSong,
+    isPlaying,
+    isLoadingUrl,
+    currentTime,
+    duration,
+    volume,
+    playMode,
+    quality,
+    actualLevel,
+    audioInfo,
+    availableQualities,
+    togglePlay,
+    nextSong,
+    prevSong,
+    setVolume,
+    setPlayMode,
+    setQuality,
+  } = usePlayerStore()
+
+  const {
+    deck0Ref,
+    deck1Ref,
+    handleDeckLoadedMetadata,
+    handleDeckTimeUpdate,
+    handleDeckEnded,
+    handleDeckError,
+    handleDeckStalled,
+    handleSeek,
+  } = useAudioEngine()
+
+  useEffect(() => {
+    const api = window.electronAPI
+    if (!api?.windowIsMaximized) return
+    void api.windowIsMaximized().then(setIsMaximized)
+    return api.onWindowMaximizedChange?.(setIsMaximized)
+  }, [])
+
+  const cover = currentSong ? getSongCover(currentSong, '100y100') : ''
+  const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0
+  const displayLevel = currentSong && actualLevel ? actualLevel : quality
+  const currentQualityLabel =
+    QUALITY_OPTIONS.find((q) => q.value === displayLevel)?.shortLabel ??
+    QUALITY_OPTIONS.find((q) => q.value === quality)?.shortLabel ??
+    '极高'
+  const kbpsText = audioInfo && audioInfo.br > 0 ? `${Math.round(audioInfo.br / 1000)}k` : ''
+  const audioMetaLine = audioInfo
+    ? [
+        audioInfo.type || null,
+        audioInfo.br > 0 ? `${Math.round(audioInfo.br / 1000)} kbps` : null,
+        audioInfo.sr > 0 ? `${Number((audioInfo.sr / 1000).toFixed(1))} kHz` : null,
+        audioInfo.size > 0 ? `${(audioInfo.size / 1024 / 1024).toFixed(1)} MB` : null,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : ''
+
+  return (
+    <header className="h-[50px] px-3 grid grid-cols-[minmax(0,1fr)_minmax(260px,460px)_minmax(0,1fr)] items-center gap-3 shrink-0 z-40 app-drag relative transition-colors duration-300">
+      <div
+        aria-hidden
+        className="absolute inset-0 bg-[var(--am-bg-topbar)] border-b border-[var(--am-border-subtle)] pointer-events-none transition-colors duration-300"
+        style={{
+          backgroundImage:
+            'linear-gradient(90deg, rgba(var(--am-ambient-rgb), var(--am-ambient-opacity)) 0%, var(--am-header-end) 50%)',
+        }}
+      />
+
+      <audio
+        ref={deck0Ref}
+        onTimeUpdate={(e) => handleDeckTimeUpdate(0, e.currentTarget)}
+        onLoadedMetadata={(e) => handleDeckLoadedMetadata(0, e.currentTarget)}
+        onEnded={() => handleDeckEnded(0)}
+        onError={(e) => handleDeckError(0, e.currentTarget)}
+        onStalled={(e) => handleDeckStalled(0, e.currentTarget)}
+      />
+      <audio
+        ref={deck1Ref}
+        onTimeUpdate={(e) => handleDeckTimeUpdate(1, e.currentTarget)}
+        onLoadedMetadata={(e) => handleDeckLoadedMetadata(1, e.currentTarget)}
+        onEnded={() => handleDeckEnded(1)}
+        onError={(e) => handleDeckError(1, e.currentTarget)}
+        onStalled={(e) => handleDeckStalled(1, e.currentTarget)}
+      />
+
+      <div className="relative z-10 justify-self-start flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center gap-0.5 shrink-0 app-no-drag">
+          <button
+            onClick={() => void prevSong()}
+            title="上一首"
+            className="text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] am-press cursor-pointer p-1.5 rounded-md"
+          >
+            <SkipBack className="w-4 h-4 fill-current" />
+          </button>
+
+          <button
+            onClick={togglePlay}
+            disabled={!currentSong || isLoadingUrl}
+            title={isPlaying ? '暂停' : '播放'}
+            className="w-7 h-7 rounded-full hover:bg-[var(--am-bg-surface-hover)] disabled:opacity-35 text-[var(--am-text-primary)] flex items-center justify-center am-press cursor-pointer"
+          >
+            {isLoadingUrl ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : isPlaying ? (
+              <Pause className="w-[18px] h-[18px] fill-current" />
+            ) : (
+              <Play className="w-[18px] h-[18px] fill-current ml-0.5" />
+            )}
+          </button>
+
+          <button
+            onClick={() => void nextSong()}
+            title="下一首"
+            className="text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] am-press cursor-pointer p-1.5 rounded-md"
+          >
+            <SkipForward className="w-4 h-4 fill-current" />
+          </button>
+        </div>
+
+        <div className="hidden sm:flex items-center shrink-0 app-no-drag">
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.02}
+            value={volume}
+            title={`音量 ${Math.round(volume * 100)}%`}
+            onChange={(e) => setVolume(Number(e.target.value))}
+            style={{
+              background: `linear-gradient(to right, var(--am-text-muted) ${volume * 100}%, var(--am-slider-track) ${volume * 100}%)`,
+            }}
+            className="am-volume-slider w-16 md:w-20 xl:w-24 cursor-pointer"
+          />
+        </div>
+
+        <div className="relative shrink-0 app-no-drag">
+          <button
+            onClick={() => setShowQualityMenu((v) => !v)}
+            title={audioMetaLine || '切换音质'}
+            className="h-7 px-2.5 rounded-md text-[11px] font-medium border border-[var(--am-border)] bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-secondary)] am-press cursor-pointer inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+          >
+            <span>{currentQualityLabel}</span>
+            {currentSong && kbpsText && (
+              <span className="hidden xl:inline text-[10px] text-[var(--am-text-muted)] tabular-nums">
+                {kbpsText}
+              </span>
+            )}
+          </button>
+
+          {showQualityMenu && (
+            <div className="am-popover-enter origin-top-left absolute left-0 top-9 w-56 rounded-xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] py-1.5 z-50">
+              <div className="px-3 py-1 text-[11px] font-medium text-[var(--am-text-muted)]">
+                音频质量
+              </div>
+              {currentSong && audioMetaLine && (
+                <div className="mx-2 mb-1.5 px-2 py-1 rounded-md bg-[var(--am-bg-surface)] text-[10px] text-[var(--am-text-secondary)] tabular-nums">
+                  {audioMetaLine}
+                </div>
+              )}
+              {QUALITY_OPTIONS.map((opt) => {
+                const supported = !currentSong || availableQualities.includes(opt.value)
+                const isSelected = quality === opt.value
+                const isActual = Boolean(
+                  currentSong && actualLevel === opt.value && actualLevel !== quality,
+                )
+                return (
+                  <button
+                    key={opt.value}
+                    disabled={!supported}
+                    onClick={() => {
+                      if (!supported) return
+                      setShowQualityMenu(false)
+                      void setQuality(opt.value)
+                    }}
+                    className={`w-full px-3 py-1.5 text-left text-xs flex items-center justify-between transition ${
+                      supported
+                        ? 'hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-secondary)] am-press cursor-pointer'
+                        : 'text-[var(--am-text-faint)] opacity-45 cursor-not-allowed'
+                    }`}
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <span>{opt.label}</span>
+                      {opt.badge && (
+                        <span className="px-1 py-0.2 rounded text-[9px] font-bold bg-[rgba(var(--am-accent-rgb),0.2)] text-[var(--am-accent)]">
+                          {opt.badge}
+                        </span>
+                      )}
+                    </span>
+                    {!supported ? (
+                      <span className="text-[10px] text-[var(--am-text-faint)]">无音源</span>
+                    ) : isSelected ? (
+                      <Check className="w-3.5 h-3.5 text-[var(--am-accent)]" />
+                    ) : isActual ? (
+                      <span className="text-[10px] text-[var(--am-text-muted)]">当前</span>
+                    ) : null}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div
+        onClick={() => {
+          if (currentSong) onToggleLyrics()
+        }}
+        title={currentSong ? '点击展开/收起歌词' : undefined}
+        className={`relative z-10 w-full h-9 bg-[var(--am-bg-lcd)] rounded-lg border border-[var(--am-border)] flex items-center overflow-hidden app-no-drag transition ${
+          currentSong ? 'cursor-pointer hover:bg-[var(--am-bg-lcd-hover)]' : ''
+        }`}
+      >
+        {cover ? (
+          <SmoothImage
+            src={cover}
+            alt={currentSong?.name}
+            priority="high"
+            thumbSize={120}
+            wrapperClassName="w-9 h-9 shrink-0"
+            className="w-full h-full object-cover"
+          />
+        ) : (
+          <div className="w-9 h-9 bg-[var(--am-bg-surface)] flex items-center justify-center text-[var(--am-text-muted)] shrink-0">
+            <Disc3 className="w-4 h-4" />
+          </div>
+        )}
+
+        <div className="w-10 shrink-0 h-full pb-[2px] flex flex-col items-center justify-center gap-0.5 pl-1">
+          <button
+            onClick={(e) => {
+              e.stopPropagation()
+              setPlayMode(playMode === 'shuffle' ? 'sequence' : 'shuffle')
+            }}
+            title={playMode === 'shuffle' ? '随机播放：已开启' : '随机播放：已关闭'}
+            className={`p-0.5 rounded transition cursor-pointer ${
+              playMode === 'shuffle'
+                ? 'text-[var(--am-accent)]'
+                : 'text-[var(--am-text-faint)] hover:text-[var(--am-text-primary)]'
+            }`}
+          >
+            <Shuffle className="w-2.5 h-2.5" />
+          </button>
+          <span className="text-[9.5px] leading-none text-[var(--am-text-muted)] tabular-nums">
+            {currentSong ? formatTime(currentTime) : '0:00'}
+          </span>
+        </div>
+
+        <div className="flex-1 min-w-0 h-full pb-[3px] px-2 flex flex-col items-center justify-center text-center overflow-hidden">
+          <div
+            onContextMenu={(e) => {
+              if (!currentSong) return
+              const artistsText = getSongArtistList(currentSong)
+                .map((a) => a.name)
+                .filter(Boolean)
+                .join(' / ')
+              const albumName = currentSong.al?.name ?? currentSong.album?.name ?? ''
+              openCopyMenu(e, [
+                { label: '复制歌名', value: currentSong.name, toastLabel: '歌名' },
+                ...(artistsText
+                  ? [
+                      {
+                        label: '复制歌名 - 歌手',
+                        value: `${currentSong.name} - ${artistsText}`,
+                        toastLabel: '歌曲信息',
+                      },
+                    ]
+                  : []),
+                ...(albumName
+                  ? [{ label: `复制专辑「${albumName}」`, value: albumName, toastLabel: '专辑' }]
+                  : []),
+              ])
+            }}
+            className="text-[12px] leading-tight font-medium text-[var(--am-text-primary)] truncate max-w-full"
+          >
+            {currentSong ? currentSong.name : 'cTunes'}
+          </div>
+          {currentSong && (
+            <div className="w-full min-w-0 overflow-hidden text-[10px] leading-tight text-[var(--am-text-muted)] text-center">
+              <MarqueeText
+                watchKey={`${currentSong.id}-${getSongArtistList(currentSong)
+                  .map((a) => a.name)
+                  .join('/')}`}
+                fadePx={10}
+                speed={22}
+                align="center"
+                bleedLeft={false}
+                className="w-full min-w-0"
+              >
+                {getSongArtistList(currentSong).map((ar, i, arr) => {
+                  const artistsText = arr.map((a) => a.name).filter(Boolean).join(' / ')
+                  return (
+                    <span key={`${ar.id}-${i}`} className="inline-flex items-center">
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          onOpenArtist(ar.id)
+                        }}
+                        onContextMenu={(e) =>
+                          openCopyMenu(e, [
+                            { label: `复制歌手「${ar.name}」`, value: ar.name, toastLabel: '歌手' },
+                            ...(arr.length > 1
+                              ? [{ label: '复制全部歌手', value: artistsText, toastLabel: '歌手' }]
+                              : []),
+                          ])
+                        }
+                        className="hover:text-[var(--am-text-primary)] cursor-pointer transition"
+                      >
+                        {ar.name}
+                      </button>
+                      {i < arr.length - 1 && (
+                        <span className="mx-1 text-[var(--am-text-faint)]">/</span>
+                      )}
+                    </span>
+                  )
+                })}
+                {(currentSong.al?.name ?? currentSong.album?.name) && (
+                  <span className="text-[var(--am-text-faint)]">
+                    {' — '}
+                    {currentSong.al?.name ?? currentSong.album?.name}
+                  </span>
+                )}
+              </MarqueeText>
+            </div>
+          )}
+        </div>
+
+        <div className="w-10 shrink-0 h-full pb-[2px] flex flex-col items-center justify-center gap-0.5">
+          <button
+            onClick={(e) => {
+              e.stopPropagation()
+              setPlayMode(playMode === 'loop' ? 'sequence' : 'loop')
+            }}
+            title={playMode === 'loop' ? '单曲循环：已开启' : '单曲循环：已关闭'}
+            className={`p-0.5 rounded transition cursor-pointer ${
+              playMode === 'loop'
+                ? 'text-[var(--am-accent)]'
+                : 'text-[var(--am-text-faint)] hover:text-[var(--am-text-primary)]'
+            }`}
+          >
+            {playMode === 'loop' ? (
+              <Repeat1 className="w-2.5 h-2.5" />
+            ) : (
+              <Repeat className="w-2.5 h-2.5" />
+            )}
+          </button>
+          <span className="text-[9.5px] leading-none text-[var(--am-text-muted)] tabular-nums">
+            {currentSong ? `-${formatTime(Math.max(0, duration - currentTime))}` : '0:00'}
+          </span>
+        </div>
+
+        <div className="w-9 shrink-0 h-full flex items-center justify-center">
+          {currentSong && onToggleLike && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation()
+                onToggleLike()
+              }}
+              title={isLiked ? '取消喜欢' : '喜欢'}
+              className={`w-6 h-6 rounded-md inline-flex items-center justify-center transition am-press cursor-pointer ${
+                isLiked
+                  ? 'text-[var(--am-accent)]'
+                  : 'text-[var(--am-text-faint)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface)]'
+              }`}
+            >
+              <Heart className={`w-3.5 h-3.5 ${isLiked ? 'fill-current' : ''}`} />
+            </button>
+          )}
+        </div>
+
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="absolute left-9 right-0 bottom-0 h-[2px] bg-[var(--am-slider-track)]"
+        >
+          <div
+            className="h-full bg-[var(--am-accent)] transition-all duration-150 relative"
+            style={{ width: `${progressPct}%` }}
+          >
+            <span className="absolute right-0 -top-[2px] w-[2px] h-[6px] rounded-full bg-[var(--am-text-primary)]" />
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={duration || 0}
+            step={0.5}
+            value={currentTime}
+            onChange={handleSeek}
+            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+          />
+        </div>
+      </div>
+
+      <div className="z-10 justify-self-end flex items-center gap-2 min-w-0 relative">
+        <div className="flex items-center gap-1.5 min-w-0 app-no-drag">
+          <button
+            onClick={onToggleQueue}
+            title="当前播放列表"
+            className={`w-7 h-7 rounded-md border inline-flex items-center justify-center am-press cursor-pointer focus:outline-none shrink-0 transition ${
+              showQueue
+                ? 'border-transparent text-[var(--am-accent-fg)] bg-[var(--am-accent)]'
+                : 'border-[var(--am-border)] bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)]'
+            }`}
+          >
+            <ListMusic className="w-3.5 h-3.5" />
+          </button>
+
+          {onToggleListenTogether && (
+            <button
+              onClick={onToggleListenTogether}
+              title={inListenTogetherRoom ? '一起听（房间中）' : '一起听'}
+              className={`w-7 h-7 rounded-md border inline-flex items-center justify-center am-press cursor-pointer focus:outline-none shrink-0 transition ${
+                inListenTogetherRoom || showListenTogether
+                  ? 'border-transparent text-[var(--am-accent-fg)] bg-[var(--am-accent)]'
+                  : 'border-[var(--am-border)] bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)]'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5" />
+            </button>
+          )}
+
+          {window.electronAPI?.toggleDesktopLyric && onToggleDesktopLyric && (
+            <button
+              onClick={onToggleDesktopLyric}
+              title={desktopLyricOpen ? '关闭桌面歌词' : '开启桌面歌词'}
+              className={`w-7 h-7 rounded-md border inline-flex items-center justify-center text-[11px] font-semibold am-press cursor-pointer focus:outline-none shrink-0 transition ${
+                desktopLyricOpen
+                  ? 'border-transparent text-[var(--am-accent-fg)] bg-[var(--am-accent)]'
+                  : 'border-[var(--am-border)] bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)]'
+              }`}
+            >
+              词
+            </button>
+          )}
+
+          <SearchBox
+            value={searchInput}
+            onChange={onSearchInputChange}
+            onSubmitKeyword={onSearchKeyword}
+            onPlaySong={onPlaySong}
+            onOpenArtist={onOpenArtist}
+            onOpenAlbum={onOpenAlbum}
+            onOpenPlaylist={onOpenPlaylist}
+          />
+        </div>
+
+        {window.electronAPI && (
+          <div className="flex items-center gap-0.5 pl-1.5 border-l border-[var(--am-border)] shrink-0 app-no-drag">
+            <button
+              onClick={() => void window.electronAPI?.windowMinimize()}
+              title="最小化"
+              className="w-7 h-7 rounded-md inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-accent)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer transition focus:outline-none"
+            >
+              <Minus className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => void window.electronAPI?.windowToggleMaximize()}
+              title={isMaximized ? '还原' : '最大化'}
+              className="w-7 h-7 rounded-md inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-accent)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer transition focus:outline-none"
+            >
+              {isMaximized ? (
+                <Minimize2 className="w-3.5 h-3.5" />
+              ) : (
+                <Maximize2 className="w-3.5 h-3.5" />
+              )}
+            </button>
+            <button
+              onClick={() => void window.electronAPI?.windowClose()}
+              title="关闭"
+              className="w-7 h-7 rounded-md inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-white hover:bg-[var(--am-accent)] am-press cursor-pointer transition focus:outline-none"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+      </div>
+    </header>
+  )
+}

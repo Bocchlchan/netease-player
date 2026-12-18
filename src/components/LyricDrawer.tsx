@@ -1,0 +1,776 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Languages, MessageSquare, Minus, Plus, Sparkles } from 'lucide-react'
+import { getSongArtistList, getSongCover } from '../api/netease'
+import { getLiveAudioPlaybackTime, notifyAudioClockSeek } from '../core/audioReactive'
+import { findActiveLyricIndex } from '../core/lyricParser'
+import { openCopyMenu } from '../store/contextMenuStore'
+import { usePlayerStore } from '../store/playerStore'
+import { AudioSpectrum } from './AudioSpectrum'
+import { FluidBackground } from './FluidBackground'
+import { MarqueeText } from './MarqueeText'
+import { SmoothImage } from './SmoothImage'
+
+const LYRIC_DISTANCE_CLASSES = [
+  'blur-none opacity-100 scale-100',
+  'blur-[0.8px] opacity-55 scale-[0.975]',
+  'blur-[1.6px] opacity-32 scale-[0.96]',
+  'blur-[2.4px] opacity-16 scale-[0.95]',
+  'blur-none opacity-[0.045] scale-[0.94]',
+  'blur-none opacity-0 scale-[0.93] pointer-events-none',
+] as const
+
+interface LyricLayoutCache {
+  vpH: number
+  listH: number
+  centers: number[]
+}
+
+function computeLyricScrollBounds(layout: LyricLayoutCache, idx: number) {
+  const introShift = Math.min(44, layout.vpH * 0.08)
+  let baseY: number
+  if (layout.listH <= layout.vpH * 0.72) {
+    baseY = (layout.vpH - layout.listH) * 0.5 + (idx < 0 ? introShift : 0)
+  } else if (idx >= 0 && idx < layout.centers.length) {
+    baseY = layout.vpH * 0.5 - layout.centers[idx]
+  } else {
+    baseY = layout.vpH * 0.58
+  }
+  const minY = Math.min((layout.vpH - layout.listH) * 0.5, layout.vpH * 0.5 - layout.listH)
+  const maxY = Math.max((layout.vpH - layout.listH) * 0.5 + introShift, layout.vpH * 0.62)
+  return { baseY, minY, maxY }
+}
+
+interface LyricDrawerProps {
+  open: boolean
+  onClose: () => void
+  onOpenArtist: (artistId: number) => void
+  onOpenAlbum: (albumId: number) => void
+  onOpenComments?: () => void
+  onOpenSimilar?: () => void
+}
+
+export function LyricDrawer({
+  open,
+  onClose,
+  onOpenArtist,
+  onOpenAlbum,
+  onOpenComments,
+  onOpenSimilar,
+}: LyricDrawerProps) {
+  const currentSong = usePlayerStore((s) => s.currentSong)
+  const lyrics = usePlayerStore((s) => s.lyrics)
+  const isPlaying = usePlayerStore((s) => s.isPlaying)
+  const audioInfo = usePlayerStore((s) => s.audioInfo)
+  const showTranslation = usePlayerStore((s) => s.showTranslation)
+  const showRomaji = usePlayerStore((s) => s.showRomaji)
+  const lyricOffsetSec = usePlayerStore((s) => s.lyricOffsetSec)
+  const showSpectrum = usePlayerStore((s) => s.showSpectrum)
+  const setShowTranslation = usePlayerStore((s) => s.setShowTranslation)
+  const setShowRomaji = usePlayerStore((s) => s.setShowRomaji)
+  const adjustLyricOffset = usePlayerStore((s) => s.adjustLyricOffset)
+  const resetLyricOffset = usePlayerStore((s) => s.resetLyricOffset)
+  const seekTo = usePlayerStore((s) => s.seekTo)
+  const hasTranslation = lyrics.some((l) => Boolean(l.translation))
+  const hasRomaji = lyrics.some((l) => Boolean(l.romaji))
+
+  const [mounted, setMounted] = useState(open)
+  const [visible, setVisible] = useState(false)
+  const [browsingLyrics, setBrowsingLyrics] = useState(false)
+  const [activeIdx, setActiveIdx] = useState(() => {
+    const st = usePlayerStore.getState()
+    return findActiveLyricIndex(st.lyrics, getLiveAudioPlaybackTime(st.currentTime) + st.lyricOffsetSec)
+  })
+
+  const viewportRef = useRef<HTMLDivElement | null>(null)
+  const listRef = useRef<HTMLDivElement | null>(null)
+  const lineRefs = useRef<Array<HTMLDivElement | null>>([])
+  const wordSpanRefs = useRef<Array<HTMLSpanElement | null>>([])
+  const wordProgressCacheRef = useRef<number[]>([])
+  const lyricsRef = useRef(lyrics)
+  const lyricOffsetSecRef = useRef(lyricOffsetSec)
+  const activeIdxRef = useRef(activeIdx)
+  const browsingLyricsRef = useRef(false)
+  const currentYRef = useRef(0)
+  const velocityYRef = useRef(0)
+  const manualOffsetRef = useRef(0)
+  const lastWheelTimeRef = useRef(0)
+  const browsingTimerRef = useRef(0)
+  const snapNextFrameRef = useRef(true)
+  const layoutCacheRef = useRef<LyricLayoutCache>({ vpH: 0, listH: 0, centers: [] })
+
+  useEffect(() => {
+    lyricsRef.current = lyrics
+  }, [lyrics])
+
+  useEffect(() => {
+    lyricOffsetSecRef.current = lyricOffsetSec
+  }, [lyricOffsetSec])
+
+  useEffect(() => {
+    activeIdxRef.current = activeIdx
+  }, [activeIdx])
+
+  const measureLayout = useCallback(() => {
+    const viewport = viewportRef.current
+    const list = listRef.current
+    if (!viewport || !list) return
+    const vpH = viewport.clientHeight
+    const listH = list.clientHeight
+    const total = lyricsRef.current.length
+    const centers = new Array<number>(total)
+    for (let i = 0; i < total; i++) {
+      const el = lineRefs.current[i]
+      centers[i] = el ? el.offsetTop + el.clientHeight * 0.5 : 0
+    }
+    layoutCacheRef.current = {
+      vpH,
+      listH,
+      centers,
+    }
+  }, [])
+
+  const syncActiveWords = useCallback((adjTime: number, force = false) => {
+    const idx = activeIdxRef.current
+    const activeLine = idx >= 0 ? lyricsRef.current[idx] : undefined
+    const words = activeLine?.words
+    if (!words || words.length === 0) return
+    for (let wi = 0; wi < words.length; wi++) {
+      const span = wordSpanRefs.current[wi]
+      if (!span) continue
+      const w = words[wi]
+      const pct = Math.max(0, Math.min(1, (adjTime - w.start) / w.duration))
+      const prev = wordProgressCacheRef.current[wi] ?? -1
+      if (
+        force ||
+        (pct === 0 && prev !== 0) ||
+        (pct === 1 && prev !== 1) ||
+        Math.abs(pct - prev) >= 0.0012
+      ) {
+        wordProgressCacheRef.current[wi] = pct
+        span.style.setProperty('--am-wp', pct.toFixed(4))
+      }
+    }
+  }, [])
+
+  useEffect(() => {
+    if (open) {
+      const mountId = window.requestAnimationFrame(() => {
+        setMounted(true)
+        window.requestAnimationFrame(() => setVisible(true))
+      })
+      return () => window.cancelAnimationFrame(mountId)
+    }
+
+    const hideId = window.requestAnimationFrame(() => {
+      setVisible(false)
+      browsingLyricsRef.current = false
+      setBrowsingLyrics(false)
+    })
+    if (browsingTimerRef.current) {
+      window.clearTimeout(browsingTimerRef.current)
+      browsingTimerRef.current = 0
+    }
+    const timer = window.setTimeout(() => {
+      setMounted(false)
+    }, 320)
+    return () => {
+      window.cancelAnimationFrame(hideId)
+      window.clearTimeout(timer)
+    }
+  }, [open])
+
+  useEffect(() => {
+    currentYRef.current = 0
+    velocityYRef.current = 0
+    manualOffsetRef.current = 0
+    snapNextFrameRef.current = true
+    browsingLyricsRef.current = false
+    wordProgressCacheRef.current = []
+    const id = window.requestAnimationFrame(() => setBrowsingLyrics(false))
+    if (browsingTimerRef.current) {
+      window.clearTimeout(browsingTimerRef.current)
+      browsingTimerRef.current = 0
+    }
+    return () => window.cancelAnimationFrame(id)
+  }, [currentSong?.id, open])
+
+  useEffect(() => {
+    return () => {
+      if (browsingTimerRef.current) {
+        window.clearTimeout(browsingTimerRef.current)
+        browsingTimerRef.current = 0
+      }
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!open) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [open, onClose])
+
+  useLayoutEffect(() => {
+    if (!mounted) return
+    lineRefs.current.length = lyrics.length
+    const activeLine = activeIdx >= 0 ? lyrics[activeIdx] : undefined
+    wordSpanRefs.current.length = activeLine?.words?.length ?? 0
+    wordProgressCacheRef.current = []
+    measureLayout()
+    const st = usePlayerStore.getState()
+    const adjTime = getLiveAudioPlaybackTime(st.currentTime) + st.lyricOffsetSec
+    syncActiveWords(adjTime, true)
+  }, [mounted, visible, activeIdx, lyrics, showTranslation, showRomaji, lyricOffsetSec, measureLayout, syncActiveWords])
+
+  useEffect(() => {
+    if (!mounted) return
+    const viewport = viewportRef.current
+    const list = listRef.current
+    if (!viewport || !list || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => {
+      measureLayout()
+    })
+    observer.observe(viewport)
+    observer.observe(list)
+    return () => observer.disconnect()
+  }, [mounted, currentSong?.id, lyrics.length, measureLayout])
+
+  useEffect(() => {
+    if (!mounted) return
+    const syncIndexFromStore = () => {
+      const st = usePlayerStore.getState()
+      const live = getLiveAudioPlaybackTime(st.currentTime)
+      const nextIdx = findActiveLyricIndex(st.lyrics, live + st.lyricOffsetSec)
+      if (nextIdx !== activeIdxRef.current) {
+        activeIdxRef.current = nextIdx
+        wordProgressCacheRef.current = []
+        setActiveIdx(nextIdx)
+      } else {
+        syncActiveWords(live + st.lyricOffsetSec, true)
+      }
+    }
+    const rafSync = window.requestAnimationFrame(syncIndexFromStore)
+    const unsub = usePlayerStore.subscribe((st, prev) => {
+      if (
+        st.lyrics !== prev.lyrics ||
+        st.lyricOffsetSec !== prev.lyricOffsetSec ||
+        st.trackEpoch !== prev.trackEpoch ||
+        (!st.isPlaying && st.currentTime !== prev.currentTime)
+      ) {
+        if (st.trackEpoch !== prev.trackEpoch || st.lyrics !== prev.lyrics) {
+          snapNextFrameRef.current = true
+          currentYRef.current = 0
+          velocityYRef.current = 0
+          manualOffsetRef.current = 0
+          wordProgressCacheRef.current = []
+        }
+        const live = getLiveAudioPlaybackTime(st.currentTime)
+        const nextIdx = findActiveLyricIndex(st.lyrics, live + st.lyricOffsetSec)
+        if (nextIdx !== activeIdxRef.current) {
+          activeIdxRef.current = nextIdx
+          wordProgressCacheRef.current = []
+          setActiveIdx(nextIdx)
+        } else {
+          syncActiveWords(live + st.lyricOffsetSec, true)
+        }
+      }
+    })
+    return () => {
+      window.cancelAnimationFrame(rafSync)
+      unsub()
+    }
+  }, [mounted, syncActiveWords])
+
+  useEffect(() => {
+    if (!mounted) return
+
+    let rafId = 0
+    let lastTime = performance.now()
+    let lastAppliedY = Number.NaN
+    let lastListEl: HTMLDivElement | null = null
+    let active = true
+
+    const stopLoop = () => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId)
+        rafId = 0
+      }
+    }
+
+    const tick = (now: number) => {
+      rafId = 0
+      if (!active || document.hidden) return
+      const dt = Math.min(0.05, Math.max(0.0001, (now - lastTime) / 1000))
+      lastTime = now
+
+      const st = usePlayerStore.getState()
+      const liveTime = getLiveAudioPlaybackTime(st.currentTime, now)
+      const adjTime = liveTime + lyricOffsetSecRef.current
+      const nextIdx = findActiveLyricIndex(lyricsRef.current, adjTime)
+      if (nextIdx !== activeIdxRef.current) {
+        activeIdxRef.current = nextIdx
+        wordProgressCacheRef.current = []
+        setActiveIdx(nextIdx)
+      }
+      syncActiveWords(adjTime, false)
+
+      const list = listRef.current
+      const layout = layoutCacheRef.current
+
+      if (list && layout.vpH > 0) {
+        if (list !== lastListEl) {
+          lastListEl = list
+          lastAppliedY = Number.NaN
+          snapNextFrameRef.current = true
+          measureLayout()
+        }
+
+        const isBrowsing = now - lastWheelTimeRef.current <= 900
+        if (!isBrowsing && manualOffsetRef.current !== 0) {
+          manualOffsetRef.current *= Math.exp(-12 * dt)
+          if (Math.abs(manualOffsetRef.current) < 0.4) manualOffsetRef.current = 0
+        }
+
+        const idx = activeIdxRef.current
+        const { baseY, minY, maxY } = computeLyricScrollBounds(layout, idx)
+        const targetY = Math.max(minY, Math.min(maxY, baseY + manualOffsetRef.current))
+
+        if (snapNextFrameRef.current || Number.isNaN(lastAppliedY)) {
+          currentYRef.current = targetY
+          velocityYRef.current = 0
+          snapNextFrameRef.current = false
+        } else {
+          const omega = isBrowsing ? 22 : 10.5
+          const disp = currentYRef.current - targetY
+          const vel = velocityYRef.current
+          const exp = Math.exp(-omega * dt)
+          const nextDisp = (disp + (vel + omega * disp) * dt) * exp
+          const nextVel = (vel - omega * (vel + omega * disp) * dt) * exp
+          if (Math.abs(nextDisp) < 0.04 && Math.abs(nextVel) < 0.4) {
+            currentYRef.current = targetY
+            velocityYRef.current = 0
+          } else {
+            currentYRef.current = targetY + nextDisp
+            velocityYRef.current = nextVel
+          }
+        }
+
+        if (Number.isNaN(lastAppliedY) || Math.abs(currentYRef.current - lastAppliedY) > 0.02) {
+          lastAppliedY = currentYRef.current
+          list.style.transform = `translate3d(0, ${currentYRef.current.toFixed(2)}px, 0)`
+        }
+      }
+
+      if (active && !document.hidden) {
+        rafId = window.requestAnimationFrame(tick)
+      }
+    }
+
+    const startLoop = (snapOnResume = false) => {
+      if (!active || document.hidden || rafId) return
+      if (snapOnResume) {
+        snapNextFrameRef.current = true
+      }
+      lastTime = performance.now()
+      rafId = window.requestAnimationFrame(tick)
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        stopLoop()
+      } else {
+        const latestState = usePlayerStore.getState()
+        const live = getLiveAudioPlaybackTime(latestState.currentTime)
+        const nextIdx = findActiveLyricIndex(latestState.lyrics, live + latestState.lyricOffsetSec)
+        if (nextIdx !== activeIdxRef.current) {
+          activeIdxRef.current = nextIdx
+          wordProgressCacheRef.current = []
+          setActiveIdx(nextIdx)
+        }
+        if (performance.now() - lastWheelTimeRef.current > 900) {
+          manualOffsetRef.current = 0
+        }
+        measureLayout()
+        startLoop(true)
+      }
+    }
+
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    startLoop()
+    return () => {
+      active = false
+      stopLoop()
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+    }
+  }, [mounted, measureLayout, syncActiveWords])
+
+  if (!mounted || !currentSong) return null
+
+  const cover = getSongCover(currentSong, '400y400')
+  const songArtists = getSongArtistList(currentSong)
+  const artistsText = songArtists.map((a) => a.name).filter(Boolean).join(' / ')
+  const albumName = currentSong.al?.name ?? currentSong.album?.name ?? ''
+
+  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    lastWheelTimeRef.current = performance.now()
+    manualOffsetRef.current -= e.deltaY
+    const layout = layoutCacheRef.current
+    if (layout.vpH > 0) {
+      if (layout.listH > layout.vpH * 0.72) {
+        if (!browsingLyricsRef.current) {
+          browsingLyricsRef.current = true
+          setBrowsingLyrics(true)
+        }
+        if (browsingTimerRef.current) window.clearTimeout(browsingTimerRef.current)
+        browsingTimerRef.current = window.setTimeout(() => {
+          browsingLyricsRef.current = false
+          setBrowsingLyrics(false)
+          browsingTimerRef.current = 0
+        }, 900)
+      }
+      const idx = activeIdxRef.current
+      const { baseY, minY, maxY } = computeLyricScrollBounds(layout, idx)
+      manualOffsetRef.current = Math.max(
+        minY - baseY,
+        Math.min(maxY - baseY, manualOffsetRef.current),
+      )
+    } else {
+      manualOffsetRef.current = Math.max(-1200, Math.min(1200, manualOffsetRef.current))
+    }
+  }
+
+  return (
+    <div
+      className={`am-lyric-surface fixed inset-0 top-[50px] py-6 z-30 bg-[#121214] overflow-hidden flex flex-col transition-opacity duration-300 ease-out will-change-[opacity] ${
+        visible
+          ? 'opacity-100'
+          : 'opacity-0 pointer-events-none'
+      }`}
+    >
+      <FluidBackground coverUrl={cover} isPlaying={isPlaying} />
+      <div className="absolute inset-0 bg-gradient-to-b from-black/15 via-black/22 to-black/45 pointer-events-none" />
+
+      <div className="group absolute top-3 right-5 z-20 pt-1 pb-6 pl-16 flex justify-end">
+        <div className="inline-flex items-center gap-0.5 p-1 rounded-full bg-white/[0.06] backdrop-blur-md border border-white/[0.08] opacity-0 group-hover:opacity-100 transition-opacity duration-300">
+          {onOpenSimilar && (
+            <button
+              onClick={onOpenSimilar}
+              title="相似歌曲与歌单推荐"
+              className="h-7 px-2.5 rounded-full inline-flex items-center gap-1 text-[11px] font-medium am-press cursor-pointer transition text-white/55 hover:text-white/95 hover:bg-white/[0.06] focus:outline-none"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>相似</span>
+            </button>
+          )}
+          {onOpenComments && (
+            <button
+              onClick={onOpenComments}
+              title="查看评论"
+              className="h-7 px-2.5 rounded-full inline-flex items-center gap-1 text-[11px] font-medium am-press cursor-pointer transition text-white/55 hover:text-white/95 hover:bg-white/[0.06] focus:outline-none"
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+              <span>评论</span>
+            </button>
+          )}
+          {hasTranslation && (
+            <button
+              onClick={() => setShowTranslation(!showTranslation)}
+              title={showTranslation ? '关闭歌词翻译' : '开启歌词翻译'}
+              className={`h-7 px-2.5 rounded-full inline-flex items-center gap-1 text-[11px] font-medium am-press cursor-pointer transition focus:outline-none ${
+                showTranslation
+                  ? 'bg-white/[0.16] text-white'
+                  : 'text-white/55 hover:text-white/95 hover:bg-white/[0.06]'
+              }`}
+            >
+              <Languages className="w-3.5 h-3.5" />
+              <span>译</span>
+            </button>
+          )}
+          {hasRomaji && (
+            <button
+              onClick={() => setShowRomaji(!showRomaji)}
+              title={showRomaji ? '关闭罗马音' : '开启罗马音'}
+              className={`h-7 px-2.5 rounded-full inline-flex items-center text-[11px] font-medium am-press cursor-pointer transition focus:outline-none ${
+                showRomaji
+                  ? 'bg-white/[0.16] text-white'
+                  : 'text-white/55 hover:text-white/95 hover:bg-white/[0.06]'
+              }`}
+            >
+              音
+            </button>
+          )}
+          {lyrics.length > 0 && (
+            <div className="inline-flex items-center gap-0.5 pl-1 ml-0.5 border-l border-white/10">
+              <button
+                onClick={() => adjustLyricOffset(-0.5)}
+                title="歌词延后 0.5 秒"
+                className="w-6 h-6 rounded-full inline-flex items-center justify-center text-white/55 hover:text-white hover:bg-white/[0.08] cursor-pointer"
+              >
+                <Minus className="w-3 h-3" />
+              </button>
+              <button
+                onClick={resetLyricOffset}
+                title="点击重置歌词时间偏移"
+                className="px-1.5 h-6 rounded-full text-[10px] font-mono tabular-nums text-white/70 hover:text-white hover:bg-white/[0.08] cursor-pointer"
+              >
+                {lyricOffsetSec === 0
+                  ? '0.0s'
+                  : `${lyricOffsetSec > 0 ? '+' : ''}${lyricOffsetSec.toFixed(1)}s`}
+              </button>
+              <button
+                onClick={() => adjustLyricOffset(0.5)}
+                title="歌词提前 0.5 秒"
+                className="w-6 h-6 rounded-full inline-flex items-center justify-center text-white/55 hover:text-white hover:bg-white/[0.08] cursor-pointer"
+              >
+                <Plus className="w-3 h-3" />
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div
+        className={`relative z-10 flex-1 min-h-0 max-w-[1560px] w-full mx-auto py-4 flex flex-col md:flex-row items-center justify-center md:justify-evenly gap-6 md:gap-0 overflow-hidden transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          visible ? 'translate-y-0' : 'translate-y-4'
+        }`}
+      >
+        <div className="w-[clamp(210px,min(30vw,42vh),400px)] shrink-0 flex flex-col items-center md:items-start text-center md:text-left">
+          {cover && (
+            <SmoothImage
+              src={cover}
+              alt={currentSong.name}
+              priority="high"
+              wrapperClassName={`w-full aspect-square rounded-[clamp(14px,1.8vw,22px)] shadow-[0_26px_68px_rgba(0,0,0,0.58)] ring-1 ring-white/15 mb-[clamp(16px,2.4vh,26px)] transition-[transform,scale,opacity] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                isPlaying ? 'scale-100' : 'scale-[0.94] opacity-85'
+              }`}
+              className="w-full h-full object-cover"
+            />
+          )}
+          <div
+            onContextMenu={(e) =>
+              openCopyMenu(e, [
+                { label: '复制歌名', value: currentSong.name, toastLabel: '歌名' },
+                ...(artistsText
+                  ? [
+                      {
+                        label: '复制歌名 - 歌手',
+                        value: `${currentSong.name} - ${artistsText}`,
+                        toastLabel: '歌曲信息',
+                      },
+                    ]
+                  : []),
+              ])
+            }
+            className="w-full"
+          >
+            <MarqueeText
+              watchKey={`${currentSong.id}-${currentSong.name}`}
+              align="center-md-left"
+              fadePx={18}
+              className="w-full text-[clamp(20px,2vw,28px)] font-bold text-white tracking-tight leading-tight"
+            >
+              {currentSong.name}
+            </MarqueeText>
+          </div>
+          <MarqueeText
+            watchKey={`${currentSong.id}-${artistsText}-${albumName}`}
+            align="center-md-left"
+            fadePx={18}
+            speed={26}
+            className="w-full text-[clamp(13px,1.15vw,16px)] text-white/65 mt-1.5"
+          >
+            {songArtists.map((ar, i, arr) => (
+              <span key={`${ar.id}-${i}`} className="inline-flex items-center">
+                <button
+                  onClick={() => {
+                    onClose()
+                    onOpenArtist(ar.id)
+                  }}
+                  onContextMenu={(e) =>
+                    openCopyMenu(e, [
+                      { label: `复制歌手「${ar.name}」`, value: ar.name, toastLabel: '歌手' },
+                      ...(arr.length > 1
+                        ? [{ label: '复制全部歌手', value: artistsText, toastLabel: '歌手' }]
+                        : []),
+                    ])
+                  }
+                  className="hover:text-white cursor-pointer transition"
+                >
+                  {ar.name}
+                </button>
+                {i < arr.length - 1 && <span className="mx-1 text-white/45">/</span>}
+              </span>
+            ))}
+            {(currentSong.al?.id || currentSong.album?.id) && (
+              <>
+                <span className="mx-1.5 text-white/30">·</span>
+                <button
+                  onClick={() => {
+                    const albumId = currentSong.al?.id ?? currentSong.album?.id
+                    if (albumId) {
+                      onClose()
+                      onOpenAlbum(albumId)
+                    }
+                  }}
+                  onContextMenu={(e) =>
+                    openCopyMenu(e, [
+                      { label: `复制专辑「${albumName}」`, value: albumName, toastLabel: '专辑' },
+                    ])
+                  }
+                  className="hover:text-white cursor-pointer transition"
+                >
+                  {albumName}
+                </button>
+              </>
+            )}
+          </MarqueeText>
+          {audioInfo && audioInfo.br > 0 && (
+            <div className="mt-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.08] border border-white/[0.1] text-[11px] font-medium text-white/75 tracking-wide tabular-nums">
+              {[
+                audioInfo.type || null,
+                `${Math.round(audioInfo.br / 1000)} kbps`,
+                audioInfo.sr > 0 ? `${Number((audioInfo.sr / 1000).toFixed(1))} kHz` : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </div>
+          )}
+          {showSpectrum && <AudioSpectrum isPlaying={isPlaying} />}
+        </div>
+
+        <div className="w-[min(86vw,500px)] md:w-[clamp(280px,36vw,480px)] h-full max-h-[min(78vh,680px)] shrink-0 flex items-center justify-center min-h-0">
+          {lyrics.length === 0 ? (
+            <p className="text-white/55 text-[clamp(18px,1.8vw,24px)] font-medium tracking-wide text-center [text-shadow:0_2px_12px_rgba(0,0,0,0.4)]">
+              暂无歌词
+            </p>
+          ) : (
+            <div
+              ref={viewportRef}
+              onWheel={handleWheel}
+              className="relative w-full h-full overflow-hidden text-center md:text-left"
+              style={{
+                contain: 'layout style',
+                maskImage:
+                  'linear-gradient(to bottom, transparent 0%, transparent 5%, rgba(0, 0, 0, 0.35) 16%, black 28%, black 72%, rgba(0, 0, 0, 0.35) 84%, transparent 95%, transparent 100%)',
+                WebkitMaskImage:
+                  'linear-gradient(to bottom, transparent 0%, transparent 5%, rgba(0, 0, 0, 0.35) 16%, black 28%, black 72%, rgba(0, 0, 0, 0.35) 84%, transparent 95%, transparent 100%)',
+              }}
+            >
+              <div
+                ref={listRef}
+                className={`px-3 py-3 will-change-transform transform-gpu flex flex-col gap-[clamp(18px,2.8vh,30px)] ${
+                  browsingLyrics ? 'am-lyric-browsing' : ''
+                }`}
+              >
+                {lyrics.map((line, idx) => {
+                  const dist = activeIdx >= 0 ? Math.abs(idx - activeIdx) : idx + 2
+                  const active = idx === activeIdx
+                  const hasWords = Boolean(active && line.words && line.words.length > 0)
+                  const stateCls = active
+                    ? LYRIC_DISTANCE_CLASSES[0]
+                    : browsingLyrics
+                      ? 'blur-none opacity-75 scale-100'
+                      : LYRIC_DISTANCE_CLASSES[Math.min(dist, LYRIC_DISTANCE_CLASSES.length - 1)]
+                  const nearFocus = browsingLyrics || active || dist <= 3
+
+                  return (
+                    <div
+                      key={`${line.time}-${idx}`}
+                      ref={(el) => {
+                        lineRefs.current[idx] = el
+                      }}
+                      onClick={() => {
+                        const targetTime = Math.max(0, line.time - lyricOffsetSec)
+                        manualOffsetRef.current = 0
+                        velocityYRef.current = 0
+                        browsingLyricsRef.current = false
+                        setBrowsingLyrics(false)
+                        if (browsingTimerRef.current) {
+                          window.clearTimeout(browsingTimerRef.current)
+                          browsingTimerRef.current = 0
+                        }
+                        wordProgressCacheRef.current = []
+                        notifyAudioClockSeek(targetTime)
+                        seekTo(targetTime)
+                      }}
+                      onContextMenu={(e) =>
+                        openCopyMenu(e, [
+                          { label: '复制本句歌词', value: line.text, toastLabel: '歌词' },
+                          ...(line.translation
+                            ? [
+                                {
+                                  label: '复制原文 + 翻译',
+                                  value: `${line.text}\n${line.translation}`,
+                                  toastLabel: '歌词与翻译',
+                                },
+                              ]
+                            : []),
+                          {
+                            label: '复制歌词及出处',
+                            value: `「${line.text}」—— ${currentSong.name} / ${artistsText}`,
+                            toastLabel: '歌词出处',
+                          },
+                        ])
+                      }
+                      className={`cursor-pointer origin-center md:origin-left am-lyric-line ${
+                        nearFocus ? 'transform-gpu' : ''
+                      } ${
+                        !browsingLyrics && !active && dist <= 3
+                          ? 'hover:!blur-none hover:opacity-90 hover:scale-100'
+                          : ''
+                      } ${stateCls}`}
+                    >
+                      <p
+                        className={`text-[clamp(20px,2.15vw,30px)] font-bold text-white leading-[1.3] tracking-[-0.015em] ${
+                          hasWords
+                            ? ''
+                            : active
+                              ? '[text-shadow:0_2px_14px_rgba(0,0,0,0.46)]'
+                              : '[text-shadow:0_2px_10px_rgba(0,0,0,0.36)]'
+                        }`}
+                      >
+                        {hasWords
+                          ? line.words!.map((w, wi) => (
+                              <span
+                                key={`${idx}-${wi}`}
+                                ref={(el) => {
+                                  wordSpanRefs.current[wi] = el
+                                }}
+                                className="am-karaoke-word"
+                              >
+                                {w.text}
+                              </span>
+                            ))
+                          : line.text}
+                      </p>
+                      {showRomaji && line.romaji && (
+                        <p
+                          className={`text-[clamp(12px,1vw,14px)] font-normal mt-1 leading-snug tracking-wide ${
+                            active ? 'text-white/65' : 'text-white/45'
+                          }`}
+                        >
+                          {line.romaji}
+                        </p>
+                      )}
+                      {showTranslation && line.translation && (
+                        <p
+                          className={`text-[clamp(13px,1.1vw,16px)] font-medium mt-1.5 leading-snug [text-shadow:0_1px_10px_rgba(0,0,0,0.4)] ${
+                            active ? 'text-white/75' : 'text-white/60'
+                          }`}
+                        >
+                          {line.translation}
+                        </p>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}

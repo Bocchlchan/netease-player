@@ -1,0 +1,411 @@
+interface DeckChain {
+  audio: HTMLAudioElement
+  source: MediaElementAudioSourceNode
+  highpass: BiquadFilterNode
+  gain: GainNode
+}
+
+let audioCtx: AudioContext | null = null
+let analyser: AnalyserNode | null = null
+const deckChains: [DeckChain | null, DeckChain | null] = [null, null]
+let freqData: Uint8Array<ArrayBuffer> | null = null
+let rollingPeak = 0.45
+let rollingFloor = 0.12
+let rollingSpectrumPeak = 0.78
+let scratchRawLevels = new Float32Array(64)
+let playbackActive = false
+let stateChangeListenerBound = false
+const registeredDecks: [HTMLAudioElement | null, HTMLAudioElement | null] = [null, null]
+let activeAudioDeckIndex: 0 | 1 = 0
+let clockAudioRef: HTMLAudioElement | null = null
+let clockAnchorRaw = 0
+let clockAnchorPerf = 0
+let clockLastTickPerf = 0
+let clockEstimated = 0
+let clockInitialized = false
+
+export function registerAudioDecks(
+  audio0: HTMLAudioElement | null,
+  audio1: HTMLAudioElement | null,
+  activeDeck: 0 | 1,
+): void {
+  registeredDecks[0] = audio0
+  registeredDecks[1] = audio1
+  activeAudioDeckIndex = activeDeck
+}
+
+export function setActiveAudioDeck(activeDeck: 0 | 1): void {
+  if (activeAudioDeckIndex !== activeDeck) {
+    activeAudioDeckIndex = activeDeck
+    clockInitialized = false
+  }
+}
+
+export function notifyAudioClockSeek(timeSec: number): void {
+  const safe = Number.isFinite(timeSec) ? Math.max(0, timeSec) : 0
+  const now = performance.now()
+  clockAnchorRaw = safe
+  clockAnchorPerf = now
+  clockLastTickPerf = now
+  clockEstimated = safe
+  clockInitialized = true
+}
+
+export function getLiveAudioPlaybackTime(fallbackTime: number, now = performance.now()): number {
+  const audio = registeredDecks[activeAudioDeckIndex] ?? deckChains[activeAudioDeckIndex]?.audio ?? null
+  if (!audio || !Number.isFinite(audio.currentTime) || audio.readyState === 0) {
+    clockInitialized = false
+    return fallbackTime
+  }
+
+  const raw = audio.currentTime
+  if (audio.paused || audio.ended || !playbackActive) {
+    clockAudioRef = audio
+    clockAnchorRaw = raw
+    clockAnchorPerf = now
+    clockLastTickPerf = now
+    clockEstimated = raw
+    clockInitialized = true
+    return raw
+  }
+
+  if (clockAudioRef !== audio || !clockInitialized || Math.abs(raw - clockEstimated) > 0.14) {
+    clockAudioRef = audio
+    clockAnchorRaw = raw
+    clockAnchorPerf = now
+    clockLastTickPerf = now
+    clockEstimated = raw
+    clockInitialized = true
+    return raw
+  }
+
+  if (Math.abs(raw - clockAnchorRaw) > 0.0005) {
+    clockAnchorRaw = raw
+    clockAnchorPerf = now
+  }
+
+  const dt = Math.min(0.05, Math.max(0, (now - clockLastTickPerf) / 1000))
+  clockLastTickPerf = now
+  const rate = Number.isFinite(audio.playbackRate) && audio.playbackRate > 0 ? audio.playbackRate : 1
+  const target = clockAnchorRaw + ((now - clockAnchorPerf) / 1000) * rate
+  let next = clockEstimated + dt * rate
+  next += (target - next) * Math.min(1, dt * 8)
+  clockEstimated = Math.max(clockEstimated, next)
+  return clockEstimated
+}
+
+export function setPlaybackActive(active: boolean): void {
+  playbackActive = active
+  if (active && audioCtx && audioCtx.state === 'suspended') {
+    void audioCtx.resume().catch(() => {})
+  }
+}
+
+export async function resumeAudioContext(): Promise<boolean> {
+  if (!audioCtx) return false
+  if (audioCtx.state === 'suspended') {
+    try {
+      await audioCtx.resume()
+    } catch {
+      return false
+    }
+  }
+  return audioCtx.state === 'running'
+}
+
+function ensureMixerContext(): boolean {
+  try {
+    const Ctx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
+    if (!Ctx) return false
+
+    if (!audioCtx) {
+      audioCtx = new Ctx()
+      stateChangeListenerBound = false
+    }
+    if (!stateChangeListenerBound) {
+      stateChangeListenerBound = true
+      audioCtx.addEventListener('statechange', () => {
+        if (playbackActive && audioCtx && audioCtx.state === 'suspended') {
+          void audioCtx.resume().catch(() => {})
+        }
+      })
+    }
+    if (audioCtx.state === 'suspended') {
+      void audioCtx.resume().catch(() => {})
+    }
+    if (!analyser) {
+      analyser = audioCtx.createAnalyser()
+      analyser.fftSize = 4096
+      analyser.minDecibels = -85
+      analyser.maxDecibels = -12
+      analyser.smoothingTimeConstant = 0.48
+      analyser.connect(audioCtx.destination)
+      freqData = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount))
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
+function attachDeck(index: 0 | 1, audio: HTMLAudioElement, initialGain: number): boolean {
+  if (!audioCtx || !analyser) return false
+  const existing = deckChains[index]
+  if (existing && existing.audio === audio) return true
+
+  try {
+    const source = audioCtx.createMediaElementSource(audio)
+    const highpass = audioCtx.createBiquadFilter()
+    highpass.type = 'highpass'
+    highpass.frequency.value = 18
+    highpass.Q.value = 0.55
+
+    const gain = audioCtx.createGain()
+    gain.gain.value = initialGain
+
+    source.connect(highpass)
+    highpass.connect(gain)
+    gain.connect(analyser)
+
+    deckChains[index] = { audio, source, highpass, gain }
+    return true
+  } catch {
+    return false
+  }
+}
+
+export function attachDualAudioMixer(
+  audio0: HTMLAudioElement,
+  audio1: HTMLAudioElement,
+  activeDeck: 0 | 1 = 0,
+): boolean {
+  registerAudioDecks(audio0, audio1, activeDeck)
+  if (!ensureMixerContext()) return false
+  const ok0 = attachDeck(0, audio0, activeDeck === 0 ? 1 : 0)
+  const ok1 = attachDeck(1, audio1, activeDeck === 1 ? 1 : 0)
+  return ok0 && ok1
+}
+
+export function cancelMixAutomation(deckIndex: 0 | 1): boolean {
+  const chain = deckChains[deckIndex]
+  if (!chain || !audioCtx) return false
+  const now = audioCtx.currentTime
+  chain.gain.gain.cancelScheduledValues(now)
+  chain.highpass.frequency.cancelScheduledValues(now)
+  return true
+}
+
+export function scheduleMixAutomation(
+  outgoingDeck: 0 | 1,
+  incomingDeck: 0 | 1,
+  durationSec: number,
+): boolean {
+  const outChain = deckChains[outgoingDeck]
+  const inChain = deckChains[incomingDeck]
+  if (!outChain || !inChain || !audioCtx) return false
+
+  try {
+    const safeDuration = Math.max(0.05, durationSec)
+    const now = audioCtx.currentTime
+    const steps = 128
+    const outGainCurve = new Float32Array(steps)
+    const inGainCurve = new Float32Array(steps)
+    const outHpCurve = new Float32Array(steps)
+    const inHpCurve = new Float32Array(steps)
+
+    for (let i = 0; i < steps; i++) {
+      const p = i / (steps - 1)
+      outGainCurve[i] = Math.cos(p * Math.PI * 0.5)
+      inGainCurve[i] = Math.sin(p * Math.PI * 0.5)
+      const outHpProgress = Math.max(0, Math.min(1, (p - 0.2) / 0.65))
+      outHpCurve[i] = 18 + Math.pow(outHpProgress, 1.4) * 220
+      const inHpProgress = Math.max(0, Math.min(1, (p - 0.1) / 0.55))
+      inHpCurve[i] = 200 - Math.pow(inHpProgress, 0.85) * 182
+    }
+    outGainCurve[steps - 1] = 0
+    inGainCurve[steps - 1] = 1
+    outHpCurve[steps - 1] = 238
+    inHpCurve[steps - 1] = 18
+
+    outChain.gain.gain.cancelScheduledValues(now)
+    outChain.highpass.frequency.cancelScheduledValues(now)
+    inChain.gain.gain.cancelScheduledValues(now)
+    inChain.highpass.frequency.cancelScheduledValues(now)
+
+    outChain.gain.gain.setValueCurveAtTime(outGainCurve, now, safeDuration)
+    outChain.highpass.frequency.setValueCurveAtTime(outHpCurve, now, safeDuration)
+    inChain.gain.gain.setValueCurveAtTime(inGainCurve, now, safeDuration)
+    inChain.highpass.frequency.setValueCurveAtTime(inHpCurve, now, safeDuration)
+    return true
+  } catch {
+    return false
+  }
+}
+
+export function setDeckMixParams(
+  deckIndex: 0 | 1,
+  gainValue: number,
+  highpassHz = 18,
+): boolean {
+  const chain = deckChains[deckIndex]
+  if (!chain || !audioCtx) return false
+  const now = audioCtx.currentTime
+  const clampedGain = Math.max(0, Math.min(1, gainValue))
+  const clampedHz = Math.max(18, Math.min(1200, highpassHz))
+  chain.gain.gain.cancelScheduledValues(now)
+  chain.highpass.frequency.cancelScheduledValues(now)
+  chain.gain.gain.setTargetAtTime(clampedGain, now, 0.015)
+  chain.highpass.frequency.setTargetAtTime(clampedHz, now, 0.02)
+  return true
+}
+
+export function getOutputEnergy(): number {
+  if (!analyser || !freqData || !audioCtx || audioCtx.state !== 'running') {
+    if (audioCtx && audioCtx.state === 'suspended' && playbackActive) {
+      void audioCtx.resume().catch(() => {})
+    }
+    return 1
+  }
+  analyser.getByteFrequencyData(freqData)
+
+  const nyquist = (audioCtx.sampleRate || 48000) / 2
+  const binCount = freqData.length
+  const minBin = Math.max(1, Math.floor((45 / nyquist) * binCount))
+  const maxBin = Math.min(binCount, Math.max(minBin + 4, Math.ceil((6000 / nyquist) * binCount)))
+
+  let sumSq = 0
+  let count = 0
+  for (let i = minBin; i < maxBin; i++) {
+    const v = freqData[i] / 255
+    sumSq += v * v
+    count += 1
+  }
+  return count > 0 ? Math.sqrt(sumSq / count) : 1
+}
+
+export function getBassEnergy(): number {
+  if (!analyser || !freqData || !audioCtx) return 0
+  if (audioCtx.state === 'suspended') {
+    void audioCtx.resume()
+  }
+  analyser.getByteFrequencyData(freqData)
+
+  const nyquist = (audioCtx.sampleRate || 48000) / 2
+  const binCount = freqData.length
+  const minBin = Math.max(1, Math.floor((35 / nyquist) * binCount))
+  const maxBin = Math.min(binCount, Math.max(minBin + 2, Math.ceil((220 / nyquist) * binCount)))
+
+  let weightedSum = 0
+  let weightTotal = 0
+  for (let i = minBin; i < maxBin; i++) {
+    const t = (i - minBin) / Math.max(1, maxBin - minBin)
+    const w = 1.8 - t * 0.8
+    weightedSum += freqData[i] * w
+    weightTotal += w
+  }
+
+  if (weightTotal === 0) return 0
+  const raw = weightedSum / (weightTotal * 255)
+  if (raw <= 0.001) return 0
+
+  rollingPeak = Math.max(raw, rollingPeak * 0.992, 0.28)
+  rollingFloor = Math.min(raw, rollingFloor * 0.995 + raw * 0.005)
+  const span = Math.max(0.12, rollingPeak - rollingFloor)
+  const norm = (raw - rollingFloor) / span
+  return Math.max(0, Math.min(1, Math.pow(norm, 1.45)))
+}
+
+function sampleBandLevel(
+  bins: Uint8Array,
+  binCount: number,
+  nyquist: number,
+  f0: number,
+  f1: number,
+): number {
+  const p0 = (f0 / nyquist) * binCount
+  const p1 = (f1 / nyquist) * binCount
+
+  if (p1 - p0 < 1.25) {
+    const pCenter = (p0 + p1) * 0.5
+    const lo = Math.max(0, Math.min(binCount - 1, Math.floor(pCenter)))
+    const hi = Math.min(binCount - 1, lo + 1)
+    const frac = Math.max(0, Math.min(1, pCenter - lo))
+    return (bins[lo] * (1 - frac) + bins[hi] * frac) / 255
+  }
+
+  const idx0 = Math.max(0, Math.min(binCount - 1, Math.floor(p0)))
+  const idx1 = Math.max(idx0 + 1, Math.min(binCount, Math.ceil(p1)))
+  let sum = 0
+  let peak = 0
+  for (let b = idx0; b < idx1; b++) {
+    const v = bins[b]
+    sum += v
+    if (v > peak) peak = v
+  }
+  const mean = sum / Math.max(1, idx1 - idx0)
+  return (peak * 0.65 + mean * 0.35) / 255
+}
+
+export function fillSpectrumBars(out: Float32Array): void {
+  if (!analyser || !freqData || !audioCtx) {
+    out.fill(0)
+    return
+  }
+  if (audioCtx.state === 'suspended') {
+    void audioCtx.resume()
+  }
+  analyser.getByteFrequencyData(freqData)
+
+  const nyquist = (audioCtx.sampleRate || 48000) / 2
+  const binCount = freqData.length
+  const minFreq = 50
+  const maxFreq = Math.min(14500, nyquist * 0.85)
+  const ratio = maxFreq / minFreq
+  const count = out.length
+  if (scratchRawLevels.length < count) {
+    scratchRawLevels = new Float32Array(count)
+  }
+
+  const rawLevels = scratchRawLevels
+  let frameMax = 0
+  for (let i = 0; i < count; i++) {
+    const f0 = minFreq * Math.pow(ratio, i / count)
+    const f1 = minFreq * Math.pow(ratio, (i + 1) / count)
+    const bandU = sampleBandLevel(freqData, binCount, nyquist, f0, f1)
+    rawLevels[i] = bandU
+    if (bandU > frameMax) frameMax = bandU
+  }
+
+  if (frameMax <= 0.03) {
+    out.fill(0)
+    return
+  }
+
+  rollingSpectrumPeak = Math.max(frameMax, rollingSpectrumPeak * 0.994, 0.52)
+  const normScale = Math.min(1.35, 0.92 / rollingSpectrumPeak)
+  const denom = Math.max(1, count - 1)
+  const noiseGate = 0.05
+
+  for (let i = 0; i < count; i++) {
+    const bandU = rawLevels[i]
+    if (bandU <= noiseGate) {
+      rawLevels[i] = 0
+      continue
+    }
+
+    const t = i / denom
+    const gated = Math.min(1, ((bandU - noiseGate) / (1 - noiseGate)) * normScale)
+    const tiltGain = 0.82 + Math.pow(t, 0.82) * 1.18
+    const gamma = 1.32 - t * 0.42
+    rawLevels[i] = Math.max(0, Math.min(1, Math.pow(Math.min(1, gated * tiltGain), gamma)))
+  }
+
+  for (let i = 0; i < count; i++) {
+    const prev = rawLevels[Math.max(0, i - 1)]
+    const curr = rawLevels[i]
+    const next = rawLevels[Math.min(count - 1, i + 1)]
+    out[i] = prev * 0.08 + curr * 0.84 + next * 0.08
+  }
+}

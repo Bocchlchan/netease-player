@@ -1,0 +1,370 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "PingFang SC";
+  src: url("./assets/fonts/PingFangSC-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "PingFang SC";
+  src: url("./assets/fonts/PingFangSC-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "PingFang SC";
+  src: url("./assets/fonts/PingFangSC-Semibold.woff2") format("woff2");
+  font-weight: 600 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@theme {
+  --font-sans: "PingFang SC", -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Microsoft YaHei", sans-serif;
+}
+
+:root,
+:root[data-theme="dark"] {
+  --am-accent: #fa2d48;
+  --am-accent-rgb: 250, 45, 72;
+  --am-accent-fg: #ffffff;
+  --am-ambient-rgb: 250, 45, 72;
+  --am-bg: #161618;
+  --am-bg-main: #1c1c1e;
+  --am-bg-topbar: #1e1e21;
+  --am-bg-subbar: #1a1a1d;
+  --am-bg-modal: #242426;
+  --am-bg-drawer: rgba(26, 26, 29, 0.98);
+  --am-bg-popover: rgba(38, 38, 42, 0.98);
+  --am-bg-lcd: #2a2a2e;
+  --am-bg-lcd-hover: #323237;
+  --am-bg-surface: rgba(255, 255, 255, 0.055);
+  --am-bg-surface-hover: rgba(255, 255, 255, 0.1);
+  --am-bg-card: rgba(255, 255, 255, 0.03);
+  --am-bg-stripe: rgba(255, 255, 255, 0.022);
+  --am-hero-bg: #18181b;
+  --am-hero-scrim: linear-gradient(to top, rgba(16, 16, 18, 0.84) 0%, rgba(16, 16, 18, 0.48) 55%, rgba(16, 16, 18, 0.25) 100%);
+  --am-hero-card-scrim: linear-gradient(90deg, rgba(0, 0, 0, 0.52) 0%, rgba(0, 0, 0, 0.35) 55%, rgba(0, 0, 0, 0.22) 100%);
+  --am-hero-img-opacity: 0.32;
+  --am-border: rgba(255, 255, 255, 0.09);
+  --am-border-subtle: rgba(255, 255, 255, 0.06);
+  --am-text-primary: #f5f5f7;
+  --am-text-secondary: #d4d4d8;
+  --am-text-muted: #a1a1aa;
+  --am-text-faint: #71717a;
+  --am-header-end: rgba(30, 30, 33, 0.96);
+  --am-ambient-opacity: 0.12;
+  --am-slider-track: rgba(255, 255, 255, 0.2);
+  --am-switch-off: rgba(255, 255, 255, 0.2);
+  --am-shadow-popover: 0 18px 44px rgba(0, 0, 0, 0.58);
+  --am-shadow-card: 0 6px 18px rgba(0, 0, 0, 0.24);
+  --am-scroll-thumb: rgba(255, 255, 255, 0.14);
+  --am-scroll-thumb-hover: rgba(255, 255, 255, 0.28);
+  --am-seg-track: rgba(255, 255, 255, 0.085);
+  --am-seg-thumb: rgba(255, 255, 255, 0.16);
+  --am-seg-thumb-shadow: 0 1px 3px rgba(0, 0, 0, 0.36), inset 0 0.5px 0 rgba(255, 255, 255, 0.08);
+  --am-seg-thumb-ring: rgba(255, 255, 255, 0.06);
+}
+
+:root[data-theme="light"] {
+  --am-accent: #d61e3c;
+  --am-accent-rgb: 214, 30, 60;
+  --am-accent-fg: #ffffff;
+  --am-ambient-rgb: 214, 30, 60;
+  --am-bg: #f5f5f7;
+  --am-bg-main: #ffffff;
+  --am-bg-topbar: #f7f7f9;
+  --am-bg-subbar: #efeff3;
+  --am-bg-modal: #ffffff;
+  --am-bg-drawer: rgba(250, 250, 252, 0.98);
+  --am-bg-popover: rgba(255, 255, 255, 0.98);
+  --am-bg-lcd: #e7e7ec;
+  --am-bg-lcd-hover: #dcdce4;
+  --am-bg-surface: rgba(0, 0, 0, 0.045);
+  --am-bg-surface-hover: rgba(0, 0, 0, 0.08);
+  --am-bg-card: rgba(0, 0, 0, 0.025);
+  --am-bg-stripe: rgba(0, 0, 0, 0.022);
+  --am-hero-bg: #f4f4f7;
+  --am-hero-scrim: linear-gradient(135deg, rgba(255, 255, 255, 0.9) 0%, rgba(246, 246, 249, 0.84) 55%, rgba(240, 240, 245, 0.78) 100%);
+  --am-hero-card-scrim: linear-gradient(90deg, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0.82) 55%, rgba(255, 255, 255, 0.72) 100%);
+  --am-hero-img-opacity: 0.22;
+  --am-border: rgba(0, 0, 0, 0.09);
+  --am-border-subtle: rgba(0, 0, 0, 0.06);
+  --am-text-primary: #1d1d1f;
+  --am-text-secondary: #3a3a3c;
+  --am-text-muted: #6e6e73;
+  --am-text-faint: #8e8e93;
+  --am-header-end: rgba(247, 247, 249, 0.96);
+  --am-ambient-opacity: 0.06;
+  --am-slider-track: rgba(0, 0, 0, 0.16);
+  --am-switch-off: rgba(0, 0, 0, 0.18);
+  --am-shadow-popover: 0 14px 36px rgba(0, 0, 0, 0.12);
+  --am-shadow-card: 0 4px 14px rgba(0, 0, 0, 0.07);
+  --am-scroll-thumb: rgba(0, 0, 0, 0.18);
+  --am-scroll-thumb-hover: rgba(0, 0, 0, 0.34);
+  --am-seg-track: rgba(118, 118, 128, 0.12);
+  --am-seg-thumb: #ffffff;
+  --am-seg-thumb-shadow: 0 1px 3px rgba(0, 0, 0, 0.10), 0 0.5px 1px rgba(0, 0, 0, 0.06);
+  --am-seg-thumb-ring: rgba(0, 0, 0, 0.04);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    background-color: var(--am-bg);
+    color: var(--am-text-primary);
+    font-family: "PingFang SC", -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+}
+
+.app-drag {
+  -webkit-app-region: drag;
+}
+
+.app-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+@keyframes am-fade-up {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes am-scale-in {
+  from {
+    opacity: 0;
+    transform: scale3d(0.93, 0.93, 1);
+  }
+  to {
+    opacity: 1;
+    transform: scale3d(1, 1, 1);
+  }
+}
+
+@keyframes am-toast-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes am-toast-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes am-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes am-eq-1 {
+  0%, 100% { height: 28%; }
+  50% { height: 95%; }
+}
+@keyframes am-eq-2 {
+  0%, 100% { height: 85%; }
+  50% { height: 32%; }
+}
+@keyframes am-eq-3 {
+  0%, 100% { height: 45%; }
+  50% { height: 100%; }
+}
+
+.am-view-enter {
+  animation: am-fade-up 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.am-popover-enter {
+  animation: am-scale-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.am-modal-backdrop {
+  animation: am-fade-in 200ms ease-out both;
+}
+
+.am-modal-card {
+  animation: am-scale-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.am-toast-enter {
+  animation: am-toast-in 180ms ease-out both;
+}
+
+.am-toast-exit {
+  animation: am-toast-out 180ms ease-in both;
+}
+
+@property --am-mask-l {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 1;
+}
+
+@property --am-mask-r {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
+.am-lyric-line {
+  contain: layout style;
+  transition:
+    opacity 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    scale 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.am-lyric-browsing .am-lyric-line {
+  transition: opacity 180ms ease-out;
+}
+
+.am-karaoke-word {
+  display: inline-block;
+  white-space: pre-wrap;
+  max-width: 100%;
+  padding-inline: 0.02em;
+  margin-inline: -0.02em;
+  color: transparent;
+  -webkit-background-clip: text;
+  background-clip: text;
+  background-image: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 1) 0%,
+    rgba(255, 255, 255, 1) 46%,
+    rgba(255, 255, 255, 0.38) 54%,
+    rgba(255, 255, 255, 0.38) 100%
+  );
+  background-size: 220% 100%;
+  background-repeat: no-repeat;
+  background-position-x: calc((1 - var(--am-wp, 0)) * 100%);
+  will-change: background-position;
+}
+
+.am-press {
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease, color 180ms ease, opacity 180ms ease;
+}
+.am-press:active {
+  transform: scale(0.95);
+}
+
+.am-card {
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.am-card:active {
+  transform: scale(0.985);
+}
+
+.am-eq-bar-1 {
+  animation: am-eq-1 720ms ease-in-out infinite;
+}
+.am-eq-bar-2 {
+  animation: am-eq-2 640ms ease-in-out infinite;
+}
+.am-eq-bar-3 {
+  animation: am-eq-3 800ms ease-in-out infinite;
+}
+
+@keyframes am-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.am-shimmer {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.04) 25%,
+    rgba(255, 255, 255, 0.12) 50%,
+    rgba(255, 255, 255, 0.04) 75%
+  );
+  background-size: 200% 100%;
+  animation: am-shimmer 1.4s ease-in-out infinite;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--am-scroll-thumb);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--am-scroll-thumb-hover);
+}
+
+:root[data-theme="light"] .am-shimmer {
+  background: linear-gradient(
+    90deg,
+    rgba(0, 0, 0, 0.04) 25%,
+    rgba(0, 0, 0, 0.1) 50%,
+    rgba(0, 0, 0, 0.04) 75%
+  );
+  background-size: 200% 100%;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.am-volume-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 9999px;
+  outline: none;
+}
+
+.am-volume-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background-color: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.24);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+  cursor: pointer;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 140ms ease;
+}
+
+.am-volume-slider:hover::-webkit-slider-thumb,
+.am-volume-slider:active::-webkit-slider-thumb {
+  transform: scale(1.14);
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.34);
+}

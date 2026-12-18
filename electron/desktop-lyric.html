@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>cTunes · 桌面歌词</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+        user-select: none;
+      }
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: transparent;
+        font-family: 'PingFang SC', 'Microsoft YaHei UI', system-ui, sans-serif;
+      }
+      .shell {
+        width: 100%;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        border-radius: 14px;
+        padding: 8px 18px 10px;
+        transition: background 180ms ease, border-color 180ms ease;
+        border: 1px solid transparent;
+        -webkit-app-region: drag;
+      }
+      .shell:not(.locked):hover {
+        background: rgba(18, 18, 22, 0.56);
+        border-color: rgba(255, 255, 255, 0.14);
+      }
+      .shell.locked {
+        -webkit-app-region: no-drag;
+      }
+      .toolbar {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 160ms ease;
+        margin-bottom: 6px;
+        -webkit-app-region: no-drag;
+      }
+      .shell:not(.locked):hover .toolbar {
+        opacity: 1;
+        pointer-events: auto;
+      }
+      .btn {
+        height: 24px;
+        min-width: 24px;
+        padding: 0 7px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 6px;
+        background: rgba(24, 24, 28, 0.72);
+        color: rgba(255, 255, 255, 0.92);
+        font-size: 11px;
+        line-height: 1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: background 140ms ease, color 140ms ease;
+      }
+      .btn:hover {
+        background: rgba(255, 255, 255, 0.2);
+      }
+      .btn.active {
+        background: rgba(214, 30, 60, 0.85);
+        border-color: rgba(255, 255, 255, 0.22);
+      }
+      .unlock-pill {
+        display: none;
+        position: fixed;
+        top: 6px;
+        left: 50%;
+        transform: translateX(-50%);
+        height: 24px;
+        padding: 0 10px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        background: rgba(18, 18, 22, 0.78);
+        color: #fff;
+        font-size: 11px;
+        cursor: pointer;
+        opacity: 0.25;
+        transition: opacity 160ms ease, background 160ms ease;
+        -webkit-app-region: no-drag;
+      }
+      .shell.locked .unlock-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .unlock-pill:hover {
+        opacity: 1;
+        background: rgba(214, 30, 60, 0.9);
+      }
+      .lyric-wrap {
+        width: 100%;
+        text-align: center;
+        overflow: hidden;
+        padding: 0 6px;
+      }
+      .line-main {
+        font-weight: 700;
+        line-height: 1.32;
+        letter-spacing: 0.01em;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        text-shadow:
+          0 2px 10px rgba(0, 0, 0, 0.85),
+          0 1px 2px rgba(0, 0, 0, 0.95);
+        transition: color 180ms ease;
+      }
+      .line-sub {
+        margin-top: 3px;
+        font-weight: 500;
+        line-height: 1.3;
+        color: rgba(255, 255, 255, 0.84);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        text-shadow:
+          0 1px 8px rgba(0, 0, 0, 0.85),
+          0 1px 2px rgba(0, 0, 0, 0.95);
+      }
+      .line-sub:empty {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="shell" class="shell">
+      <button id="unlockBtn" class="unlock-pill" type="button">解锁歌词</button>
+      <div class="toolbar">
+        <button id="prevBtn" class="btn" type="button" title="上一首">◀</button>
+        <button id="toggleBtn" class="btn" type="button" title="播放 / 暂停">▶</button>
+        <button id="nextBtn" class="btn" type="button" title="下一首">▶|</button>
+        <button id="sizeDownBtn" class="btn" type="button" title="减小字号">A-</button>
+        <button id="sizeUpBtn" class="btn" type="button" title="增大字号">A+</button>
+        <button id="colorBtn" class="btn" type="button" title="切换配色">配色</button>
+        <button id="transBtn" class="btn" type="button" title="显示翻译">译</button>
+        <button id="lockBtn" class="btn" type="button" title="锁定穿透">锁定</button>
+        <button id="closeBtn" class="btn" type="button" title="关闭桌面歌词">✕</button>
+      </div>
+      <div class="lyric-wrap">
+        <div id="mainLine" class="line-main">cTunes · 桌面歌词</div>
+        <div id="subLine" class="line-sub"></div>
+      </div>
+    </div>
+    <script>
+      const COLORS = ['#ffffff', '#ffd166', '#ff758f', '#72efdd', '#8ecae6', '#a7f3d0']
+      const state = {
+        text: 'cTunes · 桌面歌词',
+        translation: '',
+        isPlaying: false,
+        fontSize: 26,
+        colorIndex: 0,
+        showTranslation: true,
+        locked: false,
+      }
+      const shell = document.getElementById('shell')
+      const mainLine = document.getElementById('mainLine')
+      const subLine = document.getElementById('subLine')
+      const toggleBtn = document.getElementById('toggleBtn')
+      const transBtn = document.getElementById('transBtn')
+      const unlockBtn = document.getElementById('unlockBtn')
+
+      function render() {
+        shell.classList.toggle('locked', state.locked)
+        mainLine.textContent = state.text || 'cTunes · 桌面歌词'
+        mainLine.style.fontSize = `${state.fontSize}px`
+        mainLine.style.color = COLORS[state.colorIndex % COLORS.length]
+        subLine.textContent = state.showTranslation ? state.translation || '' : ''
+        subLine.style.fontSize = `${Math.max(13, Math.round(state.fontSize * 0.56))}px`
+        toggleBtn.textContent = state.isPlaying ? '⏸' : '▶'
+        transBtn.classList.toggle('active', state.showTranslation)
+      }
+
+      function persistStyle() {
+        window.electronAPI?.updateDesktopLyricStyle?.({
+          fontSize: state.fontSize,
+          colorIndex: state.colorIndex,
+          showTranslation: state.showTranslation,
+          locked: state.locked,
+        })
+      }
+
+      document.getElementById('prevBtn').addEventListener('click', () => {
+        window.electronAPI?.sendPlayerCommand?.('prev')
+      })
+      toggleBtn.addEventListener('click', () => {
+        window.electronAPI?.sendPlayerCommand?.('toggle')
+      })
+      document.getElementById('nextBtn').addEventListener('click', () => {
+        window.electronAPI?.sendPlayerCommand?.('next')
+      })
+      document.getElementById('sizeDownBtn').addEventListener('click', () => {
+        state.fontSize = Math.max(18, state.fontSize - 2)
+        render()
+        persistStyle()
+      })
+      document.getElementById('sizeUpBtn').addEventListener('click', () => {
+        state.fontSize = Math.min(44, state.fontSize + 2)
+        render()
+        persistStyle()
+      })
+      document.getElementById('colorBtn').addEventListener('click', () => {
+        state.colorIndex = (state.colorIndex + 1) % COLORS.length
+        render()
+        persistStyle()
+      })
+      transBtn.addEventListener('click', () => {
+        state.showTranslation = !state.showTranslation
+        render()
+        persistStyle()
+      })
+      document.getElementById('lockBtn').addEventListener('click', () => {
+        state.locked = true
+        render()
+        persistStyle()
+        window.electronAPI?.setDesktopLyricLocked?.(true)
+      })
+      document.getElementById('closeBtn').addEventListener('click', () => {
+        window.electronAPI?.toggleDesktopLyric?.(false)
+      })
+      unlockBtn.addEventListener('mouseenter', () => {
+        if (state.locked) {
+          window.electronAPI?.setDesktopLyricIgnoreMouse?.(false)
+        }
+      })
+      unlockBtn.addEventListener('mouseleave', () => {
+        if (state.locked) {
+          window.electronAPI?.setDesktopLyricIgnoreMouse?.(true)
+        }
+      })
+      unlockBtn.addEventListener('click', () => {
+        state.locked = false
+        render()
+        persistStyle()
+        window.electronAPI?.setDesktopLyricLocked?.(false)
+      })
+
+      window.electronAPI?.onDesktopLyricData?.((payload) => {
+        if (!payload) return
+        if (typeof payload.text === 'string') state.text = payload.text
+        if (typeof payload.translation === 'string') state.translation = payload.translation
+        if (typeof payload.isPlaying === 'boolean') state.isPlaying = payload.isPlaying
+        if (typeof payload.fontSize === 'number') state.fontSize = payload.fontSize
+        if (typeof payload.colorIndex === 'number') state.colorIndex = payload.colorIndex
+        if (typeof payload.showTranslation === 'boolean') {
+          state.showTranslation = payload.showTranslation
+        }
+        if (typeof payload.locked === 'boolean') state.locked = payload.locked
+        render()
+      })
+
+      render()
+    </script>
+  </body>
+</html>
