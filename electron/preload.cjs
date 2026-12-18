@@ -50,6 +50,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   setDesktopLyricIgnoreMouse: (ignore) => ipcRenderer.send('desktop:setLyricIgnoreMouse', ignore),
   sendPlayerCommand: (cmd) => ipcRenderer.send('desktop:playerCommand', cmd),
   openExternal: (url) => ipcRenderer.invoke('app:openExternal', url),
+  readLocalLrc: (audioPath) => ipcRenderer.invoke('lyric:readLocalLrc', audioPath),
+  scrapeExternalLyric: (params) => ipcRenderer.invoke('lyric:scrapeExternal', params),
+  translateLyricsBing: (params) => ipcRenderer.invoke('lyric:translateBing', params),
+  showNotification: (payload) => ipcRenderer.invoke('desktop:showNotification', payload),
   onPlayerCommand: (cb) => {
     const handler = (_event, cmd) => cb(cmd)
     ipcRenderer.on('desktop:player-command', handler)

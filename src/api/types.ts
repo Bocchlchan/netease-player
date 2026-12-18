@@ -22,6 +22,20 @@ export interface DownloadedFileInfo {
 
 export type VideoDecodeMode = 'hardware' | 'software'
 
+export interface ExternalLyricCandidatePayload {
+  source: 'kugou' | 'lrclib'
+  sourceLabel: string
+  title: string
+  artist: string
+  durationSec: number
+  lrc: string
+}
+
+export interface BingTranslationItem {
+  text: string
+  detectedLang: string
+}
+
 export interface GpuDecodeStatus {
   activeMode: VideoDecodeMode
   videoDecode: string

@@ -157,10 +157,12 @@ export async function getSongAvailableQualities(id: number): Promise<AudioQualit
 
 export async function getLyric(
   id: number,
-): Promise<{ lrc: string; tlyric: string; romalrc: string; yrc: string }> {
+): Promise<{ lrc: string; tlyric: string; romalrc: string; yrc: string; pureMusic?: boolean }> {
   try {
     const data = await weapiPost<{
       code: number
+      pureMusic?: boolean
+      nolyric?: boolean
       lrc?: { lyric?: string }
       tlyric?: { lyric?: string }
       romalrc?: { lyric?: string }
@@ -176,12 +178,13 @@ export async function getLyric(
       ytv: 0,
       yrv: 0,
     })
-    if (data.lrc?.lyric || data.yrc?.lyric) {
+    if (data.lrc?.lyric || data.yrc?.lyric || data.pureMusic || data.nolyric) {
       return {
         lrc: data.lrc?.lyric ?? '',
         tlyric: data.tlyric?.lyric ?? '',
         romalrc: data.romalrc?.lyric ?? '',
         yrc: data.yrc?.lyric ?? '',
+        pureMusic: Boolean(data.pureMusic || data.nolyric),
       }
     }
   } catch {
@@ -189,6 +192,8 @@ export async function getLyric(
 
   const fallback = await weapiPost<{
     code: number
+    pureMusic?: boolean
+    nolyric?: boolean
     lrc?: { lyric?: string }
     tlyric?: { lyric?: string }
     romalrc?: { lyric?: string }
@@ -204,6 +209,7 @@ export async function getLyric(
     tlyric: fallback.tlyric?.lyric ?? '',
     romalrc: fallback.romalrc?.lyric ?? '',
     yrc: '',
+    pureMusic: Boolean(fallback.pureMusic || fallback.nolyric),
   }
 }
 

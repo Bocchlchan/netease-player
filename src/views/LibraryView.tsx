@@ -45,7 +45,14 @@ export function LocalMusicView({
   downloadedFiles: DownloadedFileInfo[]
   onChooseDownloadDir: () => void
   onRefreshLocal?: () => void
-  onPlayLocal: (filePath: string, title: string, artist: string, ext: string, size: number) => void
+  onPlayLocal: (
+    filePath: string,
+    title: string,
+    artist: string,
+    ext: string,
+    size: number,
+    album?: string,
+  ) => void
   onDeleteFile: (file: DownloadedFileInfo) => void
 }) {
   const [scanDirs, setScanDirs] = useState<string[]>([])
@@ -151,7 +158,9 @@ export function LocalMusicView({
             return (
               <div
                 key={file.filePath}
-                onClick={() => onPlayLocal(file.filePath, title, artist, file.ext, file.size)}
+                onClick={() =>
+                  onPlayLocal(file.filePath, title, artist, file.ext, file.size, file.album)
+                }
                 className="group flex items-center gap-3.5 px-3 py-2.5 rounded-lg cursor-pointer hover:bg-[var(--am-bg-surface-hover)] transition"
               >
                 <span className="w-6 text-xs text-[var(--am-text-faint)] text-right tabular-nums shrink-0">

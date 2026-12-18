@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Languages, MessageSquare, Minus, Plus, Sparkles } from 'lucide-react'
+import { Languages, MessageSquare, Minus, Plus, Search, Sparkles } from 'lucide-react'
 import { getSongArtistList, getSongCover } from '../api/netease'
 import { getLiveAudioPlaybackTime, notifyAudioClockSeek } from '../core/audioReactive'
 import { findActiveLyricIndex } from '../core/lyricParser'
+import { needsLyricTranslation } from '../core/lyricTranslator'
 import { openCopyMenu } from '../store/contextMenuStore'
 import { usePlayerStore } from '../store/playerStore'
 import { AudioSpectrum } from './AudioSpectrum'
@@ -65,13 +66,19 @@ export function LyricDrawer({
   const showRomaji = usePlayerStore((s) => s.showRomaji)
   const lyricOffsetSec = usePlayerStore((s) => s.lyricOffsetSec)
   const showSpectrum = usePlayerStore((s) => s.showSpectrum)
+  const isScrapingLyric = usePlayerStore((s) => s.isScrapingLyric)
+  const isTranslatingLyric = usePlayerStore((s) => s.isTranslatingLyric)
+  const scrapedLyricSource = usePlayerStore((s) => s.scrapedLyricSource)
   const setShowTranslation = usePlayerStore((s) => s.setShowTranslation)
   const setShowRomaji = usePlayerStore((s) => s.setShowRomaji)
   const adjustLyricOffset = usePlayerStore((s) => s.adjustLyricOffset)
   const resetLyricOffset = usePlayerStore((s) => s.resetLyricOffset)
+  const scrapeCurrentSongLyrics = usePlayerStore((s) => s.scrapeCurrentSongLyrics)
+  const translateCurrentSongLyrics = usePlayerStore((s) => s.translateCurrentSongLyrics)
   const seekTo = usePlayerStore((s) => s.seekTo)
   const hasTranslation = lyrics.some((l) => Boolean(l.translation))
   const hasRomaji = lyrics.some((l) => Boolean(l.romaji))
+  const canTranslateWithBing = !hasTranslation && needsLyricTranslation(lyrics)
 
   const [mounted, setMounted] = useState(open)
   const [visible, setVisible] = useState(false)
@@ -474,7 +481,17 @@ export function LyricDrawer({
               <span>评论</span>
             </button>
           )}
-          {hasTranslation && (
+          {lyrics.length > 0 && scrapedLyricSource && (
+            <button
+              onClick={() => void scrapeCurrentSongLyrics({ force: true, notify: true })}
+              title="歌词由刮削器自动补全，点击重新匹配"
+              className="h-7 px-2.5 rounded-full inline-flex items-center gap-1 text-[11px] font-medium am-press cursor-pointer transition text-white/65 hover:text-white/95 hover:bg-white/[0.06] focus:outline-none"
+            >
+              <Search className="w-3 h-3" />
+              <span>{isScrapingLyric ? '匹配中...' : `刮削·${scrapedLyricSource}`}</span>
+            </button>
+          )}
+          {hasTranslation ? (
             <button
               onClick={() => setShowTranslation(!showTranslation)}
               title={showTranslation ? '关闭歌词翻译' : '开启歌词翻译'}
@@ -487,7 +504,17 @@ export function LyricDrawer({
               <Languages className="w-3.5 h-3.5" />
               <span>译</span>
             </button>
-          )}
+          ) : canTranslateWithBing ? (
+            <button
+              disabled={isTranslatingLyric}
+              onClick={() => void translateCurrentSongLyrics({ manual: true })}
+              title="使用必应翻译生成中文译文"
+              className="h-7 px-2.5 rounded-full inline-flex items-center gap-1 text-[11px] font-medium am-press cursor-pointer transition text-white/65 hover:text-white/95 hover:bg-white/[0.06] focus:outline-none disabled:opacity-50"
+            >
+              <Languages className="w-3.5 h-3.5" />
+              <span>{isTranslatingLyric ? '翻译中...' : '必应翻译'}</span>
+            </button>
+          ) : null}
           {hasRomaji && (
             <button
               onClick={() => setShowRomaji(!showRomaji)}
@@ -642,9 +669,20 @@ export function LyricDrawer({
 
         <div className="w-[min(86vw,500px)] md:w-[clamp(280px,36vw,480px)] h-full max-h-[min(78vh,680px)] shrink-0 flex items-center justify-center min-h-0">
           {lyrics.length === 0 ? (
-            <p className="text-white/55 text-[clamp(18px,1.8vw,24px)] font-medium tracking-wide text-center [text-shadow:0_2px_12px_rgba(0,0,0,0.4)]">
-              暂无歌词
-            </p>
+            <div className="flex flex-col items-center gap-3 text-center">
+              <p className="text-white/55 text-[clamp(18px,1.8vw,24px)] font-medium tracking-wide [text-shadow:0_2px_12px_rgba(0,0,0,0.4)]">
+                {isScrapingLyric ? '正在多源刮削歌词...' : '暂无歌词'}
+              </p>
+              <button
+                type="button"
+                disabled={isScrapingLyric}
+                onClick={() => void scrapeCurrentSongLyrics({ force: true, notify: true })}
+                className="h-8 px-3.5 rounded-full bg-white/[0.1] hover:bg-white/[0.18] border border-white/[0.14] text-xs font-medium text-white/85 inline-flex items-center gap-1.5 am-press cursor-pointer disabled:opacity-50"
+              >
+                <Search className="w-3.5 h-3.5" />
+                <span>{isScrapingLyric ? '刮削中...' : '刮削歌词'}</span>
+              </button>
+            </div>
           ) : (
             <div
               ref={viewportRef}

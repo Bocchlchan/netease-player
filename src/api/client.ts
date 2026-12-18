@@ -1,8 +1,10 @@
 import { encryptedRequest } from './encrypt'
 import type {
+  BingTranslationItem,
   DesktopConfig,
   DownloadedFileInfo,
   DownloadProgressPayload,
+  ExternalLyricCandidatePayload,
   GpuDecodeStatus,
 } from './types'
 
@@ -71,6 +73,24 @@ declare global {
       setDesktopLyricLocked?: (locked: boolean) => Promise<boolean>
       sendPlayerCommand?: (cmd: string) => void
       openExternal?: (url: string) => Promise<boolean>
+      readLocalLrc?: (
+        audioPath: string,
+      ) => Promise<{ ok: boolean; lrc: string; fileName?: string }>
+      scrapeExternalLyric?: (params: {
+        title: string
+        artist: string
+        durationSec: number
+        sources: { kugou?: boolean; lrclib?: boolean }
+      }) => Promise<{ ok: boolean; candidates: ExternalLyricCandidatePayload[] }>
+      translateLyricsBing?: (params: {
+        texts: string[]
+        to?: string
+      }) => Promise<{ ok: boolean; items: BingTranslationItem[] }>
+      showNotification?: (payload: {
+        title: string
+        body: string
+        onlyWhenUnfocused?: boolean
+      }) => Promise<{ shown: boolean; reason?: string }>
       onPlayerCommand?: (cb: (cmd: string) => void) => () => void
       onDesktopLyricStateChange?: (cb: (visible: boolean) => void) => () => void
     }

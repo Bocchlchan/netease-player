@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import {
   getLyric,
+  getSongArtists,
   getSongAvailableQualities,
   getSongCover,
   getSongUrl,
@@ -17,6 +18,28 @@ import {
   type AdaptiveTheme,
 } from '../core/colorExtractor'
 import { parseLrcWithTranslation, type LyricLine } from '../core/lyricParser'
+import {
+  hasScrapableSources,
+  loadAutoScrapeLyricEnabled,
+  loadLyricScrapeNotifyEnabled,
+  loadLyricScrapeNotifyMode,
+  loadLyricScrapeSources,
+  saveAutoScrapeLyricEnabled,
+  saveLyricScrapeNotifyEnabled,
+  saveLyricScrapeNotifyMode,
+  saveLyricScrapeSources,
+  scrapeLyricsForSong,
+  type LyricScrapeNotifyMode,
+  type LyricScrapeResult,
+  type LyricScrapeSources,
+} from '../core/lyricScraper'
+import {
+  loadAutoTranslateLyricEnabled,
+  needsLyricTranslation,
+  saveAutoTranslateLyricEnabled,
+  translateLyricsWithBing,
+} from '../core/lyricTranslator'
+import { showToastMessage } from './toastStore'
 
 export type PlayMode = 'sequence' | 'loop' | 'shuffle'
 export type ThemeMode = 'system' | 'light' | 'dark'
@@ -40,6 +63,7 @@ export interface PreparedSongPayload {
   size: number
   sr: number
   lyrics: LyricLine[]
+  pureMusic?: boolean
   availableQualities: AudioQualityLevel[]
 }
 
@@ -203,6 +227,29 @@ function prependRecentSong(list: RecentPlayItem[], song: Song): RecentPlayItem[]
   return next
 }
 
+let lyricSessionSeq = 0
+let activeLocalFilePath: string | null = null
+let activePureMusicFlag = false
+
+function dispatchLyricFoundNotification(
+  song: Song,
+  result: LyricScrapeResult,
+  mode: LyricScrapeNotifyMode,
+): void {
+  const detail = result.hasTranslation ? `${result.sourceLabel} · 含翻译` : result.sourceLabel
+  showToastMessage(`已为《${song.name}》找到歌词（${detail}）`)
+
+  if ((mode === 'smart' || mode === 'system') && window.electronAPI?.showNotification) {
+    const artist = getSongArtists(song)
+    const body = `${song.name}${artist && artist !== '未知歌手' ? ` — ${artist}` : ''}\n来源：${detail}`
+    void window.electronAPI.showNotification({
+      title: 'cTunes · 已找到歌词',
+      body,
+      onlyWhenUnfocused: mode === 'smart',
+    })
+  }
+}
+
 async function resolveSongPayload(
   songId: number,
   quality: AudioQualityLevel,
@@ -214,11 +261,18 @@ async function resolveSongPayload(
   size: number
   sr: number
   lyrics: LyricLine[]
+  pureMusic: boolean
   availableQualities: AudioQualityLevel[]
 }> {
   const [{ url, level, br, type, size, sr }, lyricData, available] = await Promise.all([
     getSongUrl(songId, quality),
-    getLyric(songId).catch(() => ({ lrc: '', tlyric: '', romalrc: '', yrc: '' })),
+    getLyric(songId).catch(() => ({
+      lrc: '',
+      tlyric: '',
+      romalrc: '',
+      yrc: '',
+      pureMusic: false,
+    })),
     getSongAvailableQualities(songId).catch(() => [] as AudioQualityLevel[]),
   ])
   const lyrics = parseLrcWithTranslation(
@@ -240,6 +294,7 @@ async function resolveSongPayload(
     size,
     sr,
     lyrics,
+    pureMusic: Boolean(lyricData.pureMusic),
     availableQualities: mergedAvailable,
   }
 }
@@ -306,6 +361,14 @@ interface PlayerState {
   showSpectrum: boolean
   automixEnabled: boolean
   mvMiniWindowEnabled: boolean
+  autoScrapeLyricEnabled: boolean
+  lyricScrapeNotifyEnabled: boolean
+  lyricScrapeNotifyMode: LyricScrapeNotifyMode
+  lyricScrapeSources: LyricScrapeSources
+  autoTranslateLyricEnabled: boolean
+  isScrapingLyric: boolean
+  isTranslatingLyric: boolean
+  scrapedLyricSource: string | null
   isAutomixing: boolean
   playbackRate: number
   sleepTimerMode: SleepTimerMode
@@ -325,7 +388,14 @@ interface PlayerState {
   playNext: (song: Song) => 'played' | 'added' | 'alreadyCurrent'
   reorderQueue: (fromIndex: number, toIndex: number) => void
   syncQueueOnly: (queue: Song[]) => void
-  playLocalFile: (filePath: string, title: string, artist: string, ext: string, size: number) => void
+  playLocalFile: (
+    filePath: string,
+    title: string,
+    artist: string,
+    ext: string,
+    size: number,
+    album?: string,
+  ) => void
   removeFromQueue: (index: number) => void
   clearQueue: () => void
   setPlaybackRate: (rate: number) => void
@@ -355,6 +425,13 @@ interface PlayerState {
   setShowSpectrum: (enabled: boolean) => void
   setAutomixEnabled: (enabled: boolean) => void
   setMvMiniWindowEnabled: (enabled: boolean) => void
+  setAutoScrapeLyricEnabled: (enabled: boolean) => void
+  setLyricScrapeNotifyEnabled: (enabled: boolean) => void
+  setLyricScrapeNotifyMode: (mode: LyricScrapeNotifyMode) => void
+  setLyricScrapeSources: (sources: LyricScrapeSources) => void
+  setAutoTranslateLyricEnabled: (enabled: boolean) => void
+  scrapeCurrentSongLyrics: (options?: { force?: boolean; notify?: boolean }) => Promise<boolean>
+  translateCurrentSongLyrics: (options?: { manual?: boolean }) => Promise<boolean>
   setIsAutomixing: (mixing: boolean) => void
   pickNextQueueSong: () => Song | null
   prepareSongPayload: (song: Song) => Promise<PreparedSongPayload | null>
@@ -392,6 +469,14 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   showSpectrum: loadShowSpectrum(),
   automixEnabled: loadAutomixEnabled(),
   mvMiniWindowEnabled: loadMvMiniWindowEnabled(),
+  autoScrapeLyricEnabled: loadAutoScrapeLyricEnabled(),
+  lyricScrapeNotifyEnabled: loadLyricScrapeNotifyEnabled(),
+  lyricScrapeNotifyMode: loadLyricScrapeNotifyMode(),
+  lyricScrapeSources: loadLyricScrapeSources(),
+  autoTranslateLyricEnabled: loadAutoTranslateLyricEnabled(),
+  isScrapingLyric: false,
+  isTranslatingLyric: false,
+  scrapedLyricSource: null,
   isAutomixing: false,
   playbackRate: loadSavedPlaybackRate(),
   sleepTimerMode: 'off',
@@ -429,6 +514,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         ? options.initialTime
         : null
     saveLastSession(song, queue)
+    lyricSessionSeq += 1
+    activeLocalFilePath = null
+    activePureMusicFlag = false
 
     set({
       queue,
@@ -443,6 +531,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       pendingSeekTime: initialTime,
       errorMsg: null,
       lyrics: [],
+      isScrapingLyric: false,
+      isTranslatingLyric: false,
+      scrapedLyricSource: null,
     })
 
     const coverUrl = getSongCover(song)
@@ -479,6 +570,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         return
       }
 
+      activePureMusicFlag = resolved.pureMusic
       set({
         audioUrl: resolved.url,
         actualLevel: resolved.level,
@@ -489,7 +581,19 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         isLoadingUrl: false,
         isPlaying: autoPlay,
         lyrics: resolved.lyrics,
+        isTranslatingLyric: false,
+        scrapedLyricSource: null,
       })
+
+      if (resolved.lyrics.length === 0 && !resolved.pureMusic && get().autoScrapeLyricEnabled) {
+        void get().scrapeCurrentSongLyrics({ force: false, notify: true })
+      } else if (
+        resolved.lyrics.length > 0 &&
+        get().autoTranslateLyricEnabled &&
+        get().showTranslation
+      ) {
+        void get().translateCurrentSongLyrics()
+      }
     } catch (err) {
       if (get().currentSong?.id !== song.id) return
       if (canAutoSkip) {
@@ -504,14 +608,18 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     }
   },
 
-  playLocalFile: (filePath, title, artist, ext, size) => {
+  playLocalFile: (filePath, title, artist, ext, size, album) => {
     const fileUrl = `file:///${filePath.replace(/\\/g, '/')}`
+    lyricSessionSeq += 1
+    activeLocalFilePath = filePath
+    activePureMusicFlag = false
     applyAdaptiveTheme(DEFAULT_THEME)
     set({
       currentSong: {
         id: -Date.now(),
         name: title,
         artists: [{ id: 0, name: artist || '本地文件' }],
+        ...(album ? { al: { id: 0, name: album } } : {}),
       },
       isHeartbeatMode: false,
       isAutomixing: false,
@@ -524,9 +632,16 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       currentTime: 0,
       pendingSeekTime: null,
       lyrics: [],
+      isScrapingLyric: false,
+      isTranslatingLyric: false,
+      scrapedLyricSource: null,
       errorMsg: null,
       theme: DEFAULT_THEME,
     })
+
+    if (get().autoScrapeLyricEnabled) {
+      void get().scrapeCurrentSongLyrics({ force: false, notify: true })
+    }
   },
 
   syncQueueOnly: (nextQueue) => {
@@ -567,6 +682,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   },
 
   clearQueue: () => {
+    lyricSessionSeq += 1
+    activeLocalFilePath = null
+    activePureMusicFlag = false
     set({
       queue: [],
       currentIndex: -1,
@@ -582,6 +700,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       actualLevel: null,
       audioInfo: null,
       lyrics: [],
+      isScrapingLyric: false,
+      isTranslatingLyric: false,
+      scrapedLyricSource: null,
       errorMsg: null,
     })
   },
@@ -766,6 +887,17 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     } catch {
     }
     set({ showTranslation: enabled })
+    if (enabled) {
+      const st = get()
+      if (
+        st.autoTranslateLyricEnabled &&
+        st.lyrics.length > 0 &&
+        needsLyricTranslation(st.lyrics) &&
+        !st.isTranslatingLyric
+      ) {
+        void st.translateCurrentSongLyrics()
+      }
+    }
   },
 
   setShowRomaji: (enabled) => {
@@ -808,6 +940,173 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     set({ mvMiniWindowEnabled: enabled })
   },
 
+  setAutoScrapeLyricEnabled: (enabled) => {
+    saveAutoScrapeLyricEnabled(enabled)
+    set({ autoScrapeLyricEnabled: enabled })
+    if (enabled) {
+      const st = get()
+      if (st.currentSong && st.lyrics.length === 0 && !activePureMusicFlag && !st.isScrapingLyric) {
+        void st.scrapeCurrentSongLyrics({ force: false, notify: true })
+      }
+    }
+  },
+
+  setLyricScrapeNotifyEnabled: (enabled) => {
+    saveLyricScrapeNotifyEnabled(enabled)
+    set({ lyricScrapeNotifyEnabled: enabled })
+  },
+
+  setLyricScrapeNotifyMode: (mode) => {
+    saveLyricScrapeNotifyMode(mode)
+    set({ lyricScrapeNotifyMode: mode })
+  },
+
+  setLyricScrapeSources: (sources) => {
+    if (!hasScrapableSources(sources)) return
+    saveLyricScrapeSources(sources)
+    set({ lyricScrapeSources: sources })
+  },
+
+  setAutoTranslateLyricEnabled: (enabled) => {
+    saveAutoTranslateLyricEnabled(enabled)
+    set({ autoTranslateLyricEnabled: enabled })
+    if (enabled) {
+      const st = get()
+      if (
+        st.showTranslation &&
+        st.lyrics.length > 0 &&
+        needsLyricTranslation(st.lyrics) &&
+        !st.isTranslatingLyric
+      ) {
+        void st.translateCurrentSongLyrics()
+      }
+    }
+  },
+
+  scrapeCurrentSongLyrics: async (options) => {
+    const force = Boolean(options?.force)
+    const allowNotify = options?.notify !== false
+    const st = get()
+    const targetSong = st.currentSong
+    if (!targetSong) return false
+    if (!hasScrapableSources(st.lyricScrapeSources)) {
+      if (force) showToastMessage('请先在设置中至少启用一个刮削来源')
+      return false
+    }
+
+    const expectedSeq = force ? ++lyricSessionSeq : lyricSessionSeq
+    const expectedSongId = targetSong.id
+    const filePath = targetSong.id < 0 ? activeLocalFilePath : null
+
+    set({ isScrapingLyric: true })
+    try {
+      if (targetSong.id < 0 && get().duration <= 0) {
+        await new Promise((resolve) => window.setTimeout(resolve, 90))
+        if (lyricSessionSeq !== expectedSeq || get().currentSong?.id !== expectedSongId) {
+          return false
+        }
+      }
+
+      const latest = get()
+      const result = await scrapeLyricsForSong(targetSong, {
+        filePath,
+        durationSec: latest.duration,
+        sources: latest.lyricScrapeSources,
+        force,
+      })
+
+      const currentState = get()
+      if (lyricSessionSeq !== expectedSeq || currentState.currentSong?.id !== expectedSongId) {
+        return false
+      }
+
+      if (result && result.lyrics.length > 0) {
+        activePureMusicFlag = false
+        set({
+          lyrics: result.lyrics,
+          isScrapingLyric: false,
+          scrapedLyricSource: result.sourceLabel,
+        })
+        if (allowNotify && (currentState.lyricScrapeNotifyEnabled || force)) {
+          dispatchLyricFoundNotification(targetSong, result, currentState.lyricScrapeNotifyMode)
+        }
+        if (
+          !result.hasTranslation &&
+          currentState.autoTranslateLyricEnabled &&
+          currentState.showTranslation
+        ) {
+          void get().translateCurrentSongLyrics()
+        }
+        return true
+      }
+
+      set({ isScrapingLyric: false })
+      if (force) {
+        showToastMessage(`未找到《${targetSong.name}》的可用歌词`)
+      }
+      return false
+    } catch {
+      if (lyricSessionSeq === expectedSeq && get().currentSong?.id === expectedSongId) {
+        set({ isScrapingLyric: false })
+      }
+      if (force) {
+        showToastMessage('歌词刮削失败，请稍后重试')
+      }
+      return false
+    }
+  },
+
+  translateCurrentSongLyrics: async (options) => {
+    const manual = Boolean(options?.manual)
+    const st = get()
+    const targetSong = st.currentSong
+    if (!targetSong || st.lyrics.length === 0) return false
+    if (!needsLyricTranslation(st.lyrics)) {
+      if (manual) showToastMessage('当前歌词已有译文或无需翻译')
+      return false
+    }
+    if (st.isTranslatingLyric) return false
+
+    const expectedSeq = lyricSessionSeq
+    const expectedSongId = targetSong.id
+    const sourceLyrics = st.lyrics
+
+    set({ isTranslatingLyric: true })
+    try {
+      const translated = await translateLyricsWithBing(sourceLyrics, String(expectedSongId))
+      const latest = get()
+      if (lyricSessionSeq !== expectedSeq || latest.currentSong?.id !== expectedSongId) {
+        return false
+      }
+      if (translated && translated.translatedCount > 0) {
+        set({
+          lyrics: translated.lyrics,
+          isTranslatingLyric: false,
+        })
+        if (manual) {
+          if (!latest.showTranslation) {
+            latest.setShowTranslation(true)
+          }
+          showToastMessage(`已通过必应翻译补充 ${translated.translatedCount} 句译文`)
+        }
+        return true
+      }
+      set({ isTranslatingLyric: false })
+      if (manual) {
+        showToastMessage('必应翻译暂未获取到可用译文')
+      }
+      return false
+    } catch {
+      if (lyricSessionSeq === expectedSeq && get().currentSong?.id === expectedSongId) {
+        set({ isTranslatingLyric: false })
+      }
+      if (manual) {
+        showToastMessage('必应翻译失败，请稍后重试')
+      }
+      return false
+    }
+  },
+
   setIsAutomixing: (isAutomixing) => set({ isAutomixing }),
 
   pickNextQueueSong: () => {
@@ -836,6 +1135,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         size: resolved.size,
         sr: resolved.sr,
         lyrics: resolved.lyrics,
+        pureMusic: resolved.pureMusic,
         availableQualities: resolved.availableQualities,
       }
     } catch {
@@ -845,6 +1145,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
 
   commitAutoMixTrack: (prepared, currentTime) => {
     const state = get()
+    lyricSessionSeq += 1
+    activeLocalFilePath = null
+    activePureMusicFlag = Boolean(prepared.pureMusic)
     const idx = state.queue.findIndex((s) => s.id === prepared.song.id)
     const nextQueue = idx >= 0 ? state.queue : [prepared.song, ...state.queue]
     const resolvedIdx = idx >= 0 ? idx : 0
@@ -868,8 +1171,20 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       currentTime,
       pendingSeekTime: null,
       lyrics: prepared.lyrics,
+      isScrapingLyric: false,
+      isTranslatingLyric: false,
+      scrapedLyricSource: null,
       errorMsg: null,
     })
+    if (prepared.lyrics.length === 0 && !prepared.pureMusic && get().autoScrapeLyricEnabled) {
+      void get().scrapeCurrentSongLyrics({ force: false, notify: true })
+    } else if (
+      prepared.lyrics.length > 0 &&
+      get().autoTranslateLyricEnabled &&
+      get().showTranslation
+    ) {
+      void get().translateCurrentSongLyrics()
+    }
     if (state.adaptiveThemeEnabled) {
       void extractThemeFromCover(getSongCover(prepared.song)).then((theme) => {
         if (get().currentSong?.id !== prepared.song.id || !get().adaptiveThemeEnabled) return

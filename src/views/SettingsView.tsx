@@ -204,6 +204,9 @@ interface SettingsViewProps {
   automixEnabled: boolean
   mvMiniWindowEnabled: boolean
   desktopLyricOpen: boolean
+  autoScrapeLyricEnabled: boolean
+  lyricScrapeNotifyEnabled: boolean
+  autoTranslateLyricEnabled: boolean
   onSelectQuality: (q: AudioQualityLevel) => void
   onSelectDownloadQuality: (q: AudioQualityLevel, label: string) => void
   onChooseDownloadDir: () => void
@@ -215,6 +218,9 @@ interface SettingsViewProps {
   onToggleAutomix: () => void
   onToggleMvMiniWindow: () => void
   onToggleDesktopLyric: () => void
+  onToggleAutoScrapeLyric: () => void
+  onToggleLyricScrapeNotify: () => void
+  onToggleAutoTranslateLyric: () => void
 }
 
 function formatBytes(bytes: number): string {
@@ -236,6 +242,9 @@ export function SettingsView({
   automixEnabled,
   mvMiniWindowEnabled,
   desktopLyricOpen,
+  autoScrapeLyricEnabled,
+  lyricScrapeNotifyEnabled,
+  autoTranslateLyricEnabled,
   onSelectQuality,
   onSelectDownloadQuality,
   onChooseDownloadDir,
@@ -247,6 +256,9 @@ export function SettingsView({
   onToggleAutomix,
   onToggleMvMiniWindow,
   onToggleDesktopLyric,
+  onToggleAutoScrapeLyric,
+  onToggleLyricScrapeNotify,
+  onToggleAutoTranslateLyric,
 }: SettingsViewProps) {
   const hasDesktopBridge = Boolean(window.electronAPI?.getDesktopConfig)
   const [section, setSection] = useState<SettingsSection>('appearance')
@@ -463,6 +475,39 @@ export function SettingsView({
                     }
                   />
                 )}
+                <SettingRow
+                  title="自动刮削歌词"
+                  description="没有歌词时自动从本地文件与在线曲库匹配歌词"
+                  control={
+                    <Switch
+                      checked={autoScrapeLyricEnabled}
+                      label="自动刮削歌词"
+                      onToggle={onToggleAutoScrapeLyric}
+                    />
+                  }
+                />
+                <SettingRow
+                  title="找到歌词发送通知"
+                  description="刮削成功匹配到歌词后发送通知提醒"
+                  control={
+                    <Switch
+                      checked={lyricScrapeNotifyEnabled}
+                      label="找到歌词发送通知"
+                      onToggle={onToggleLyricScrapeNotify}
+                    />
+                  }
+                />
+                <SettingRow
+                  title="自动翻译歌词"
+                  description="外语歌词缺少译文时，自动使用必应翻译"
+                  control={
+                    <Switch
+                      checked={autoTranslateLyricEnabled}
+                      label="自动翻译歌词"
+                      onToggle={onToggleAutoTranslateLyric}
+                    />
+                  }
+                />
               </SettingGroup>
             </div>
           )}

@@ -11,7 +11,14 @@ interface DownloadsViewProps {
   downloads: Record<number, DownloadProgressPayload>
   downloadedFiles: DownloadedFileInfo[]
   onGoToSettings: () => void
-  onPlayLocal: (filePath: string, title: string, artist: string, ext: string, size: number) => void
+  onPlayLocal: (
+    filePath: string,
+    title: string,
+    artist: string,
+    ext: string,
+    size: number,
+    album?: string,
+  ) => void
   onDeleteFile: (file: DownloadedFileInfo) => void
 }
 
@@ -125,7 +132,9 @@ export function DownloadsView({
               return (
                 <div
                   key={file.filePath}
-                  onClick={() => onPlayLocal(file.filePath, title, artist, file.ext, file.size)}
+                  onClick={() =>
+                    onPlayLocal(file.filePath, title, artist, file.ext, file.size, file.album)
+                  }
                   className={`group flex items-center gap-3.5 px-3 py-2.5 rounded-lg cursor-pointer transition-all duration-200 active:scale-[0.995] ${
                     idx % 2 === 1
                       ? 'bg-[var(--am-bg-stripe)] hover:bg-[var(--am-bg-surface-hover)]'

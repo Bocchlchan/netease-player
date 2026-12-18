@@ -216,6 +216,9 @@ export default function App() {
     showSpectrum,
     automixEnabled,
     mvMiniWindowEnabled,
+    autoScrapeLyricEnabled,
+    lyricScrapeNotifyEnabled,
+    autoTranslateLyricEnabled,
     errorMsg,
     clearError,
     playSong,
@@ -230,6 +233,9 @@ export default function App() {
     setShowSpectrum,
     setAutomixEnabled,
     setMvMiniWindowEnabled,
+    setAutoScrapeLyricEnabled,
+    setLyricScrapeNotifyEnabled,
+    setAutoTranslateLyricEnabled,
     restoreLastSession,
   } = usePlayerStore()
 
@@ -1499,6 +1505,9 @@ export default function App() {
                 automixEnabled={automixEnabled}
                 mvMiniWindowEnabled={mvMiniWindowEnabled}
                 desktopLyricOpen={desktopLyricOpen}
+                autoScrapeLyricEnabled={autoScrapeLyricEnabled}
+                lyricScrapeNotifyEnabled={lyricScrapeNotifyEnabled}
+                autoTranslateLyricEnabled={autoTranslateLyricEnabled}
                 onSelectQuality={(q) => void setQuality(q)}
                 onSelectDownloadQuality={(q, label) => {
                   setDownloadQuality(q)
@@ -1529,6 +1538,21 @@ export default function App() {
                   showToast(next ? '已开启切换界面时小窗播放 MV' : '已关闭切换界面时小窗播放 MV')
                 }}
                 onToggleDesktopLyric={() => void handleToggleDesktopLyric()}
+                onToggleAutoScrapeLyric={() => {
+                  const next = !autoScrapeLyricEnabled
+                  setAutoScrapeLyricEnabled(next)
+                  showToast(next ? '已开启自动刮削歌词' : '已关闭自动刮削歌词')
+                }}
+                onToggleLyricScrapeNotify={() => {
+                  const next = !lyricScrapeNotifyEnabled
+                  setLyricScrapeNotifyEnabled(next)
+                  showToast(next ? '已开启找到歌词通知' : '已关闭找到歌词通知')
+                }}
+                onToggleAutoTranslateLyric={() => {
+                  const next = !autoTranslateLyricEnabled
+                  setAutoTranslateLyricEnabled(next)
+                  showToast(next ? '已开启必应自动翻译歌词' : '已关闭自动翻译歌词')
+                }}
               />
             ) : view === 'daily' ? (
               <DailyRecommendView
