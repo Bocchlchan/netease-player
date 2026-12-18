@@ -8,8 +8,8 @@ import { openCopyMenu } from '../store/contextMenuStore'
 import { usePlayerStore } from '../store/playerStore'
 import { AudioSpectrum } from './AudioSpectrum'
 import { FluidBackground } from './FluidBackground'
+import { LyricCoverStage } from './LyricCoverStage'
 import { MarqueeText } from './MarqueeText'
-import { SmoothImage } from './SmoothImage'
 
 const LYRIC_DISTANCE_CLASSES = [
   'blur-none opacity-100 scale-[1]',
@@ -564,17 +564,12 @@ export function LyricDrawer({
         }`}
       >
         <div className="w-[clamp(210px,min(30vw,42vh),400px)] shrink-0 flex flex-col items-center md:items-start text-center md:text-left">
-          {cover && (
-            <SmoothImage
-              src={cover}
-              alt={currentSong.name}
-              priority="high"
-              wrapperClassName={`w-full aspect-square rounded-[clamp(14px,1.8vw,22px)] shadow-[0_26px_68px_rgba(0,0,0,0.58)] ring-1 ring-white/15 mb-[clamp(16px,2.4vh,26px)] transition-[transform,scale,opacity] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                isPlaying ? 'scale-100' : 'scale-[0.94] opacity-85'
-              }`}
-              className="w-full h-full object-cover"
-            />
-          )}
+          <LyricCoverStage
+            src={cover}
+            alt={currentSong.name}
+            isPlaying={isPlaying}
+            drawerVisible={visible}
+          />
           <div
             onContextMenu={(e) =>
               openCopyMenu(e, [

@@ -312,6 +312,57 @@
   animation: am-shimmer 1.4s ease-in-out infinite;
 }
 
+@keyframes am-cover-bloom {
+  0% {
+    opacity: 0;
+    transform: scale(0.945) translateZ(0);
+    filter: blur(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateZ(0);
+    filter: blur(0px);
+  }
+}
+
+@keyframes am-cover-enter {
+  0% {
+    opacity: 0;
+    transform: scale(1.055) translateZ(0);
+    filter: blur(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateZ(0);
+    filter: blur(0px);
+  }
+}
+
+@keyframes am-cover-leave {
+  0% {
+    opacity: 1;
+    transform: scale(1) translateZ(0);
+    filter: blur(0px);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.94) translateZ(0);
+    filter: blur(12px);
+  }
+}
+
+.am-cover-bloom {
+  animation: am-cover-bloom 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.am-cover-enter {
+  animation: am-cover-enter 600ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.am-cover-leave {
+  animation: am-cover-leave 540ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
