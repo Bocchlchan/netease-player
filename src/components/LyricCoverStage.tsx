@@ -3,6 +3,7 @@ import { Disc3 } from 'lucide-react'
 import {
   getCachedImageUrl,
   isImageMarkedFailed,
+  isRemoteHttpUrl,
   loadPrioritizedImage,
   markImageFailed,
   releaseImageUrl,
@@ -30,10 +31,6 @@ interface CoverStageState {
 }
 
 let nextLayerId = 1
-
-function isRemoteHttpUrl(url?: string): boolean {
-  return Boolean(url && /^https?:\/\//i.test(url))
-}
 
 function decodeOffscreen(url: string, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {

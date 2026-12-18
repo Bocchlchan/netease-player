@@ -1,5 +1,9 @@
 export type ImagePriority = 'high' | 'normal' | 'low'
 
+export function isRemoteHttpUrl(url?: string): boolean {
+  return Boolean(url && /^https?:\/\//i.test(url) && !url.startsWith('http://ctunes-asset.localhost/'))
+}
+
 interface QueueTask {
   url: string
   priority: ImagePriority

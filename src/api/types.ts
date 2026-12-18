@@ -10,7 +10,34 @@ export interface DownloadProgressPayload {
   error?: string
 }
 
-export interface DownloadedFileInfo {
+interface TrackMetadata {
+  albumId?: number
+  artistId?: number
+  coverUrl?: string
+  date?: string
+  track?: number
+  br?: number
+  sr?: number
+  level?: string
+  durationMs?: number
+}
+
+export interface DownloadMetadata extends TrackMetadata {
+  songId: number
+  title: string
+  artist: string
+  album?: string
+  lyrics?: string
+}
+
+export interface LocalTrackDetails extends TrackMetadata {
+  songId?: number
+  hasCover?: boolean
+  hasLyrics?: boolean
+  bitDepth?: number
+}
+
+export interface DownloadedFileInfo extends LocalTrackDetails {
   managedDownload?: boolean
   fileName: string
   filePath: string
@@ -74,7 +101,7 @@ export interface UpdateCheckResult {
   error?: string
 }
 
-export interface LocalAudioMetaPayload {
+export interface LocalAudioMetaPayload extends LocalTrackDetails {
   fileName: string
   filePath: string
   ext: string
@@ -216,6 +243,7 @@ export interface Album {
 
 export interface Song {
   id: number
+  neteaseId?: number
   name: string
   ar?: Artist[]
   artists?: Artist[]
@@ -223,6 +251,8 @@ export interface Song {
   album?: Album
   dt?: number
   duration?: number
+  publishTime?: number
+  no?: number
   mv?: number
   mvid?: number
 }
@@ -256,6 +286,7 @@ export interface AudioStreamInfo {
   type: string
   size: number
   sr: number
+  bitDepth?: number
 }
 
 export interface RecentPlayItem {
@@ -349,6 +380,7 @@ export function getSongArtists(song: Song): string {
 
 export function normalizeImgUrl(url?: string, param = '240y240'): string {
   if (!url) return ''
+  if (url.startsWith('http://ctunes-asset.localhost/cover?')) return url
   const httpsUrl = url.replace(/^http:\/\//, 'https://')
   if (!param) return httpsUrl
   const baseUrl = httpsUrl.split('?')[0]

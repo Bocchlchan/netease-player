@@ -1,3 +1,4 @@
+use crate::audio_metadata::{parse_audio_metadata, write_audio_metadata, DownloadMetadata};
 use crate::config::AppState;
 use crate::library::{get_default_download_dir, sanitize_file_name};
 use futures_util::StreamExt;
@@ -18,6 +19,8 @@ use tokio::sync::oneshot;
 pub struct DownloadResult {
     ok: bool,
     file_path: Option<PathBuf>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    warning: Option<String>,
 }
 
 #[derive(Clone, Serialize)]
@@ -126,10 +129,12 @@ fn publish_new(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 #[derive(Serialize, Deserialize)]
-struct Record {
+pub(crate) struct Record {
     size: u64,
     modified: SystemTime,
     sha256: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) metadata: Option<DownloadMetadata>,
 }
 
 fn record_path(data_dir: &Path, file: &Path) -> PathBuf {
@@ -139,18 +144,30 @@ fn record_path(data_dir: &Path, file: &Path) -> PathBuf {
         .join(format!("{}.json", hex::encode(key)))
 }
 
-fn save_record(data_dir: &Path, path: &Path, sha256: String) -> io::Result<()> {
+fn save_record(
+    data_dir: &Path,
+    path: &Path,
+    sha256: String,
+    metadata: Option<DownloadMetadata>,
+) -> io::Result<()> {
+    use std::io::Write;
     let stat = fs::metadata(path)?;
     let record = Record {
         size: stat.len(),
         modified: stat.modified()?,
         sha256,
+        metadata,
     };
-    fs::create_dir_all(data_dir.join("downloads"))?;
-    fs::write(record_path(data_dir, path), serde_json::to_vec(&record)?)
+    let dir = data_dir.join("downloads");
+    fs::create_dir_all(&dir)?;
+    let (pending, mut file) = PartialFile::create(&dir)?;
+    file.write_all(&serde_json::to_vec(&record)?)?;
+    file.sync_all()?;
+    drop(file);
+    fs::rename(&pending.0, record_path(data_dir, path))
 }
 
-fn read_record(data_dir: &Path, path: &Path, stat: &fs::Metadata) -> Option<Record> {
+pub(crate) fn read_record(data_dir: &Path, path: &Path, stat: &fs::Metadata) -> Option<Record> {
     let bytes = fs::read(record_path(data_dir, path)).ok()?;
     let record: Record = serde_json::from_slice(&bytes).ok()?;
     (stat.is_file() && stat.len() == record.size && stat.modified().ok()? == record.modified)
@@ -161,20 +178,236 @@ pub(crate) fn matches_record(data_dir: &Path, path: &Path, stat: &fs::Metadata) 
     read_record(data_dir, path, stat).is_some()
 }
 
-fn verify_download(data_dir: &Path, dir: &Path, path: &Path) -> Result<(), String> {
+fn verify_download(data_dir: &Path, dir: &Path, path: &Path) -> Result<Record, String> {
     const CHANGED: &str = "无法确认下载来源或文件已变更，已保留原文件";
     if path.parent() != Some(dir) {
         return Err(CHANGED.into());
     }
     let stat = fs::symlink_metadata(path).map_err(|_| CHANGED)?;
     let record = read_record(data_dir, path, &stat).ok_or(CHANGED)?;
-    let mut file = fs::File::open(path).map_err(|_| CHANGED)?;
-    let mut hash = Sha256::new();
-    io::copy(&mut file, &mut hash).map_err(|_| CHANGED)?;
-    if hex::encode(hash.finalize()) != record.sha256 {
+    if digest(path).map_err(|_| CHANGED)? != record.sha256 {
         return Err(CHANGED.into());
     }
+    Ok(record)
+}
+
+fn digest(path: &Path) -> io::Result<String> {
+    let mut hash = Sha256::new();
+    io::copy(&mut fs::File::open(path)?, &mut hash)?;
+    Ok(hex::encode(hash.finalize()))
+}
+
+fn trusted_cover(url: &url::Url) -> bool {
+    url.scheme() == "https"
+        && url
+            .host_str()
+            .is_some_and(|host| host.ends_with(".126.net"))
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.port().is_none()
+}
+
+async fn download_cover(state: &AppState, info: &mut DownloadMetadata) -> Option<Vec<u8>> {
+    const LIMIT: usize = 8 * 1024 * 1024;
+    let url = url::Url::parse(&info.cover_url.take()?)
+        .ok()
+        .filter(trusted_cover)?;
+    info.cover_url = Some(url.to_string());
+    let mut builder = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(8))
+        .redirect(reqwest::redirect::Policy::custom(|attempt| {
+            if attempt.previous().len() < 3 && trusted_cover(attempt.url()) {
+                attempt.follow()
+            } else {
+                attempt.stop()
+            }
+        }));
+    let proxy = state
+        .config
+        .lock()
+        .unwrap()
+        .get("proxyRules")
+        .and_then(|v| v.as_str())
+        .and_then(crate::config::normalize_proxy_url);
+    if let Some(proxy) = proxy {
+        builder = builder.proxy(reqwest::Proxy::all(&proxy).ok()?);
+    }
+    let res = builder
+        .build()
+        .ok()?
+        .get(url)
+        .header(reqwest::header::REFERER, "https://music.163.com/")
+        .header(reqwest::header::ACCEPT, "image/jpeg,image/png")
+        .send()
+        .await
+        .ok()?;
+    if !res.status().is_success() || res.content_length().is_some_and(|len| len > LIMIT as u64) {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    let mut stream = res.bytes_stream();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.ok()?;
+        if bytes.len() + chunk.len() > LIMIT {
+            return None;
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    (bytes.starts_with(&[0xff, 0xd8, 0xff]) || bytes.starts_with(b"\x89PNG\r\n\x1a\n"))
+        .then_some(bytes)
+}
+
+struct TaggedCopy {
+    temp: PartialFile,
+    digest: String,
+    warning: Option<String>,
+}
+
+// A tag writer can fail part way through a rewrite. Never give it the only copy.
+fn tag_copy(
+    source: &Path,
+    info: &DownloadMetadata,
+    cover: Option<&[u8]>,
+) -> Result<TaggedCopy, String> {
+    let (temp, mut output) =
+        PartialFile::create(source.parent().ok_or("下载目录无效")?).map_err(|e| e.to_string())?;
+    let mut input = fs::File::open(source).map_err(|e| e.to_string())?;
+    io::copy(&mut input, &mut output).map_err(|e| e.to_string())?;
+    drop(output);
+    write_audio_metadata(&temp.0, info, cover)?;
+    let meta = parse_audio_metadata(&temp.0);
+    if meta.title != info.title.trim() || (cover.is_some() && !meta.has_cover) {
+        return Err("未能验证写入的歌曲信息".into());
+    }
+    let digest = digest(&temp.0).map_err(|e| e.to_string())?;
+    Ok(TaggedCopy {
+        temp,
+        digest,
+        warning: (!meta.has_cover).then(|| "歌曲信息已写入，封面暂未能嵌入".into()),
+    })
+}
+
+fn prepare_tags(
+    source: &Path,
+    info: &DownloadMetadata,
+    cover: Option<&[u8]>,
+) -> Result<TaggedCopy, String> {
+    // Retry on a fresh copy if the CDN returned a malformed/unsupported picture.
+    match tag_copy(source, info, cover) {
+        Err(_) if cover.is_some() => tag_copy(source, info, None),
+        result => result,
+    }
+}
+
+#[cfg(windows)]
+fn replace_with_backup(path: &Path, tagged: &Path, backup: &Path) -> io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::ReplaceFileW;
+    let wide = |p: &Path| p.as_os_str().encode_wide().chain([0]).collect::<Vec<_>>();
+    let (path, tagged, backup) = (wide(path), wide(tagged), wide(backup));
+    // All three paths are NUL terminated and in the same directory.
+    if unsafe {
+        ReplaceFileW(
+            path.as_ptr(),
+            tagged.as_ptr(),
+            backup.as_ptr(),
+            0,
+            std::ptr::null(),
+            std::ptr::null(),
+        )
+    } == 0
+    {
+        return Err(io::Error::last_os_error());
+    }
     Ok(())
+}
+
+#[cfg(not(windows))]
+fn replace_with_backup(path: &Path, tagged: &Path, backup: &Path) -> io::Result<()> {
+    fs::hard_link(path, backup)?;
+    if let Err(err) = fs::rename(tagged, path) {
+        let _ = fs::remove_file(backup);
+        return Err(err);
+    }
+    Ok(())
+}
+
+// Serialize file changes with deletion, including the final ownership check.
+static FILE_CHANGE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn repair_file(
+    data_dir: &Path,
+    dir: &Path,
+    path: &Path,
+    mut info: DownloadMetadata,
+    cover: Option<&[u8]>,
+) -> Result<DownloadResult, String> {
+    let original = verify_download(data_dir, dir, path)?;
+    if let Some(previous) = original.metadata {
+        info.level = previous.level;
+        info.br = previous.br;
+        info.sr = previous.sr;
+        if previous.song_id == info.song_id {
+            info.lyrics = info.lyrics.or(previous.lyrics);
+        }
+    }
+    let tagged =
+        prepare_tags(path, &info, cover).map_err(|e| format!("补全失败，已保留原文件：{e}"))?;
+    let _guard = FILE_CHANGE.lock().map_err(|_| "请重启后重试")?;
+    if verify_download(data_dir, dir, path)?.sha256 != original.sha256 {
+        return Err("歌曲已变更，请刷新后重试".into());
+    }
+    let backup = dir.join(format!(".ctunes-{:032x}.bak", rand::random::<u128>()));
+    if let Err(err) = replace_with_backup(path, &tagged.temp.0, &backup) {
+        if backup.exists() && !path.exists() {
+            let _ = publish_new(&backup, path);
+        }
+        return Err(format!("无法替换文件，请检查是否被占用：{err}"));
+    }
+    if let Err(e) = save_record(data_dir, path, tagged.digest, Some(info)) {
+        if fs::rename(&backup, path).is_err() {
+            return Err(format!("记录写入失败，原文件备份位于 {}", backup.display()));
+        }
+        return Err(format!("记录写入失败，已恢复原文件：{e}"));
+    }
+    let _ = fs::remove_file(backup);
+    Ok(DownloadResult {
+        ok: true,
+        file_path: Some(path.to_owned()),
+        warning: tagged.warning,
+    })
+}
+
+#[tauri::command]
+pub async fn netease_repair_download_metadata(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    file_path: String,
+    mut metadata: DownloadMetadata,
+) -> Result<DownloadResult, String> {
+    let path = PathBuf::from(file_path);
+    let ext = path
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if !matches!(ext.as_str(), "flac" | "mp3" | "m4a" | "aac")
+        || metadata.song_id <= 0
+        || metadata.title.trim().is_empty()
+        || path.parent() != Some(get_default_download_dir(&app, &state).as_path())
+        || !fs::symlink_metadata(&path)
+            .is_ok_and(|stat| matches_record(&state.data_dir, &path, &stat))
+    {
+        return Err("仅支持补全当前下载目录中有记录的歌曲".into());
+    }
+    let cover = download_cover(&state, &mut metadata).await;
+    let data_dir = state.data_dir.clone();
+    let dir = get_default_download_dir(&app, &state);
+    tauri::async_runtime::spawn_blocking(move || {
+        repair_file(&data_dir, &dir, &path, metadata, cover.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg(windows)]
@@ -244,6 +477,7 @@ pub async fn netease_delete_download(
     let data_dir = state.data_dir.clone();
     let current = get_default_download_dir(&app, &state);
     tauri::async_runtime::spawn_blocking(move || {
+        let _guard = FILE_CHANGE.lock().map_err(|_| "请重启后重试")?;
         verify_download(&data_dir, &current, &path)?;
         if !recycle(&path)? {
             return Ok(false);
@@ -266,6 +500,7 @@ pub async fn netease_download(
     request_id: String,
     url: String,
     file_name: String,
+    metadata: Option<DownloadMetadata>,
 ) -> Result<DownloadResult, String> {
     let name = sanitize_file_name(&file_name, "song.mp3");
     let dir = get_default_download_dir(&app, &state);
@@ -314,7 +549,28 @@ pub async fn netease_download(
         if received == 0 || (total > 0 && received != total) {
             return Err("未收到完整的下载文件".into());
         }
-        Ok((temp, hex::encode(hash.finalize())))
+        drop(file);
+        let digest = hex::encode(hash.finalize());
+        let Some(mut info) =
+            metadata.filter(|m| id > 0 && m.song_id == id && !m.title.trim().is_empty())
+        else {
+            return Ok((temp, digest, None, None));
+        };
+        let cover = download_cover(&state, &mut info).await;
+        // The worker owns both temporary files until it completes, even if cancelled.
+        tauri::async_runtime::spawn_blocking(move || {
+            match prepare_tags(&temp.0, &info, cover.as_deref()) {
+                Ok(tagged) => (tagged.temp, tagged.digest, Some(info), tagged.warning),
+                Err(_) => (
+                    temp,
+                    digest,
+                    Some(info),
+                    Some("已保留原音频，歌曲信息仅保存在播放器中".to_owned()),
+                ),
+            }
+        })
+        .await
+        .map_err(|e| e.to_string())
     };
     let result = tokio::select! {
         biased;
@@ -328,15 +584,17 @@ pub async fn netease_download(
         return Ok(DownloadResult {
             ok: false,
             file_path: None,
+            warning: None,
         });
     };
-    let (temp, digest) = result?;
+    let (temp, digest, metadata, warning) = result?;
     let path = temp.publish(&name).map_err(|e| e.to_string())?;
-    save_record(&state.data_dir, &path, digest)
+    save_record(&state.data_dir, &path, digest, metadata)
         .map_err(|e| format!("文件已保存至 {}，下载记录写入失败：{e}", path.display()))?;
     Ok(DownloadResult {
         ok: true,
         file_path: Some(path),
+        warning,
     })
 }
 
@@ -421,8 +679,20 @@ mod tests {
         fs::write(&local, b"local").unwrap();
         fs::write(&downloaded, b"saved").unwrap();
         fs::write(&external, b"other").unwrap();
-        save_record(&root, &downloaded, hex::encode(Sha256::digest(b"saved"))).unwrap();
-        save_record(&root, &external, hex::encode(Sha256::digest(b"other"))).unwrap();
+        save_record(
+            &root,
+            &downloaded,
+            hex::encode(Sha256::digest(b"saved")),
+            None,
+        )
+        .unwrap();
+        save_record(
+            &root,
+            &external,
+            hex::encode(Sha256::digest(b"other")),
+            None,
+        )
+        .unwrap();
         let dirs = [dir.display().to_string(), extra.display().to_string()];
         let files = scan_local_music(&dirs, &root);
         assert_eq!(files.len(), 3);

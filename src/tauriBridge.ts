@@ -22,6 +22,10 @@ export function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 }
 
+export function toLocalCoverUrl(filePath: string, version = 0): string {
+  return `http://ctunes-asset.localhost/cover?path=${encodeURIComponent(filePath)}&v=${version}`
+}
+
 export function toLocalAssetUrl(filePath: string): string {
   if (isTauriRuntime()) {
     return `http://ctunes-asset.localhost/local?path=${encodeURIComponent(filePath)}`
@@ -89,13 +93,17 @@ export function initTauriBridge(): void {
     getCheckToken: () => invoke<string>('netease_get_check_token'),
     getCsrfToken: () => invoke<string>('netease_get_csrf'),
     clearCookies: () => invoke<boolean>('netease_clear_cookies'),
-    downloadFile: (id, url, fileName, requestId) =>
-      invoke<{ ok: boolean; filePath?: string; dir?: string }>('netease_download', {
+    downloadFile: (id, url, fileName, requestId, metadata) =>
+      invoke<{ ok: boolean; filePath?: string; warning?: string }>('netease_download', {
         id,
         url,
         fileName,
         requestId,
+        metadata,
       }),
+    repairDownloadMetadata: (filePath, metadata) =>
+      invoke<{ warning?: string }>('netease_repair_download_metadata', { filePath, metadata }),
+    readLocalLyrics: (filePath) => invoke<string | null>('netease_read_local_lyrics', { filePath }),
     cancelDownload: (id, requestId) => invoke<boolean>('netease_cancel_download', { id, requestId }),
     getDownloadDir: () => invoke<string>('netease_get_download_dir'),
     chooseDownloadDir: () => invoke<{ ok: boolean; dir: string }>('netease_choose_download_dir'),

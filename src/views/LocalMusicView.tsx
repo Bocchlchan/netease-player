@@ -8,6 +8,7 @@ export function LocalMusicView({
   onChooseDownloadDir,
   onRefreshLocal,
   onPlayLocal,
+  onPlayVideo,
 }: Omit<LocalFileListProps, 'onDeleteFile'> & {
   downloadDir: string
   onChooseDownloadDir: () => void
@@ -107,6 +108,7 @@ export function LocalMusicView({
         <LocalFileList
           downloadedFiles={downloadedFiles}
           onPlayLocal={onPlayLocal}
+          onPlayVideo={onPlayVideo}
           showAlbum
         />
       )}

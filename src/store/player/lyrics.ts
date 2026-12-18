@@ -1,5 +1,5 @@
 import type { Song } from '../../api/types'
-import type { LyricLine } from '../../core/lyricParser'
+import { parseLrcWithTranslation, type LyricLine } from '../../core/lyricParser'
 import { localOffsetKey } from '../../core/lyricOffsetStore'
 import {
   hasScrapableSources, scrapeLyricsForSong, type LyricScrapeNotifyMode, type LyricScrapeResult,
@@ -50,7 +50,16 @@ export function createLyricSession(set: PlayerSet, get: PlayerGet) {
     }
   }
 
-  function onTrackReady() {
+  async function onTrackReady(hasEmbeddedLyrics = false) {
+    // Embedded lyrics belong to the track, even when automatic lookup is off.
+    if (hasEmbeddedLyrics && activeLocalFilePath && window.electronAPI?.readLocalLyrics) {
+      const expectedSeq = lyricSessionSeq
+      set({ isScrapingLyric: true })
+      const text = await window.electronAPI.readLocalLyrics(activeLocalFilePath).catch(() => null)
+      if (lyricSessionSeq !== expectedSeq) return
+      const lyrics = text ? parseLrcWithTranslation(text, '', '', text) : []
+      set({ lyrics, isScrapingLyric: false })
+    }
     if (get().lyrics.length) autoTranslate()
     else autoScrape()
   }

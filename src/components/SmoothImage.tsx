@@ -3,6 +3,7 @@ import { Disc3 } from 'lucide-react'
 import {
   getCachedImageUrl,
   isImageMarkedFailed,
+  isRemoteHttpUrl,
   loadPrioritizedImage,
   markImageFailed,
   releaseImageUrl,
@@ -96,10 +97,6 @@ function observeImageElement(el: Element, onZoneChange: (state: ZoneState) => vo
     pair.bufferObserver.unobserve(el)
     elementCallbacks.delete(el)
   }
-}
-
-function isRemoteHttpUrl(url?: string): boolean {
-  return Boolean(url && /^https?:\/\//i.test(url))
 }
 
 function SmoothImageInner({
@@ -286,6 +283,7 @@ function SmoothImageInner({
       {displaySrc && !failed && (
         <img
           src={displaySrc}
+          loading={priority === 'high' ? 'eager' : 'lazy'}
           alt={alt}
           decoding={decoding}
           referrerPolicy="no-referrer"

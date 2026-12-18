@@ -2,6 +2,7 @@ import type {
   BingTranslationItem,
   DesktopConfig,
   DownloadedFileInfo,
+  DownloadMetadata,
   DownloadProgressPayload,
   ExternalLyricCandidatePayload,
   GpuDecodeStatus,
@@ -45,7 +46,10 @@ declare global {
         url: string,
         fileName: string,
         requestId: string,
-      ) => Promise<{ ok: boolean; filePath?: string; dir?: string }>
+        metadata?: DownloadMetadata,
+      ) => Promise<{ ok: boolean; filePath?: string; dir?: string; warning?: string }>
+      repairDownloadMetadata: (filePath: string, metadata: DownloadMetadata) => Promise<{ warning?: string }>
+      readLocalLyrics?: (filePath: string) => Promise<string | null>
       cancelDownload: (id: number, requestId: string) => Promise<boolean>
       getDownloadDir: () => Promise<string>
       chooseDownloadDir: () => Promise<{ ok: boolean; dir: string }>

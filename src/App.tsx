@@ -71,6 +71,7 @@ import { showToastMessage } from './store/toastStore'
 import type { ViewMode } from './types/view'
 import { DiscoveryHome } from './views/DiscoveryHome'
 import { MvMiniPlayer } from './components/MvMiniPlayer'
+import { LocalVideoModal, type LocalVideoTarget } from './components/LocalVideoModal'
 import { useMvStore } from './store/mvStore'
 import type {
   RenderSongListOptions,
@@ -88,6 +89,7 @@ export default function App() {
   } = useNavigation('new')
   const [initializing, setInitializing] = useState(true)
   const [activeMvId, setActiveMvId] = useState<number | null>(null)
+  const [localVideoFile, setLocalVideoFile] = useState<LocalVideoTarget | null>(null)
 
   const [searchInput, setSearchInput] = useState('')
   const [searchTab, setSearchTab] = useState<SearchTab>(1)
@@ -234,6 +236,16 @@ export default function App() {
     }
   }, [loadDiscover, loadUserSession, refreshDownloads, restoreLastSession])
 
+  const handlePlayLocalVideo = useCallback((file: LocalVideoTarget) => {
+    if (usePlayerStore.getState().isPlaying) {
+      usePlayerStore.getState().setIsPlaying(false)
+    }
+    const mvState = useMvStore.getState()
+    if (mvState.miniVisible) mvState.setMiniVisible(false)
+    if (mvState.isPlaying) mvState.setMvPlaying(false)
+    setLocalVideoFile(file)
+  }, [])
+
   useEffect(() => {
     const onFilesDropped = window.electronAPI?.onFilesDropped
     if (!onFilesDropped) return
@@ -256,6 +268,10 @@ export default function App() {
             return
           }
           const first = files[0]
+          if (first.ext === 'MP4') {
+            handlePlayLocalVideo(first)
+            return
+          }
           playLocalFile(
             first.filePath,
             first.title || first.fileName,
@@ -263,6 +279,7 @@ export default function App() {
             first.ext,
             first.size,
             first.album,
+            first,
           )
           showToastMessage(
             files.length > 1
@@ -272,7 +289,7 @@ export default function App() {
         })
       }
     })
-  }, [playLocalFile])
+  }, [playLocalFile, handlePlayLocalVideo])
 
   const handleLogout = async () => {
     await logout()
@@ -688,6 +705,7 @@ export default function App() {
             onChooseDownloadDir={chooseDownloadDir}
             onRefreshLocal={refreshDownloads}
             onPlayLocal={playLocalFile}
+            onPlayVideo={handlePlayLocalVideo}
           />
         )
       case 'profile':
@@ -743,7 +761,9 @@ export default function App() {
             downloadedFiles={downloadedFiles}
             onGoToSettings={() => setView('settings')}
             onPlayLocal={playLocalFile}
+            onPlayVideo={handlePlayLocalVideo}
             onDeleteFile={deleteDownloaded}
+            onRefresh={refreshDownloads}
           />
         )
       case 'settings':
@@ -1159,6 +1179,9 @@ export default function App() {
 
       <ToastBanner />
       <MvMiniPlayer onReturnToMv={handleOpenMv} />
+      {localVideoFile && (
+        <LocalVideoModal file={localVideoFile} onClose={() => setLocalVideoFile(null)} />
+      )}
       <ContextMenu />
       <div
         className={`fixed inset-0 z-[90] flex items-center justify-center bg-black/50 backdrop-blur-sm pointer-events-none transition-opacity duration-150 ${

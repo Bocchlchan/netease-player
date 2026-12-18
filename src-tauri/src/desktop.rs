@@ -3,7 +3,7 @@ use crate::config::{
     AppState, DesktopLyricStyle, LyricBounds, LyricPayload, PlaybackState, ProgrammaticResize,
 };
 use crate::fonts;
-use crate::library::{get_local_music_dirs_for_app, is_path_in_allowed_dirs};
+use crate::library::can_read_local_audio;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fs::{self, File};
@@ -443,6 +443,10 @@ pub fn handle_asset_protocol(
             .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
             .header(header::ACCESS_CONTROL_ALLOW_METHODS, "GET, OPTIONS")
             .header(header::ACCESS_CONTROL_ALLOW_HEADERS, "Range")
+            .header(
+                header::ACCESS_CONTROL_EXPOSE_HEADERS,
+                "Accept-Ranges, Content-Range, Content-Length",
+            )
     };
 
     if request.method() == "OPTIONS" {
@@ -474,7 +478,7 @@ pub fn handle_asset_protocol(
         };
     }
 
-    if path == "/local" {
+    if matches!(path, "/local" | "/cover") {
         let query = uri.query().unwrap_or("");
         let encoded_path = query.split('&').find_map(|kv| kv.strip_prefix("path="));
         let Some(encoded_path) = encoded_path else {
@@ -490,16 +494,21 @@ pub fn handle_asset_protocol(
         };
         let file_path = Path::new(decoded_path.as_ref());
         let state = app.state::<AppState>();
-        let allowed = get_local_music_dirs_for_app(app, &state);
-        let in_allowed_dir = is_path_in_allowed_dirs(file_path, &allowed);
-        let in_dropped_allowlist = fs::canonicalize(file_path)
-            .ok()
-            .map(|p| state.dropped_files.lock().unwrap().contains(&p))
-            .unwrap_or(false);
-        if !in_allowed_dir && !in_dropped_allowlist {
+        if !can_read_local_audio(app, &state, file_path) {
             return cors_headers(Response::builder().status(StatusCode::FORBIDDEN))
                 .body(vec![])
                 .unwrap();
+        }
+        if path == "/cover" {
+            return match crate::audio_metadata::read_cover(file_path) {
+                Some((mime, bytes)) => cors_headers(Response::builder()
+                    .header(header::CONTENT_TYPE, mime)
+                    .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
+                    .header(header::CACHE_CONTROL, "private, no-cache"))
+                    .body(bytes).unwrap(),
+                None => cors_headers(Response::builder().status(StatusCode::NOT_FOUND))
+                    .body(vec![]).unwrap(),
+            };
         }
         let Ok(mut file) = File::open(file_path) else {
             return cors_headers(Response::builder().status(StatusCode::NOT_FOUND))
@@ -532,20 +541,10 @@ pub fn handle_asset_protocol(
             .headers()
             .get(header::RANGE)
             .and_then(|v| v.to_str().ok())
-            .and_then(|s| s.strip_prefix("bytes="))
+            .and_then(|s| s.trim().strip_prefix("bytes="))
         {
-            let mut parts = range_hdr.splitn(2, '-');
-            let start = parts
-                .next()
-                .and_then(|s| s.trim().parse::<u64>().ok())
-                .unwrap_or(0);
             let max_chunk = 4 * 1024 * 1024u64;
-            let requested_end = parts
-                .next()
-                .and_then(|s| s.trim().parse::<u64>().ok())
-                .unwrap_or_else(|| start.saturating_add(max_chunk - 1));
-            let end = requested_end.min(total.saturating_sub(1));
-            if total == 0 || start >= total || start > end {
+            let Some((start, end)) = parse_byte_range(range_hdr, total, max_chunk) else {
                 return cors_headers(
                     Response::builder()
                         .status(StatusCode::RANGE_NOT_SATISFIABLE)
@@ -553,7 +552,7 @@ pub fn handle_asset_protocol(
                 )
                 .body(vec![])
                 .unwrap();
-            }
+            };
             let len = (end - start + 1) as usize;
             let mut buf = vec![0u8; len];
             if file.seek(SeekFrom::Start(start)).is_err() || file.read_exact(&mut buf).is_err() {
@@ -588,6 +587,31 @@ pub fn handle_asset_protocol(
     cors_headers(Response::builder().status(StatusCode::NOT_FOUND))
         .body(vec![])
         .unwrap()
+}
+
+fn parse_byte_range(range_spec: &str, total: u64, max_chunk: u64) -> Option<(u64, u64)> {
+    if total == 0 || max_chunk == 0 {
+        return None;
+    }
+    let (raw_start, raw_end) = range_spec.split_once('-')?;
+    let raw_start = raw_start.trim();
+    let raw_end = raw_end.trim();
+    if raw_start.is_empty() {
+        let suffix = raw_end.parse::<u64>().ok().filter(|&n| n > 0)?;
+        let len = suffix.min(total).min(max_chunk);
+        return Some((total - len, total - 1));
+    }
+    let start = raw_start.parse::<u64>().ok()?;
+    if start >= total {
+        return None;
+    }
+    let max_end = start.saturating_add(max_chunk - 1).min(total - 1);
+    let end = if raw_end.is_empty() {
+        max_end
+    } else {
+        raw_end.parse::<u64>().ok()?.min(max_end)
+    };
+    (start <= end).then_some((start, end))
 }
 
 #[tauri::command]
@@ -778,5 +802,24 @@ pub fn window_is_maximized(app: AppHandle) -> bool {
 pub fn window_close(app: AppHandle) {
     if let Some(win) = app.get_webview_window(MAIN_WINDOW_LABEL) {
         let _ = win.close();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_byte_range;
+
+    #[test]
+    fn parses_open_closed_and_suffix_byte_ranges() {
+        assert_eq!(parse_byte_range("0-", 100, 32), Some((0, 31)));
+        assert_eq!(parse_byte_range("90-", 100, 32), Some((90, 99)));
+        assert_eq!(parse_byte_range("10-20", 100, 32), Some((10, 20)));
+        assert_eq!(parse_byte_range("10-90", 100, 32), Some((10, 41)));
+        assert_eq!(parse_byte_range("-16", 100, 32), Some((84, 99)));
+        assert_eq!(parse_byte_range("-50", 100, 32), Some((68, 99)));
+        assert_eq!(parse_byte_range("-0", 100, 32), None);
+        assert_eq!(parse_byte_range("100-", 100, 32), None);
+        assert_eq!(parse_byte_range("20-10", 100, 32), None);
+        assert_eq!(parse_byte_range("0-", 0, 32), None);
     }
 }

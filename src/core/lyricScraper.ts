@@ -510,7 +510,7 @@ export async function scrapeLyricsForSong(
       : Math.round(durationSec)
 
   const sourceMask = `${Number(sources.local)}${Number(sources.netease)}${Number(sources.kugou)}${Number(sources.lrclib)}`
-  const cacheKey = `${song.id > 0 ? song.id : filePath || song.name}::${queryPlan.searchTitle}::${queryPlan.searchArtist}::${sourceMask}`
+  const cacheKey = `${song.id > 0 ? song.id : filePath || song.name}::${song.neteaseId ?? ''}::${queryPlan.searchTitle}::${queryPlan.searchArtist}::${sourceMask}`
 
   if (!force && scrapeResultCache.has(cacheKey)) {
     return scrapeResultCache.get(cacheKey) ?? null
@@ -526,6 +526,23 @@ export async function scrapeLyricsForSong(
           source: 'local',
           sourceLabel: '本地 LRC',
           hasTranslation: false,
+        }
+        scrapeResultCache.set(cacheKey, result)
+        return result
+      }
+    }
+  }
+
+  // A managed download may keep the original song ID even without embedded lyrics.
+  if (sources.netease && song.id < 0 && song.neteaseId && song.neteaseId > 0) {
+    const data = await getLyric(song.neteaseId).catch(() => null)
+    if (data?.pureMusic) return null
+    if (data) {
+      const lyrics = parseLrcWithTranslation(data.lrc, data.tlyric, data.romalrc, data.yrc)
+      if (lyrics.length) {
+        const result: LyricScrapeResult = {
+          lyrics, source: 'netease', sourceLabel: '网易云曲库',
+          hasTranslation: lyrics.some((line) => Boolean(line.translation)),
         }
         scrapeResultCache.set(cacheKey, result)
         return result

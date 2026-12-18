@@ -1,16 +1,21 @@
+import { useState } from 'react'
 import { FolderOpen, X } from 'lucide-react'
 import {
   QUALITY_OPTIONS,
   type AudioQualityLevel,
+  type DownloadedFileInfo,
   type DownloadProgressPayload,
 } from '../api/netease'
 import { LocalFileList, type LocalFileListProps } from '../components/LocalFileList'
+import { RepairDownloadDialog } from '../components/RepairDownloadDialog'
+import { showToastMessage } from '../store/toastStore'
 
-interface DownloadsViewProps extends LocalFileListProps {
+interface DownloadsViewProps extends Omit<LocalFileListProps, 'onRepairFile'> {
   onCancelDownload: (id: number) => void
   downloadQuality: AudioQualityLevel
   downloads: Record<number, DownloadProgressPayload>
   onGoToSettings: () => void
+  onRefresh: () => void
 }
 
 export function DownloadsView({
@@ -20,8 +25,11 @@ export function DownloadsView({
   onGoToSettings,
   onCancelDownload,
   onPlayLocal,
+  onPlayVideo,
   onDeleteFile,
+  onRefresh,
 }: DownloadsViewProps) {
+  const [repairTarget, setRepairTarget] = useState<DownloadedFileInfo | null>(null)
   const activeTasks = Object.values(downloads).filter((d) => d.status !== 'done')
 
   return (
@@ -117,10 +125,25 @@ export function DownloadsView({
           <LocalFileList
             downloadedFiles={downloadedFiles}
             onPlayLocal={onPlayLocal}
+            onPlayVideo={onPlayVideo}
             onDeleteFile={onDeleteFile}
+            onRepairFile={setRepairTarget}
+            showAlbum
           />
         )}
       </section>
+
+      {repairTarget && (
+        <RepairDownloadDialog
+          file={repairTarget}
+          onClose={() => setRepairTarget(null)}
+          onSuccess={(warning) => {
+            setRepairTarget(null)
+            showToastMessage(warning ? `已补全，${warning}` : '已补全歌曲信息')
+            onRefresh()
+          }}
+        />
+      )}
     </div>
   )
 }

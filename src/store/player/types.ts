@@ -2,6 +2,7 @@ import type { StoreApi } from 'zustand'
 import type {
   AudioQualityLevel,
   AudioStreamInfo,
+  LocalTrackDetails,
   PersonalFmModeId,
   RecentPlayItem,
   Song,
@@ -82,6 +83,7 @@ export interface PlayerState extends PlayerPreferences {
     ext: string,
     size: number,
     album?: string,
+    details?: LocalTrackDetails,
   ) => void
   removeFromQueue: (index: number) => void
   clearQueue: () => void

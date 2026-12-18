@@ -30,6 +30,112 @@ pub struct DownloadedFileInfo {
     pub artist: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub album: Option<String>,
+    pub has_cover: bool,
+    pub has_lyrics: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub song_id: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub album_id: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub artist_id: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cover_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub date: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub track: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub br: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sr: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bit_depth: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub level: Option<String>,
+}
+
+fn file_info(
+    path: &Path,
+    ext: &str,
+    stat: &fs::Metadata,
+    record: Option<crate::downloads::Record>,
+) -> DownloadedFileInfo {
+    let meta = parse_audio_metadata(path);
+    let managed_download = record.is_some();
+    let saved = record.and_then(|r| r.metadata).unwrap_or_default();
+    let text = |value: String| (!value.trim().is_empty()).then_some(value);
+    DownloadedFileInfo {
+        managed_download,
+        file_name: path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned(),
+        file_path: path.to_string_lossy().into_owned(),
+        ext: ext.to_ascii_uppercase(),
+        size: stat.len(),
+        mtime_ms: stat
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map(|d| d.as_secs_f64() * 1000.0)
+            .unwrap_or_default(),
+        title: text(meta.title).or_else(|| text(saved.title)),
+        artist: text(meta.artist).or_else(|| text(saved.artist)),
+        album: text(meta.album).or(saved.album),
+        has_cover: meta.has_cover,
+        has_lyrics: meta.has_lyrics || saved.lyrics.is_some(),
+        song_id: meta
+            .song_id
+            .or((saved.song_id > 0).then_some(saved.song_id)),
+        album_id: saved.album_id,
+        artist_id: saved.artist_id,
+        cover_url: saved.cover_url,
+        date: meta.date.or(saved.date),
+        track: meta.track.or(saved.track),
+        br: meta.br.or(saved.br),
+        sr: meta.sr.or(saved.sr),
+        bit_depth: meta.bit_depth,
+        duration_ms: meta.duration_ms.or(saved.duration_ms),
+        level: saved.level,
+    }
+}
+
+pub(crate) fn can_read_local_audio(app: &AppHandle, state: &AppState, path: &Path) -> bool {
+    let ext = path
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    AUDIO_EXTS.contains(&ext.as_str())
+        && (is_path_in_allowed_dirs(path, &get_local_music_dirs_for_app(app, state))
+            || fs::canonicalize(path)
+                .is_ok_and(|p| state.dropped_files.lock().unwrap().contains(&p)))
+}
+
+#[tauri::command]
+pub async fn netease_read_local_lyrics(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    file_path: String,
+) -> Result<Option<String>, String> {
+    let path = PathBuf::from(file_path);
+    if !can_read_local_audio(&app, &state, &path) {
+        return Err("文件不在本地音乐目录中".into());
+    }
+    let data_dir = state.data_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::audio_metadata::read_lyrics(&path).or_else(|| {
+            let stat = fs::symlink_metadata(&path).ok()?;
+            crate::downloads::read_record(&data_dir, &path, &stat)?
+                .metadata?
+                .lyrics
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -278,35 +384,19 @@ pub(crate) fn scan_local_music(dirs: &[String], data_dir: &Path) -> Vec<Download
             if !AUDIO_EXTS.contains(&ext_lower.as_str()) {
                 continue;
             }
-            let path_str = full_path.to_string_lossy().to_string();
-            if !seen.insert(path_str.clone()) {
+            if !seen.insert(full_path.clone()) {
                 continue;
             }
             let Ok(stat) = fs::metadata(&full_path) else {
                 continue;
             };
-            let mtime_ms = stat
-                .modified()
-                .ok()
-                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                .map(|d| d.as_secs_f64() * 1000.0)
-                .unwrap_or(0.0);
-            let meta = parse_audio_metadata(&full_path);
-            let file_name = entry.file_name().to_string_lossy().to_string();
-            // The default download directory is first. A scan alone never proves ownership.
-            let managed_download = index == 0
-                && crate::downloads::matches_record(data_dir, &full_path, &stat);
-            items.push(DownloadedFileInfo {
-                managed_download,
-                file_name,
-                file_path: path_str,
-                ext: ext_lower.to_ascii_uppercase(),
-                size: stat.len(),
-                mtime_ms,
-                title: (!meta.title.is_empty()).then_some(meta.title),
-                artist: (!meta.artist.is_empty()).then_some(meta.artist),
-                album: (!meta.album.is_empty()).then_some(meta.album),
-            });
+            // A scan alone never proves ownership. Only the first directory is managed.
+            let record = if index == 0 {
+                crate::downloads::read_record(data_dir, &full_path, &stat)
+            } else {
+                None
+            };
+            items.push(file_info(&full_path, &ext_lower, &stat, record));
         }
     }
     items.sort_by(|a, b| b.mtime_ms.total_cmp(&a.mtime_ms));
@@ -465,10 +555,10 @@ pub async fn desktop_save_text_file(
 }
 
 #[tauri::command]
-pub fn netease_inspect_local_files(
+pub async fn netease_inspect_local_files(
     state: State<'_, AppState>,
     paths: Vec<String>,
-) -> Vec<DownloadedFileInfo> {
+) -> Result<Vec<DownloadedFileInfo>, String> {
     let mut items = Vec::new();
     let mut seen = HashSet::new();
     for raw in paths {
@@ -487,40 +577,14 @@ pub fn netease_inspect_local_files(
         if !AUDIO_EXTS.contains(&ext_lower.as_str()) {
             continue;
         }
-        let path_str = path.to_string_lossy().to_string();
         if !seen.insert(canon.clone()) {
             continue;
         }
         let Ok(stat) = fs::metadata(&canon) else {
             continue;
         };
-        let mtime_ms = stat
-            .modified()
-            .ok()
-            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-            .map(|d| d.as_secs_f64() * 1000.0)
-            .unwrap_or(0.0);
-        let meta = parse_audio_metadata(&canon);
-        let file_name = canon
-            .file_name()
-            .and_then(|s| s.to_str())
-            .unwrap_or("audio")
-            .to_string();
-        {
-            let mut allow = state.dropped_files.lock().unwrap();
-            allow.insert(canon);
-        }
-        items.push(DownloadedFileInfo {
-            managed_download: false,
-            file_name,
-            file_path: path_str,
-            ext: ext_lower.to_ascii_uppercase(),
-            size: stat.len(),
-            mtime_ms,
-            title: (!meta.title.is_empty()).then_some(meta.title),
-            artist: (!meta.artist.is_empty()).then_some(meta.artist),
-            album: (!meta.album.is_empty()).then_some(meta.album),
-        });
+        state.dropped_files.lock().unwrap().insert(canon);
+        items.push(file_info(&path, &ext_lower, &stat, None));
     }
-    items
+    Ok(items)
 }

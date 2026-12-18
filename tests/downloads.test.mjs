@@ -10,6 +10,9 @@ const server = await createServer({
 })
 after(() => server.close())
 const { createDownloadManager } = await server.ssrLoadModule('/src/hooks/useDownloads.ts')
+const { buildDownloadMetadata } = await server.ssrLoadModule('/src/core/downloadMetadata.ts')
+const { normalizeImgUrl } = await server.ssrLoadModule('/src/api/types.ts')
+const { useToastStore } = await server.ssrLoadModule('/src/store/toastStore.ts')
 
 const song = { id: 7, name: 'Song' }
 const mv = { mvId: 7, title: 'Video', artist: 'Artist', br: 1080 }
@@ -103,7 +106,91 @@ test('MV 备用下载地址按实际返回的清晰度命名', async () => {
   })
   await manager.mv(mv)
   assert.deepEqual(calls[0].slice(0, 3), [-7, 'mock-720', 'Video - Artist (720P).mp4'])
+  assert.equal(calls[0][4], undefined)
   assert.equal(tasks.size, 0)
+})
+
+test('歌曲下载按 ID 补全资料，传递原始封面、歌词和实际返回的音质', async () => {
+  const detail = {
+    ...song,
+    ar: [{ id: 10, name: '甲' }, { id: 20, name: '乙' }],
+    al: { id: 30, name: '专辑', picUrl: 'http://p1.music.126.net/abc/1.jpg?imageView=1&type=webp' },
+    no: 4,
+    publishTime: Date.parse('2025-12-31T16:00:00Z'),
+    dt: 180000,
+  }
+  const { manager, calls } = setup({
+    neteasePost: (path) => {
+      if (path.includes('/player/url/')) return { data: [{ url: 'audio', type: 'mp3', br: 320000, sr: 44100 }] }
+      if (path.includes('/song/detail')) return { songs: [{ id: 9, name: '其他' }, detail] }
+      return { lrc: { lyric: '[00:01.000]歌词\n' } }
+    },
+  })
+  await manager.song(song, 'lossless')
+  assert.equal(calls[0][2], 'Song - 甲 / 乙.mp3')
+  assert.deepEqual(calls[0][4], {
+    songId: 7, title: 'Song', artist: '甲 / 乙', artistId: 10,
+    albumId: 30, album: '专辑', date: '2026-01-01', track: 4, durationMs: 180000,
+    coverUrl: 'https://p1.music.126.net/abc/1.jpg', lyrics: '[00:01.000]歌词',
+    level: 'exhigh', br: 320000, sr: 44100,
+  })
+})
+
+test('详情失败且歌词超时，仍然用已有的歌曲资料下载并提示封面写入失败', async () => {
+  const { manager, tasks } = setup({
+    neteasePost: (path) => {
+      if (path.includes('/player/url/')) return { data: [{ url: 'audio', type: 'flac' }] }
+      if (path.includes('/song/detail')) throw new Error('详情不可用')
+      return new Promise(() => {})
+    },
+    downloadFile: async (...args) => {
+      assert.equal(args[4].title, 'Song')
+      assert.equal(args[4].artist, 'Artist')
+      assert.equal(args[4].coverUrl, 'https://p2.music.126.net/img/2.png')
+      assert.equal(args[4].lyrics, undefined)
+      return { ok: true, warning: '未写入封面' }
+    },
+  })
+  const schedule = window.setTimeout
+  window.setTimeout = (fn, ms) => ms === 4000 ? setTimeout(fn, 0) : schedule(fn, ms)
+  await manager.song({
+    ...song, artists: [{ name: 'Artist' }],
+    album: { name: 'Album', picUrl: 'https://p2.music.126.net/img/2.png?param=200y200' },
+  }, 'lossless')
+  assert.equal(tasks.size, 0)
+  assert.match(useToastStore.getState().toast.msg, /未写入封面/)
+})
+
+test('歌曲地址已返回但仍在查资料时，取消后迟到的资料不能再触发下载', async () => {
+  const lyric = Promise.withResolvers()
+  const { manager, calls, tasks } = setup({
+    neteasePost: (path) => path.includes('/lyric') ? lyric.promise : { data: [{ url: 'audio' }] },
+  })
+  const pending = manager.song(song, 'lossless')
+  await tick()
+  await manager.cancel(song.id)
+  await pending
+  lyric.resolve({ lrc: { lyric: '歌词' } })
+  await tick()
+  assert.equal(tasks.size, 0)
+  assert.equal(calls.length, 0)
+})
+
+test('旧下载复用在线 ID，逐字歌词转为 LRC，拒绝非音乐站点的封面', async () => {
+  setup({
+    neteasePost: (path) => path.includes('/song/detail')
+      ? { songs: [{ ...song, ar: [{ name: '在线歌手' }] }] }
+      : { yrc: { lyric: '[61025,1000](61025,500,0)你(61525,500,0)好' } },
+  })
+  const metadata = await buildDownloadMetadata({
+    ...song, id: -123, neteaseId: song.id, al: { picUrl: 'https://p1.music.126.net.example.org/art.jpg' },
+  })
+  assert.equal(metadata.songId, song.id)
+  assert.equal(metadata.artist, '在线歌手')
+  assert.equal(metadata.lyrics, '[01:01.025]你好')
+  assert.equal(metadata.coverUrl, undefined)
+  const local = 'http://ctunes-asset.localhost/cover?path=D%3A%5CMusic%5CSong.flac'
+  assert.equal(normalizeImgUrl(local), local)
 })
 
 test('过期的目录扫描不会替换最新的下载记录', async () => {

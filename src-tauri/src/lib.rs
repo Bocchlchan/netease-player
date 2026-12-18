@@ -94,8 +94,11 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
-        .register_uri_scheme_protocol("ctunes-asset", |ctx, req| {
-            handle_asset_protocol(ctx.app_handle(), req)
+        .register_asynchronous_uri_scheme_protocol("ctunes-asset", |ctx, req, responder| {
+            let app = ctx.app_handle().clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                responder.respond(handle_asset_protocol(&app, req));
+            });
         })
         .setup(move |app| {
             let win_builder = WebviewWindowBuilder::new(
@@ -164,6 +167,8 @@ pub fn run() {
             library::netease_list_local_music,
             library::netease_show_item_in_folder,
             downloads::netease_delete_download,
+            downloads::netease_repair_download_metadata,
+            library::netease_read_local_lyrics,
             library::netease_open_download_dir,
             library::desktop_save_image,
             library::desktop_save_text_file,

@@ -95,6 +95,13 @@
 }
 
 @layer base {
+  *,
+  *::before,
+  *::after {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
   html,
   body,
   #root {
@@ -106,15 +113,21 @@
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
+
+  input,
+  textarea,
+  [contenteditable="true"],
+  [contenteditable="true"] *,
+  .select-text,
+  .select-text * {
+    user-select: text;
+    -webkit-user-select: text;
+  }
 }
 
 .app-drag {
   user-select: none;
   -webkit-user-select: none;
-}
-
-.app-no-drag {
-  user-select: auto;
 }
 
 @keyframes am-fade-up {

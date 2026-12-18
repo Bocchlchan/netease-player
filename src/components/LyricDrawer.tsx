@@ -8,6 +8,7 @@ import {
   getSongListenMemory,
   type SongMemoryStats,
 } from '../api/netease'
+import { formatAudioInfo } from '../core/audioInfo'
 import { getLiveAudioPlaybackTime, notifyAudioClockSeek } from '../core/audioReactive'
 import { findActiveLyricIndex, normalizeLyricSpaces } from '../core/lyricParser'
 import { needsLyricTranslation } from '../core/lyricTranslator'
@@ -561,6 +562,8 @@ export function LyricDrawer({
   const songArtists = getSongArtistList(currentSong)
   const artistsText = songArtists.map((a) => a.name).filter(Boolean).join(' / ')
   const albumName = currentSong.al?.name ?? currentSong.album?.name ?? ''
+  const albumId = currentSong.al?.id ?? currentSong.album?.id
+  const audioBadge = showLyricAudioBadge ? formatAudioInfo(audioInfo) : ''
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     lastWheelTimeRef.current = performance.now()
@@ -800,6 +803,7 @@ export function LyricDrawer({
             {songArtists.map((ar, i, arr) => (
               <span key={`${ar.id}-${i}`} className="inline-flex items-center">
                 <button
+                  disabled={!ar.id}
                   onClick={() => {
                     onClose()
                     onOpenArtist(ar.id)
@@ -812,19 +816,19 @@ export function LyricDrawer({
                         : []),
                     ])
                   }
-                  className="hover:text-white cursor-pointer transition"
+                  className="enabled:hover:text-white enabled:cursor-pointer transition"
                 >
                   {ar.name}
                 </button>
                 {i < arr.length - 1 && <span className="mx-1 text-white/45">/</span>}
               </span>
             ))}
-            {(currentSong.al?.id || currentSong.album?.id) && (
+            {albumName && (
               <>
                 <span className="mx-1.5 text-white/30">·</span>
                 <button
+                  disabled={!albumId}
                   onClick={() => {
-                    const albumId = currentSong.al?.id ?? currentSong.album?.id
                     if (albumId) {
                       onClose()
                       onOpenAlbum(albumId)
@@ -835,25 +839,19 @@ export function LyricDrawer({
                       { label: `复制专辑「${albumName}」`, value: albumName, toastLabel: '专辑' },
                     ])
                   }
-                  className="hover:text-white cursor-pointer transition"
+                  className="enabled:hover:text-white enabled:cursor-pointer transition"
                 >
                   {albumName}
                 </button>
               </>
             )}
           </MarqueeText>
-          {((showLyricAudioBadge && audioInfo && audioInfo.br > 0) ||
+          {(audioBadge ||
             (showLyricMemoryBadge && Boolean(lyricMemory?.firstListen) && Boolean(onOpenMemory))) && (
             <div className="mt-3 flex flex-wrap items-center justify-center md:justify-start gap-2">
-              {showLyricAudioBadge && audioInfo && audioInfo.br > 0 && (
+              {audioBadge && (
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.08] border border-white/[0.1] text-[11px] font-medium text-white/75 tracking-wide tabular-nums">
-                  {[
-                    audioInfo.type || null,
-                    `${Math.round(audioInfo.br / 1000)} kbps`,
-                    audioInfo.sr > 0 ? `${Number((audioInfo.sr / 1000).toFixed(1))} kHz` : null,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
+                  {audioBadge}
                 </div>
               )}
               {showLyricMemoryBadge && lyricMemory?.firstListen && onOpenMemory && (

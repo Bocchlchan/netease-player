@@ -5,12 +5,14 @@ import {
   getSongUrl,
   type AudioQualityLevel,
   type DownloadedFileInfo,
+  type DownloadMetadata,
   type DownloadProgressPayload,
   type Song,
 } from '../api/netease'
+import { buildDownloadMetadata } from '../core/downloadMetadata'
 import { showToastMessage } from '../store/toastStore'
 
-type DownloadSource = { url: string | null; fileName: string }
+type DownloadSource = { url: string | null; fileName: string; metadata?: DownloadMetadata }
 type Task = { requestId: string; stopResolving?: () => void }
 
 // Keep a task alive from the first click, including the URL lookup. A late reply
@@ -82,14 +84,16 @@ export function createDownloadManager(
         update(id)
         return
       }
-      const res = await window.electronAPI.downloadFile(id, source.url, source.fileName, requestId)
+      const res = await window.electronAPI.downloadFile(
+        id, source.url, source.fileName, requestId, source.metadata,
+      )
       update(id)
       if (!res.ok) {
         showToastMessage('已取消下载')
         return
       }
       const savedName = res.filePath?.split(/[\\/]/).pop() || source.fileName
-      showToastMessage(`已下载完成：${savedName}`)
+      showToastMessage(res.warning ? `已下载，${res.warning}` : `已下载完成：${savedName}`)
       void refresh()
     } catch (err) {
       if (active.get(id) !== task) return
@@ -102,10 +106,19 @@ export function createDownloadManager(
   }
 
   function song(song: Song, quality: AudioQualityLevel) {
+    const songId = song.neteaseId ?? song.id
     const name = `${song.name} - ${getSongArtists(song)}`
-    return run(song.id, song.name, name, async () => {
-      const { url, type } = await getSongUrl(song.id, quality)
-      return { url, fileName: `${name}.${(type || 'mp3').toLowerCase()}` }
+    return run(songId, song.name, name, async () => {
+      const [{ url, type, br, sr, level }, metadata] = await Promise.all([
+        getSongUrl(songId, quality),
+        window.electronAPI ? buildDownloadMetadata(song) : undefined,
+      ])
+      const title = metadata ? `${metadata.title} - ${metadata.artist}` : name
+      return {
+        url,
+        fileName: `${title}.${(type || 'mp3').toLowerCase()}`,
+        metadata: metadata && { ...metadata, br: br || undefined, sr: sr || undefined, level },
+      }
     })
   }
 

@@ -7,7 +7,7 @@ import {
   type AdaptiveTheme,
 } from '../core/colorExtractor'
 import { getSavedLyricOffset, localOffsetKey, saveSongLyricOffset } from '../core/lyricOffsetStore'
-import { toLocalAssetUrl } from '../tauriBridge'
+import { toLocalAssetUrl, toLocalCoverUrl } from '../tauriBridge'
 import { createLyricSession } from './player/lyrics'
 import {
   clearLastSession, loadLastSession, loadPreferences, loadRecentHistory, prependRecentSong, saveLastSession, savePreference,
@@ -44,7 +44,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
   function updateCoverTheme(song: Song) {
     if (!get().adaptiveThemeEnabled) return
     void extractThemeFromCover(getSongCover(song)).then((theme) => {
-      if (get().currentSong?.id !== song.id || !get().adaptiveThemeEnabled) return
+      if (get().currentSong !== song || !get().adaptiveThemeEnabled) return
       applyAdaptiveTheme(theme, get().resolvedTheme)
       set({ theme })
     })
@@ -168,7 +168,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
           trackEpoch: get().trackEpoch + 1,
           isPlaying: playWhenReady,
         })
-        lyrics.onTrackReady()
+        void lyrics.onTrackReady()
       } catch (err) {
         if (request !== trackRequest) return
         if (canAutoSkip) {
@@ -183,30 +183,39 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       }
     },
 
-    playLocalFile: (filePath, title, artist, ext, size, album) => {
+    playLocalFile: (filePath, title, artist, ext, size, album, details = {}) => {
       const fileUrl = toLocalAssetUrl(filePath)
+      const picUrl = details.hasCover ? toLocalCoverUrl(filePath, size) : details.coverUrl
+      const publishTime = details.date ? Date.parse(details.date) : NaN
+      const song: Song = {
+        id: -Date.now(),
+        neteaseId: details.songId,
+        name: title,
+        artists: [{ id: details.artistId ?? 0, name: artist || '本地文件' }],
+        al: album || picUrl ? { id: details.albumId ?? 0, name: album ?? '', picUrl } : undefined,
+        dt: details.durationMs,
+        no: details.track,
+        publishTime: Number.isFinite(publishTime) ? publishTime : undefined,
+      }
       trackRequest += 1
       applyResolvedTheme(get().resolvedTheme, DEFAULT_THEME)
       set({
         currentIndex: -1,
-        currentSong: {
-          id: -Date.now(),
-          name: title,
-          artists: [{ id: 0, name: artist || '本地文件' }],
-          ...(album ? { al: { id: 0, name: album } } : {}),
-        },
+        currentSong: song,
         isHeartbeatMode: false,
         activeFmMode: null,
         songChorus: null,
         isAutomixing: false,
         trackEpoch: get().trackEpoch + 1,
         audioUrl: fileUrl,
-        actualLevel: null,
-        audioInfo: { br: 0, type: ext, size, sr: 0 },
+        actualLevel: details.level || null,
+        audioInfo: {
+          br: details.br ?? 0, type: ext, size, sr: details.sr ?? 0, bitDepth: details.bitDepth,
+        },
         isLoadingUrl: false,
         isPlaying: true,
         currentTime: 0,
-        duration: 0,
+        duration: (details.durationMs ?? 0) / 1000,
         pendingSeekTime: null,
         seekTarget: null,
         ...lyrics.reset([], false, filePath),
@@ -214,7 +223,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         errorMsg: null,
         theme: DEFAULT_THEME,
       })
-      lyrics.onTrackReady()
+      if (picUrl) updateCoverTheme(song)
+      void lyrics.onTrackReady(details.hasLyrics)
     },
 
     clearQueue: () => {
@@ -466,7 +476,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         pendingSeekTime: null,
         errorMsg: null,
       })
-      lyrics.onTrackReady()
+      void lyrics.onTrackReady()
       updateCoverTheme(prepared.song)
     },
 

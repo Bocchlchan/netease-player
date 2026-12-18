@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react'
 import { getSongArtistList, getSongChorus, getSongCover, QUALITY_OPTIONS, type Song } from '../api/netease'
+import { formatAudioInfo } from '../core/audioInfo'
 import { notifyAudioClockSeek } from '../core/audioReactive'
 import { useAudioEngine } from '../hooks/useAudioEngine'
 import { openActionMenu, type ContextMenuEntry } from '../store/contextMenuStore'
@@ -220,22 +221,13 @@ export function PlayerBar({
   }, [])
 
   const cover = currentSong ? getSongCover(currentSong, '100y100') : ''
-  const displayLevel = currentSong && actualLevel ? actualLevel : quality
-  const currentQualityLabel =
-    QUALITY_OPTIONS.find((q) => q.value === displayLevel)?.shortLabel ??
-    QUALITY_OPTIONS.find((q) => q.value === quality)?.shortLabel ??
-    '极高'
+  const isLocal = currentSongId < 0
+  const actualLabel = QUALITY_OPTIONS.find((q) => q.value === actualLevel)?.shortLabel
+  const currentQualityLabel = isLocal
+    ? actualLabel ?? audioInfo?.type.toUpperCase() ?? '本地'
+    : actualLabel ?? QUALITY_OPTIONS.find((q) => q.value === quality)?.shortLabel ?? '极高'
   const kbpsText = audioInfo && audioInfo.br > 0 ? `${Math.round(audioInfo.br / 1000)}k` : ''
-  const audioMetaLine = audioInfo
-    ? [
-        audioInfo.type || null,
-        audioInfo.br > 0 ? `${Math.round(audioInfo.br / 1000)} kbps` : null,
-        audioInfo.sr > 0 ? `${Number((audioInfo.sr / 1000).toFixed(1))} kHz` : null,
-        audioInfo.size > 0 ? `${(audioInfo.size / 1024 / 1024).toFixed(1)} MB` : null,
-      ]
-        .filter(Boolean)
-        .join(' · ')
-    : ''
+  const audioMetaLine = formatAudioInfo(audioInfo, true)
 
   return (
     <header className="h-[50px] px-3 grid grid-cols-[minmax(0,1fr)_minmax(260px,460px)_minmax(0,1fr)] items-center gap-3 shrink-0 z-40 app-drag relative transition-colors duration-300 select-none">
@@ -332,14 +324,14 @@ export function PlayerBar({
           {showQualityMenu && (
             <div className="am-popover-enter origin-top-left absolute left-0 top-9 w-56 rounded-xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] py-1.5 z-50">
               <div className="px-3 py-1 text-[11px] font-medium text-[var(--am-text-muted)]">
-                音频质量
+                {isLocal ? '本地音频信息' : '音频质量'}
               </div>
               {currentSong && audioMetaLine && (
                 <div className="mx-2 mb-1.5 px-2 py-1 rounded-md bg-[var(--am-bg-surface)] text-[10px] text-[var(--am-text-secondary)] tabular-nums">
                   {audioMetaLine}
                 </div>
               )}
-              {QUALITY_OPTIONS.map((opt) => {
+              {!isLocal && QUALITY_OPTIONS.map((opt) => {
                 const supported = !currentSong || availableQualities.includes(opt.value)
                 const isSelected = quality === opt.value
                 const isActual = Boolean(
@@ -472,11 +464,12 @@ export function PlayerBar({
                 {getSongArtistList(currentSong).map((ar, i, arr) => (
                   <span key={`${ar.id}-${i}`} className="inline-flex items-center">
                     <button
+                      disabled={!ar.id}
                       onClick={(e) => {
                         e.stopPropagation()
                         onOpenArtist(ar.id)
                       }}
-                      className="hover:text-[var(--am-text-primary)] cursor-pointer transition"
+                      className="enabled:hover:text-[var(--am-text-primary)] enabled:cursor-pointer transition"
                     >
                       {ar.name}
                     </button>
