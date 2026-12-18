@@ -110,6 +110,37 @@ async function run() {
     playedTime: 4000, songDuration: 30000, version: 1,
   }
   ipcMain.handle('netease:eapiPost', (_event, _host, route) => {
+    if (route.endsWith('/first/listen/info')) {
+      return {
+        code: 200,
+        data: {
+          musicFirstListenDto: { date: '2021-05-18' },
+          musicTotalPlayDto: { playCount: 88, duration: 210 },
+          musicPlayMostDto: { date: '2022-06-01', mostPlayedCount: 14 },
+        },
+      }
+    }
+    if (route.endsWith('/about/block/page')) {
+      return {
+        code: 200,
+        data: {
+          blocks: [
+            {
+              code: 'SONG_PLAY_ABOUT_SONG_BASIC',
+              creatives: [
+                {
+                  creativeType: 'songTag',
+                  resources: [{ uiElement: { mainTitle: { title: '流行-华语流行' } } }],
+                },
+              ],
+            },
+          ],
+        },
+      }
+    }
+    if (route.endsWith('/song/red/count')) {
+      return { code: 200, data: { count: 12000, countDesc: '1w+' } }
+    }
     if (dualRoom) {
       if (route.endsWith('/together/status/get')) {
         return { code: 200, data: { inRoom: true, roomInfo: { roomId: 'dual-1' } } }
@@ -286,6 +317,16 @@ async function run() {
   assert.deepEqual(dualReports, [])
   await clickButton('结束 / 退出一起听')
   await visible('创建一起听房间')
+  await clickTitle('点击展开/收起歌词')
+  await visible('初听 2021.05.18')
+  await clickButton('回忆')
+  await visible('第一次听这首歌')
+  await visible('2021 年 5 月 18 日')
+  await visible('88 次')
+  await visible('流行-华语流行')
+  await evaluate('window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))')
+  await waitFor("!document.body.innerText.includes('第一次听这首歌')")
+  await clickTitle('点击展开/收起歌词')
   assert.deepEqual(errors, [])
   console.log('Desktop smoke passed: settings, downloads, local music, playlist, audio, lyrics, queue, two-person and multi-user rooms, login.')
 }

@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Languages, MessageSquare, Minus, Plus, Search, Sparkles } from 'lucide-react'
-import { getSongArtistList, getSongCover } from '../api/netease'
+import { History, Languages, MessageSquare, Minus, Plus, Search, Sparkles } from 'lucide-react'
+import {
+  getCachedSongListenMemory,
+  getSongArtistList,
+  getSongCover,
+  getSongDurationMs,
+  getSongListenMemory,
+  type SongMemoryStats,
+} from '../api/netease'
 import { getLiveAudioPlaybackTime, notifyAudioClockSeek } from '../core/audioReactive'
 import { findActiveLyricIndex } from '../core/lyricParser'
 import { needsLyricTranslation } from '../core/lyricTranslator'
@@ -43,20 +50,24 @@ function computeLyricScrollBounds(layout: LyricLayoutCache, idx: number) {
 
 interface LyricDrawerProps {
   open: boolean
+  userId?: number
   onClose: () => void
   onOpenArtist: (artistId: number) => void
   onOpenAlbum: (albumId: number) => void
   onOpenComments?: () => void
   onOpenSimilar?: () => void
+  onOpenMemory?: () => void
 }
 
 export function LyricDrawer({
   open,
+  userId,
   onClose,
   onOpenArtist,
   onOpenAlbum,
   onOpenComments,
   onOpenSimilar,
+  onOpenMemory,
 }: LyricDrawerProps) {
   const currentSong = usePlayerStore((s) => s.currentSong)
   const lyrics = usePlayerStore((s) => s.lyrics)
@@ -84,6 +95,10 @@ export function LyricDrawer({
 
   const [mounted, setMounted] = useState(open)
   const [visible, setVisible] = useState(false)
+  const [memoryBadge, setMemoryBadge] = useState<{
+    key: string
+    stats: SongMemoryStats | null
+  }>({ key: '', stats: null })
   const [browsingLyrics, setBrowsingLyrics] = useState(false)
   const [scrapeRevealDone, setScrapeRevealDone] = useState(false)
   const [transRevealDone, setTransRevealDone] = useState(false)
@@ -129,6 +144,37 @@ export function LyricDrawer({
   useEffect(() => {
     activeIdxRef.current = activeIdx
   }, [activeIdx])
+
+  const memoryKey = open && userId && currentSong && currentSong.id > 0
+    ? `${userId}:${currentSong.id}`
+    : ''
+  const lyricMemory = memoryKey && memoryBadge.key === memoryKey ? memoryBadge.stats : null
+
+  useEffect(() => {
+    if (!memoryKey || !userId || !currentSong || currentSong.id <= 0) return
+    let cancelled = false
+    const songId = currentSong.id
+    const cached = getCachedSongListenMemory(songId, userId)
+    if (cached) {
+      queueMicrotask(() => {
+        if (!cancelled) setMemoryBadge({ key: memoryKey, stats: cached })
+      })
+      return () => {
+        cancelled = true
+      }
+    }
+    void getSongListenMemory(songId, {
+      userId,
+      songDurationMs: getSongDurationMs(currentSong),
+    })
+      .then((stats) => {
+        if (!cancelled) setMemoryBadge({ key: memoryKey, stats })
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [memoryKey, userId, currentSong])
 
   const measureLayout = useCallback(() => {
     const viewport = viewportRef.current
@@ -559,6 +605,16 @@ export function LyricDrawer({
               <span>相似</span>
             </button>
           )}
+          {onOpenMemory && currentSong.id > 0 && (
+            <button
+              onClick={onOpenMemory}
+              title="回忆坐标（第一次听这首歌）"
+              className="h-7 px-2.5 rounded-full inline-flex items-center gap-1 text-[11px] font-medium am-press cursor-pointer transition text-white/55 hover:text-white/95 hover:bg-white/[0.06] focus:outline-none"
+            >
+              <History className="w-3.5 h-3.5" />
+              <span>回忆</span>
+            </button>
+          )}
           {onOpenComments && (
             <button
               onClick={onOpenComments}
@@ -736,15 +792,34 @@ export function LyricDrawer({
               </>
             )}
           </MarqueeText>
-          {audioInfo && audioInfo.br > 0 && (
-            <div className="mt-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.08] border border-white/[0.1] text-[11px] font-medium text-white/75 tracking-wide tabular-nums">
-              {[
-                audioInfo.type || null,
-                `${Math.round(audioInfo.br / 1000)} kbps`,
-                audioInfo.sr > 0 ? `${Number((audioInfo.sr / 1000).toFixed(1))} kHz` : null,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
+          {((audioInfo && audioInfo.br > 0) || Boolean(lyricMemory?.firstListen)) && (
+            <div className="mt-3 flex flex-wrap items-center justify-center md:justify-start gap-2">
+              {audioInfo && audioInfo.br > 0 && (
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.08] border border-white/[0.1] text-[11px] font-medium text-white/75 tracking-wide tabular-nums">
+                  {[
+                    audioInfo.type || null,
+                    `${Math.round(audioInfo.br / 1000)} kbps`,
+                    audioInfo.sr > 0 ? `${Number((audioInfo.sr / 1000).toFixed(1))} kHz` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </div>
+              )}
+              {lyricMemory?.firstListen && onOpenMemory && (
+                <button
+                  type="button"
+                  onClick={onOpenMemory}
+                  title="查看完整回忆坐标与听歌记忆"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.08] hover:bg-white/[0.16] border border-white/[0.12] text-[11px] font-medium text-white/85 tracking-wide tabular-nums am-press cursor-pointer transition"
+                >
+                  <History className="w-3 h-3 text-white/75 shrink-0" />
+                  <span>
+                    初听 {lyricMemory.firstListen.shortDate} · 相遇第{' '}
+                    {lyricMemory.firstListen.companionshipDays} 天
+                    {lyricMemory.totalPlayCount !== null ? ` · ${lyricMemory.totalPlayCount} 次` : ''}
+                  </span>
+                </button>
+              )}
             </div>
           )}
           {showSpectrum && <AudioSpectrum isPlaying={isPlaying} />}

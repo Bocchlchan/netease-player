@@ -1,5 +1,6 @@
 import { Suspense, useCallback, useEffect, useState } from 'react'
 import {
+  clearSongListenMemoryCache,
   deleteCloudSong,
   getCloudSongs,
   getDailyRecommendSongs,
@@ -42,6 +43,7 @@ import {
   SettingsView,
   ShareModal,
   SimilarModal,
+  SongMemoryModal,
   SongTable,
   SublistView,
 } from './lazyComponents'
@@ -103,6 +105,7 @@ export default function App() {
   const closeDrawer = useCallback(() => setDrawer(null), [])
   const [shareTarget, setShareTarget] = useState<ShareTarget | null>(null)
   const [similarSong, setSimilarSong] = useState<Song | null>(null)
+  const [memorySong, setMemorySong] = useState<Song | null>(null)
   const [showLyrics, setShowLyrics] = useState(false)
   const closeLyrics = useCallback(() => setShowLyrics(false), [])
 
@@ -372,6 +375,7 @@ export default function App() {
       }
       onOpenComments={openSongComments}
       onOpenSimilar={setSimilarSong}
+      onOpenMemory={setMemorySong}
       onOpenMv={(s) => {
         const mvId = s.mv ?? s.mvid
         if (mvId) handleOpenMv(mvId)
@@ -380,6 +384,10 @@ export default function App() {
       {...options}
     />
   )
+
+  useEffect(() => {
+    if (!user) clearSongListenMemoryCache()
+  }, [user])
 
   useEffect(() => {
     const mvState = useMvStore.getState()
@@ -694,6 +702,9 @@ export default function App() {
         onOpenAlbum={handleOpenAlbum}
         onOpenPlaylist={handleOpenPlaylist}
         onPlaySong={(s) => void playSong(s, [s])}
+        onOpenMemory={
+          currentSong && currentSong.id > 0 ? () => setMemorySong(currentSong) : undefined
+        }
         isLiked={currentSong ? likedIds.has(currentSong.id) : false}
         onToggleLike={currentSong ? () => void handleToggleLike(currentSong) : undefined}
       />
@@ -749,11 +760,15 @@ export default function App() {
       <DeferredOverlay active={showLyrics}>
         <LyricDrawer
           open={showLyrics}
+          userId={user?.userId}
           onClose={closeLyrics}
           onOpenArtist={handleOpenArtist}
           onOpenAlbum={handleOpenAlbum}
           onOpenComments={currentSong ? () => openSongComments(currentSong) : undefined}
           onOpenSimilar={currentSong ? () => setSimilarSong(currentSong) : undefined}
+          onOpenMemory={
+            currentSong && currentSong.id > 0 ? () => setMemorySong(currentSong) : undefined
+          }
         />
       </DeferredOverlay>
       <DeferredOverlay active={showQueue}>
@@ -830,6 +845,18 @@ export default function App() {
             setShowLyrics(false)
             handleOpenPlaylist(id)
           }}
+        />
+      </DeferredOverlay>
+      <DeferredOverlay active={Boolean(memorySong)}>
+        <SongMemoryModal
+          song={memorySong}
+          user={user}
+          recentPlayTime={
+            memorySong ? displayedRecent.playTimeMap[memorySong.id] : undefined
+          }
+          isLiked={memorySong ? likedIds.has(memorySong.id) : false}
+          onClose={() => setMemorySong(null)}
+          onRequireLogin={openLogin}
         />
       </DeferredOverlay>
       <DeferredOverlay active={showLogin}>

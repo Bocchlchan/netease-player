@@ -71,6 +71,7 @@ interface SongTableProps {
   onTrashFm?: (song: Song) => void
   onDeleteCloud?: (song: Song) => void
   onOpenSimilar?: (song: Song) => void
+  onOpenMemory?: (song: Song) => void
   onOpenMv?: (song: Song) => void
   selectable?: boolean
   selectedIds?: Set<number>
@@ -101,6 +102,7 @@ export function SongTable({
   onTrashFm,
   onDeleteCloud,
   onOpenSimilar,
+  onOpenMemory,
   onOpenMv,
   selectable = false,
   selectedIds,
@@ -396,6 +398,15 @@ export function SongTable({
                         label: '相似歌曲推荐',
                         icon: 'sparkles' as const,
                         onSelect: () => onOpenSimilar(song),
+                      },
+                    ]
+                  : []),
+                ...(onOpenMemory && song.id > 0
+                  ? [
+                      {
+                        label: '回忆坐标（初听时间）',
+                        icon: 'history' as const,
+                        onSelect: () => onOpenMemory(song),
                       },
                     ]
                   : []),

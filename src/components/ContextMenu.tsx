@@ -6,6 +6,7 @@ import {
   Film,
   FolderPlus,
   Heart,
+  History,
   ListPlus,
   MessageSquare,
   Play,
@@ -43,6 +44,8 @@ function renderIcon(icon?: ContextMenuIcon) {
       return <Sparkles className={cls} />
     case 'film':
       return <Film className={cls} />
+    case 'history':
+      return <History className={cls} />
     default:
       return <Copy className={cls} />
   }

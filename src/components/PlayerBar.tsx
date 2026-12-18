@@ -20,7 +20,7 @@ import {
 } from 'lucide-react'
 import { getSongArtistList, getSongCover, QUALITY_OPTIONS, type Song } from '../api/netease'
 import { useAudioEngine } from '../hooks/useAudioEngine'
-import { openCopyMenu } from '../store/contextMenuStore'
+import { copyTextWithToast, openActionMenu, openCopyMenu, type ContextMenuEntry } from '../store/contextMenuStore'
 import { usePlayerStore } from '../store/playerStore'
 import { MarqueeText } from './MarqueeText'
 import { SearchBox } from './SearchBox'
@@ -82,6 +82,7 @@ interface TopPlayerBarProps {
   onOpenAlbum?: (albumId: number) => void
   onOpenPlaylist?: (playlistId: number) => void
   onPlaySong?: (song: Song) => void
+  onOpenMemory?: () => void
   isLiked?: boolean
   onToggleLike?: () => void
 }
@@ -102,6 +103,7 @@ export function PlayerBar({
   onOpenAlbum,
   onOpenPlaylist,
   onPlaySong,
+  onOpenMemory,
   isLiked = false,
   onToggleLike,
 }: TopPlayerBarProps) {
@@ -361,21 +363,43 @@ export function PlayerBar({
                 .filter(Boolean)
                 .join(' / ')
               const albumName = currentSong.al?.name ?? currentSong.album?.name ?? ''
-              openCopyMenu(e, [
-                { label: '复制歌名', value: currentSong.name, toastLabel: '歌名' },
+              const entries: ContextMenuEntry[] = [
+                {
+                  label: '复制歌名',
+                  icon: 'copy',
+                  onSelect: () => void copyTextWithToast(currentSong.name, '歌名'),
+                },
                 ...(artistsText
                   ? [
                       {
                         label: '复制歌名 - 歌手',
-                        value: `${currentSong.name} - ${artistsText}`,
-                        toastLabel: '歌曲信息',
+                        icon: 'copy' as const,
+                        onSelect: () =>
+                          void copyTextWithToast(`${currentSong.name} - ${artistsText}`, '歌曲信息'),
                       },
                     ]
                   : []),
                 ...(albumName
-                  ? [{ label: `复制专辑「${albumName}」`, value: albumName, toastLabel: '专辑' }]
+                  ? [
+                      {
+                        label: `复制专辑「${albumName}」`,
+                        icon: 'copy' as const,
+                        onSelect: () => void copyTextWithToast(albumName, '专辑'),
+                      },
+                    ]
                   : []),
-              ])
+                ...(onOpenMemory && currentSong.id > 0
+                  ? [
+                      { separator: true as const },
+                      {
+                        label: '回忆坐标（初听时间）',
+                        icon: 'history' as const,
+                        onSelect: onOpenMemory,
+                      },
+                    ]
+                  : []),
+              ]
+              openActionMenu(e, entries)
             }}
             className="text-[12px] leading-tight font-medium text-[var(--am-text-primary)] truncate max-w-full"
           >

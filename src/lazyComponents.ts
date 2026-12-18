@@ -78,6 +78,9 @@ export const ShareModal = lazy(() =>
 export const SimilarModal = lazy(() =>
   import('./components/SimilarModal').then((m) => ({ default: m.SimilarModal })),
 )
+export const SongMemoryModal = lazy(() =>
+  import('./components/SongMemoryModal').then((m) => ({ default: m.SongMemoryModal })),
+)
 export const FeaturedView = lazy(() =>
   import('./views/DiscoverView').then((m) => ({ default: m.FeaturedView })),
 )
