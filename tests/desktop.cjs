@@ -388,7 +388,7 @@ async function run() {
   await visible('默认漫游测试曲')
   await clickButton('熟悉红心')
   await visible('熟悉红心测试曲')
-  await click('[...document.querySelectorAll("button")].find(b => b.innerText.trim() === "Offline user")')
+  await clickTitle('Offline user')
   await clickButton('个人主页')
   await visible('累计听歌')
   await clickButton('黑胶时光机')
