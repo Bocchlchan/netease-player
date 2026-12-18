@@ -29,7 +29,7 @@ export type RenderSongListFn = (
 ) => ReactNode
 
 export type FeaturedTab = 'toplists' | 'square' | 'artists' | 'newAlbums' | 'newSongs' | 'mvs'
-export type RecordTab = 'recent' | 1 | 0
+export type RecordTab = 'recent' | 1 | 0 | 'report'
 export type SearchTab = 1 | 10 | 100 | 1000 | 1004 | 1006 | 1009 | 1002
 
 export interface SearchResultsState {

@@ -128,6 +128,27 @@ function registerLibraryIpc() {
     return true
   })
 
+  ipcMain.handle('desktop:saveImage', async (event, payload) => {
+    const dataUrl = typeof payload?.dataUrl === 'string' ? payload.dataUrl : ''
+    const match = dataUrl.match(/^data:image\/png;base64,([A-Za-z0-9+/=]+)$/)
+    if (!match) {
+      return { ok: false, error: '无效的图片数据' }
+    }
+    const rawName = String(payload?.suggestedName || 'lyric-poster.png').replace(/[\\/:*?"<>|]/g, '_')
+    const suggestedName = rawName.toLowerCase().endsWith('.png') ? rawName : `${rawName}.png`
+    const win = BrowserWindow.fromWebContents(event.sender)
+    const { canceled, filePath } = await dialog.showSaveDialog(win, {
+      title: '保存歌词卡片图片',
+      defaultPath: path.join(app.getPath('pictures') || app.getPath('downloads'), suggestedName),
+      filters: [{ name: 'PNG 图片', extensions: ['png'] }],
+    })
+    if (canceled || !filePath) {
+      return { ok: false }
+    }
+    fs.writeFileSync(filePath, Buffer.from(match[1], 'base64'))
+    return { ok: true, filePath }
+  })
+
   ipcMain.handle('netease:cancelDownload', (_event, id) => {
     const ctrl = activeDownloadControllers.get(id)
     if (ctrl) {

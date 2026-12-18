@@ -1,71 +1,216 @@
-import { Play, Radio } from 'lucide-react'
-import { type Album, type Artist, type DjRadio, type Song } from '../api/netease'
+import { History, Play, Radio, Shuffle, Sparkles } from 'lucide-react'
+import {
+  FM_MODES,
+  type Album,
+  type Artist,
+  type DjRadio,
+  type PersonalFmModeId,
+  type Song,
+  type UserProfile,
+} from '../api/netease'
+import { ListeningReportPanel } from '../components/ListeningReportPanel'
 import { AlbumGrid, ArtistGrid, RadioGrid } from '../components/MediaGrids'
 import { SegmentedTabs } from '../components/SegmentedTabs'
 import type { RecordTab, RenderSongListFn } from './types'
 
+const SHORT_WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'] as const
+
+function formatHistoryDatePill(raw: string): string {
+  const m = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (!m) return raw
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+  const wd = Number.isNaN(d.getTime()) ? '' : ` ${SHORT_WEEKDAYS[d.getDay()]}`
+  return `${Number(m[2])}/${Number(m[3])}${wd}`
+}
+
 export function DailyRecommendView({
   songs,
+  historyDates,
+  selectedDate,
+  loadingHistory = false,
+  onSelectDate,
   onPlayAll,
+  onShufflePlay,
   renderSongList,
 }: {
   songs: Song[]
+  historyDates: string[]
+  selectedDate: string | null
+  loadingHistory?: boolean
+  onSelectDate: (date: string | null) => void
   onPlayAll: () => void
+  onShufflePlay?: () => void
   renderSongList: RenderSongListFn
 }) {
   return (
-    <div className="w-full">
-      <div className="flex items-center justify-between mb-6">
+    <div className="w-full space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-[28px] font-bold tracking-tight text-[var(--am-text-primary)]">
-            每日推荐
-          </h1>
-          <p className="text-xs text-[var(--am-text-muted)] mt-1">根据你的音乐口味每日更新</p>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-[28px] font-bold tracking-tight text-[var(--am-text-primary)]">
+              {selectedDate ? '历史日推' : '每日推荐'}
+            </h1>
+            {selectedDate && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[rgba(var(--am-accent-rgb),0.14)] text-xs font-medium text-[var(--am-accent)] tabular-nums">
+                <History className="w-3 h-3" />
+                <span>{selectedDate}</span>
+              </span>
+            )}
+          </div>
+          <p className="text-xs text-[var(--am-text-muted)] mt-1">
+            {selectedDate ? '重温往日为你挑选的专属歌单' : '根据你的音乐口味每日更新'}
+          </p>
         </div>
         {songs.length > 0 && (
-          <button
-            onClick={onPlayAll}
-            className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-[var(--am-accent)] hover:brightness-110 text-[13px] font-semibold text-[var(--am-accent-fg)] cursor-pointer"
-          >
-            <Play className="w-3.5 h-3.5 fill-current" /> 播放全部
-          </button>
+          <div className="flex items-center gap-2.5">
+            {onShufflePlay && (
+              <button
+                type="button"
+                onClick={onShufflePlay}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-[13px] font-semibold text-[var(--am-text-primary)] am-press cursor-pointer"
+              >
+                <Shuffle className="w-3.5 h-3.5 text-[var(--am-accent)]" /> 随机播放
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onPlayAll}
+              className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-[var(--am-accent)] hover:brightness-110 text-[13px] font-semibold text-[var(--am-accent-fg)] am-press cursor-pointer"
+            >
+              <Play className="w-3.5 h-3.5 fill-current" /> 播放全部
+            </button>
+          </div>
         )}
       </div>
-      {renderSongList(songs)}
+
+      {historyDates.length > 0 && (
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+          <button
+            type="button"
+            onClick={() => onSelectDate(null)}
+            className={`px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border am-press cursor-pointer transition ${
+              selectedDate === null
+                ? 'bg-[var(--am-accent)] border-transparent text-[var(--am-accent-fg)]'
+                : 'bg-[var(--am-bg-surface)] border-[var(--am-border-subtle)] text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)]'
+            }`}
+          >
+            今日推荐
+          </button>
+          {historyDates.map((d) => (
+            <button
+              key={d}
+              type="button"
+              onClick={() => onSelectDate(d)}
+              className={`px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap tabular-nums border am-press cursor-pointer transition ${
+                selectedDate === d
+                  ? 'bg-[var(--am-accent)] border-transparent text-[var(--am-accent-fg)]'
+                  : 'bg-[var(--am-bg-surface)] border-[var(--am-border-subtle)] text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)]'
+              }`}
+            >
+              {formatHistoryDatePill(d)}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {loadingHistory ? (
+        <div className="py-16 text-center text-xs text-[var(--am-text-muted)]">
+          正在加载 {selectedDate} 历史日推...
+        </div>
+      ) : songs.length === 0 ? (
+        <div className="py-16 text-center text-sm text-[var(--am-text-faint)]">
+          {selectedDate ? `${selectedDate} 暂无可用历史推荐曲目` : '暂无每日推荐曲目'}
+        </div>
+      ) : (
+        renderSongList(songs)
+      )}
     </div>
   )
 }
 
 export function PersonalFmView({
   songs,
+  fmMode,
+  fmLoading = false,
+  onSelectMode,
   onRefreshFm,
+  onPlayAll,
   onTrashFm,
   renderSongList,
 }: {
   songs: Song[]
+  fmMode: PersonalFmModeId
+  fmLoading?: boolean
+  onSelectMode: (mode: PersonalFmModeId) => void
   onRefreshFm: () => void
+  onPlayAll?: () => void
   onTrashFm?: (song: Song) => void
   renderSongList: RenderSongListFn
 }) {
+  const activeOption = FM_MODES.find((item) => item.id === fmMode) ?? FM_MODES[0]
   return (
-    <div className="w-full">
-      <div className="flex items-center justify-between mb-6">
+    <div className="w-full space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-[28px] font-bold tracking-tight text-[var(--am-text-primary)]">
-            私人 FM
-          </h1>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-[28px] font-bold tracking-tight text-[var(--am-text-primary)]">
+              私人漫游
+            </h1>
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[rgba(var(--am-accent-rgb),0.14)] text-xs font-medium text-[var(--am-accent)]">
+              <Sparkles className="w-3 h-3" />
+              <span>{activeOption.label}</span>
+            </span>
+          </div>
           <p className="text-xs text-[var(--am-text-muted)] mt-1">
-            专属你的个性化电台 · 悬停歌曲可点击不喜欢移入垃圾桶
+            {activeOption.desc} · 播放到末尾将自动续播下一组 · 悬停歌曲可不喜欢移入垃圾桶
           </p>
         </div>
-        <button
-          onClick={onRefreshFm}
-          className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-[var(--am-accent)] hover:brightness-110 text-[13px] font-semibold text-[var(--am-accent-fg)] cursor-pointer"
-        >
-          <Radio className="w-3.5 h-3.5" /> 换一批 FM
-        </button>
+        <div className="flex items-center gap-2.5">
+          {onPlayAll && songs.length > 0 && (
+            <button
+              type="button"
+              onClick={onPlayAll}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-[13px] font-semibold text-[var(--am-text-primary)] am-press cursor-pointer"
+            >
+              <Play className="w-3.5 h-3.5 fill-current text-[var(--am-accent)]" /> 播放队列
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={fmLoading}
+            onClick={onRefreshFm}
+            className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-[var(--am-accent)] hover:brightness-110 text-[13px] font-semibold text-[var(--am-accent-fg)] am-press cursor-pointer disabled:opacity-60"
+          >
+            <Radio className="w-3.5 h-3.5" /> {fmLoading ? '切换中...' : '换一批漫游'}
+          </button>
+        </div>
       </div>
-      {renderSongList(songs, undefined, undefined, { onTrashFm })}
+
+      <div className="flex flex-wrap gap-2">
+        {FM_MODES.map((opt) => (
+          <button
+            key={opt.id}
+            type="button"
+            title={opt.desc}
+            onClick={() => onSelectMode(opt.id)}
+            className={`px-3 py-1.5 rounded-full text-xs font-medium border am-press cursor-pointer transition ${
+              fmMode === opt.id
+                ? 'bg-[var(--am-accent)] border-transparent text-[var(--am-accent-fg)]'
+                : 'bg-[var(--am-bg-surface)] border-[var(--am-border-subtle)] text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)]'
+            }`}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
+
+      {fmLoading && songs.length === 0 ? (
+        <div className="py-16 text-center text-xs text-[var(--am-text-muted)]">
+          正在为你切换「{activeOption.label}」漫游歌单...
+        </div>
+      ) : (
+        renderSongList(songs, undefined, undefined, { onTrashFm })
+      )}
     </div>
   )
 }
@@ -95,38 +240,56 @@ export function CloudMusicView({
 
 export function RecordView({
   recordType,
+  user,
   recentSongs,
   recentPlayTimeMap,
   recordSongs,
   onSelectTab,
+  onRequireLogin,
+  onPlaySongs,
+  onOpenArtist,
   renderSongList,
 }: {
   recordType: RecordTab
+  user: UserProfile | null
   recentSongs: Song[]
   recentPlayTimeMap: Record<number, number>
   recordSongs: Song[]
   onSelectTab: (tab: RecordTab) => void
+  onRequireLogin: () => void
+  onPlaySongs: (song: Song, queue: Song[]) => void
+  onOpenArtist: (artistId: number) => void
   renderSongList: RenderSongListFn
 }) {
   const activeSongs = recordType === 'recent' ? recentSongs : recordSongs
+  const heading =
+    recordType === 'recent' ? '最近播放' : recordType === 'report' ? '黑胶时光机' : '听歌排行'
   return (
     <div className="w-full">
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
         <h1 className="text-[28px] font-bold tracking-tight text-[var(--am-text-primary)]">
-          {recordType === 'recent' ? '最近播放' : '听歌排行'}
+          {heading}
         </h1>
         <SegmentedTabs<RecordTab>
           items={[
             { value: 'recent', label: '最近播放' },
             { value: 1, label: '最近一周' },
             { value: 0, label: '所有时间' },
+            { value: 'report', label: '黑胶时光机' },
           ]}
           value={recordType}
           onChange={onSelectTab}
           ariaLabel="播放记录范围"
         />
       </div>
-      {activeSongs.length === 0 ? (
+      {recordType === 'report' ? (
+        <ListeningReportPanel
+          user={user}
+          onRequireLogin={onRequireLogin}
+          onPlaySongs={onPlaySongs}
+          onOpenArtist={onOpenArtist}
+        />
+      ) : activeSongs.length === 0 ? (
         <p className="text-sm text-[var(--am-text-faint)] py-16 text-center">
           暂无播放记录，去播放几首歌吧
         </p>

@@ -27,6 +27,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   showItemInFolder: (filePath) => ipcRenderer.invoke('netease:showItemInFolder', filePath),
   deleteDownload: (filePath) => ipcRenderer.invoke('netease:deleteDownload', filePath),
   openDownloadDir: () => ipcRenderer.invoke('netease:openDownloadDir'),
+  saveImageFile: (dataUrl, suggestedName) =>
+    ipcRenderer.invoke('desktop:saveImage', { dataUrl, suggestedName }),
   onDownloadProgress: (cb) => subscribe('netease:download-progress', cb),
   windowMinimize: () => ipcRenderer.invoke('window:minimize'),
   windowToggleMaximize: () => ipcRenderer.invoke('window:toggleMaximize'),

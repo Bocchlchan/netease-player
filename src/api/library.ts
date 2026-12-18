@@ -1,5 +1,13 @@
 import { sendPlaybackWeblog, weapiPost } from './client'
-import type { Album, Artist, DjRadio, PlaylistSummary, RecentPlayItem, Song } from './types'
+import type {
+  Album,
+  Artist,
+  DjRadio,
+  PlayRecordRankItem,
+  PlaylistSummary,
+  RecentPlayItem,
+  Song,
+} from './types'
 
 export async function getUserPlaylists(uid: number): Promise<PlaylistSummary[]> {
   const data = await weapiPost<{ code: number; playlist?: PlaylistSummary[] }>(
@@ -111,6 +119,54 @@ export async function getDailyRecommendSongs(): Promise<Song[]> {
   return data.data?.dailySongs ?? []
 }
 
+export async function getHistoryRecommendDates(): Promise<string[]> {
+  type DatesResp = { code?: number; data?: { dates?: string[] } }
+  const data = await weapiPost<DatesResp>('/weapi/discovery/recommend/songs/history/recent', {})
+    .catch(() => null)
+  const resolved =
+    data ??
+    (window.electronAPI?.neteaseEapiPost
+      ? ((await window.electronAPI
+          .neteaseEapiPost(
+            'interface3.music.163.com',
+            '/eapi/discovery/recommend/songs/history/recent',
+            {},
+            { os: 'android', appver: '9.2.70', osver: '14' },
+          )
+          .catch(() => null)) as DatesResp | null)
+      : null)
+  if (resolved?.code === 301) throw new Error('NEED_LOGIN')
+  const raw = resolved?.data?.dates ?? []
+  return Array.from(
+    new Set(raw.filter((d): d is string => typeof d === 'string' && d.trim().length > 0)),
+  )
+}
+
+export async function getHistoryRecommendSongs(date: string): Promise<Song[]> {
+  type HistorySongsResp = {
+    code?: number
+    data?: { songs?: Song[]; dailySongs?: Song[] }
+  }
+  const data = await weapiPost<HistorySongsResp>(
+    '/weapi/discovery/recommend/songs/history/detail',
+    { date },
+  ).catch(() => null)
+  const resolved =
+    data ??
+    (window.electronAPI?.neteaseEapiPost
+      ? ((await window.electronAPI
+          .neteaseEapiPost(
+            'interface3.music.163.com',
+            '/eapi/discovery/recommend/songs/history/detail',
+            { date },
+            { os: 'android', appver: '9.2.70', osver: '14' },
+          )
+          .catch(() => null)) as HistorySongsResp | null)
+      : null)
+  if (resolved?.code === 301) throw new Error('NEED_LOGIN')
+  return resolved?.data?.songs ?? resolved?.data?.dailySongs ?? []
+}
+
 export async function getIntelligenceList(songId: number, playlistId: number): Promise<Song[]> {
   const data = await weapiPost<{
     code: number | string
@@ -143,14 +199,28 @@ export async function getCloudSongs(limit = 100, offset = 0): Promise<Song[]> {
   return (data.data ?? []).map((item) => item.simpleSong).filter((s): s is Song => Boolean(s))
 }
 
-export async function getPlayRecord(uid: number, type: 0 | 1 = 1): Promise<Song[]> {
+export async function getPlayRecordItems(
+  uid: number,
+  type: 0 | 1 = 1,
+): Promise<PlayRecordRankItem[]> {
   const data = await weapiPost<{
     code: number
-    weekData?: Array<{ song: Song }>
-    allData?: Array<{ song: Song }>
+    weekData?: Array<{ song?: Song; playCount?: number; score?: number }>
+    allData?: Array<{ song?: Song; playCount?: number; score?: number }>
   }>('/weapi/v1/play/record', { uid, type })
   const list = type === 1 ? data.weekData : data.allData
-  return (list ?? []).map((item) => item.song).filter(Boolean)
+  return (list ?? [])
+    .filter((item): item is { song: Song; playCount?: number; score?: number } => Boolean(item?.song?.id))
+    .map((item) => ({
+      song: item.song,
+      playCount: typeof item.playCount === 'number' ? item.playCount : 0,
+      score: typeof item.score === 'number' ? item.score : 0,
+    }))
+}
+
+export async function getPlayRecord(uid: number, type: 0 | 1 = 1): Promise<Song[]> {
+  const items = await getPlayRecordItems(uid, type)
+  return items.map((item) => item.song)
 }
 
 export async function getRecentPlayedSongs(limit = 100): Promise<RecentPlayItem[]> {

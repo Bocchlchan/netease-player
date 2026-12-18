@@ -74,6 +74,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     duration: 0,
     playMode: 'sequence',
     isHeartbeatMode: false,
+    activeFmMode: null,
+    songChorus: null,
     recentHistory: loadRecentHistory(),
     lyricOffsetSec: 0,
     isAutomixing: false,
@@ -96,6 +98,12 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         (state.queue.some((s) => s.id === song.id) ? state.queue : [song, ...state.queue])
       const index = queue.findIndex((s) => s.id === song.id)
       const isHeartbeatMode = options?.heartbeat ?? (queue === state.queue && state.isHeartbeatMode)
+      const activeFmMode =
+        options?.fmMode !== undefined
+          ? options.fmMode
+          : queue === state.queue
+            ? state.activeFmMode
+            : null
       const autoAdvance = Boolean(options?.autoAdvance)
       const autoPlay = options?.autoPlay !== false
       const consecutiveErrors = options?.consecutiveErrors ?? 0
@@ -110,6 +118,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         currentIndex: index,
         currentSong: song,
         isHeartbeatMode,
+        activeFmMode,
+        songChorus: state.songChorus?.songId === song.id ? state.songChorus : null,
         isAutomixing: false,
         trackEpoch: state.trackEpoch + 1,
         isLoadingUrl: true,
@@ -181,6 +191,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
           ...(album ? { al: { id: 0, name: album } } : {}),
         },
         isHeartbeatMode: false,
+        activeFmMode: null,
+        songChorus: null,
         isAutomixing: false,
         trackEpoch: get().trackEpoch + 1,
         audioUrl: fileUrl,
@@ -208,6 +220,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         isPlaying: false,
         isLoadingUrl: false,
         isHeartbeatMode: false,
+        activeFmMode: null,
+        songChorus: null,
         isAutomixing: false,
         trackEpoch: get().trackEpoch + 1,
         currentTime: 0,
@@ -220,6 +234,19 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         errorMsg: null,
       })
     },
+
+    appendQueueSongs: (songs) => {
+      if (songs.length === 0) return
+      const state = get()
+      const existingIds = new Set(state.queue.map((s) => s.id))
+      const unique = songs.filter((s) => !existingIds.has(s.id))
+      if (unique.length === 0) return
+      const nextQueue = [...state.queue, ...unique]
+      if (state.currentSong) saveLastSession(state.currentSong, nextQueue)
+      set({ queue: nextQueue })
+    },
+    setActiveFmMode: (activeFmMode) => set({ activeFmMode }),
+    setSongChorus: (songChorus) => set({ songChorus }),
 
     togglePlay: () => {
       const { audioUrl, isPlaying } = get()
@@ -355,6 +382,14 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     setShowSpectrum: (enabled) => {
       savePreference('showSpectrum', enabled)
       set({ showSpectrum: enabled })
+    },
+    setShowLyricAudioBadge: (enabled) => {
+      savePreference('showLyricAudioBadge', enabled)
+      set({ showLyricAudioBadge: enabled })
+    },
+    setShowLyricMemoryBadge: (enabled) => {
+      savePreference('showLyricMemoryBadge', enabled)
+      set({ showLyricMemoryBadge: enabled })
     },
     setAutomixEnabled: (enabled) => {
       savePreference('automixEnabled', enabled)

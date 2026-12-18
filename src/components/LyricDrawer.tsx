@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { History, Languages, MessageSquare, Minus, Plus, Search, Sparkles } from 'lucide-react'
+import { Flame, History, Image as ImageIcon, Languages, MessageSquare, Minus, Plus, Search, Sparkles } from 'lucide-react'
 import {
   getCachedSongListenMemory,
   getSongArtistList,
@@ -11,7 +11,7 @@ import {
 import { getLiveAudioPlaybackTime, notifyAudioClockSeek } from '../core/audioReactive'
 import { findActiveLyricIndex } from '../core/lyricParser'
 import { needsLyricTranslation } from '../core/lyricTranslator'
-import { openCopyMenu } from '../store/contextMenuStore'
+import { copyTextWithToast, openActionMenu, openCopyMenu } from '../store/contextMenuStore'
 import { usePlayerStore } from '../store/playerStore'
 import { AudioSpectrum } from './AudioSpectrum'
 import { FluidBackground } from './FluidBackground'
@@ -57,6 +57,14 @@ interface LyricDrawerProps {
   onOpenComments?: () => void
   onOpenSimilar?: () => void
   onOpenMemory?: () => void
+  onOpenPoster?: (initialLineIndex: number) => void
+}
+
+function formatChorusClock(sec: number): string {
+  const safe = Math.max(0, Math.floor(sec))
+  const m = Math.floor(safe / 60)
+  const s = safe % 60
+  return `${m}:${String(s).padStart(2, '0')}`
 }
 
 export function LyricDrawer({
@@ -68,16 +76,20 @@ export function LyricDrawer({
   onOpenComments,
   onOpenSimilar,
   onOpenMemory,
+  onOpenPoster,
 }: LyricDrawerProps) {
   const currentSong = usePlayerStore((s) => s.currentSong)
   const lyrics = usePlayerStore((s) => s.lyrics)
   const isPlaying = usePlayerStore((s) => s.isPlaying)
   const isLoadingUrl = usePlayerStore((s) => s.isLoadingUrl)
   const audioInfo = usePlayerStore((s) => s.audioInfo)
+  const songChorus = usePlayerStore((s) => s.songChorus)
   const showTranslation = usePlayerStore((s) => s.showTranslation)
   const showRomaji = usePlayerStore((s) => s.showRomaji)
   const lyricOffsetSec = usePlayerStore((s) => s.lyricOffsetSec)
   const showSpectrum = usePlayerStore((s) => s.showSpectrum)
+  const showLyricAudioBadge = usePlayerStore((s) => s.showLyricAudioBadge)
+  const showLyricMemoryBadge = usePlayerStore((s) => s.showLyricMemoryBadge)
   const isScrapingLyric = usePlayerStore((s) => s.isScrapingLyric)
   const isTranslatingLyric = usePlayerStore((s) => s.isTranslatingLyric)
   const scrapedLyricSource = usePlayerStore((s) => s.scrapedLyricSource)
@@ -145,7 +157,7 @@ export function LyricDrawer({
     activeIdxRef.current = activeIdx
   }, [activeIdx])
 
-  const memoryKey = open && userId && currentSong && currentSong.id > 0
+  const memoryKey = open && showLyricMemoryBadge && userId && currentSong && currentSong.id > 0
     ? `${userId}:${currentSong.id}`
     : ''
   const lyricMemory = memoryKey && memoryBadge.key === memoryKey ? memoryBadge.stats : null
@@ -605,6 +617,29 @@ export function LyricDrawer({
               <span>相似</span>
             </button>
           )}
+          {songChorus && songChorus.songId === currentSong.id && (
+            <button
+              onClick={() => {
+                notifyAudioClockSeek(songChorus.startSec)
+                seekTo(songChorus.startSec)
+              }}
+              title={`空降副歌（${formatChorusClock(songChorus.startSec)} - ${formatChorusClock(songChorus.endSec)}）`}
+              className="h-7 px-2.5 rounded-full inline-flex items-center gap-1 text-[11px] font-medium am-press cursor-pointer transition text-white/65 hover:text-white/95 hover:bg-white/[0.08] focus:outline-none"
+            >
+              <Flame className="w-3.5 h-3.5 text-[var(--am-accent)]" />
+              <span className="tabular-nums">副歌 {formatChorusClock(songChorus.startSec)}</span>
+            </button>
+          )}
+          {onOpenPoster && (
+            <button
+              onClick={() => onOpenPoster(activeIdx >= 0 ? activeIdx : 0)}
+              title="生成歌词分享卡片图片"
+              className="h-7 px-2.5 rounded-full inline-flex items-center gap-1 text-[11px] font-medium am-press cursor-pointer transition text-white/55 hover:text-white/95 hover:bg-white/[0.06] focus:outline-none"
+            >
+              <ImageIcon className="w-3.5 h-3.5" />
+              <span>海报</span>
+            </button>
+          )}
           {onOpenMemory && currentSong.id > 0 && (
             <button
               onClick={onOpenMemory}
@@ -792,9 +827,10 @@ export function LyricDrawer({
               </>
             )}
           </MarqueeText>
-          {((audioInfo && audioInfo.br > 0) || Boolean(lyricMemory?.firstListen)) && (
+          {((showLyricAudioBadge && audioInfo && audioInfo.br > 0) ||
+            (showLyricMemoryBadge && Boolean(lyricMemory?.firstListen) && Boolean(onOpenMemory))) && (
             <div className="mt-3 flex flex-wrap items-center justify-center md:justify-start gap-2">
-              {audioInfo && audioInfo.br > 0 && (
+              {showLyricAudioBadge && audioInfo && audioInfo.br > 0 && (
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.08] border border-white/[0.1] text-[11px] font-medium text-white/75 tracking-wide tabular-nums">
                   {[
                     audioInfo.type || null,
@@ -805,7 +841,7 @@ export function LyricDrawer({
                     .join(' · ')}
                 </div>
               )}
-              {lyricMemory?.firstListen && onOpenMemory && (
+              {showLyricMemoryBadge && lyricMemory?.firstListen && onOpenMemory && (
                 <button
                   type="button"
                   onClick={onOpenMemory}
@@ -912,22 +948,44 @@ export function LyricDrawer({
                         seekTo(targetTime)
                       }}
                       onContextMenu={(e) =>
-                        openCopyMenu(e, [
-                          { label: '复制本句歌词', value: line.text, toastLabel: '歌词' },
+                        openActionMenu(e, [
+                          {
+                            label: '复制本句歌词',
+                            icon: 'copy',
+                            onSelect: () => void copyTextWithToast(line.text, '歌词'),
+                          },
                           ...(line.translation
                             ? [
                                 {
                                   label: '复制原文 + 翻译',
-                                  value: `${line.text}\n${line.translation}`,
-                                  toastLabel: '歌词与翻译',
+                                  icon: 'copy' as const,
+                                  onSelect: () =>
+                                    void copyTextWithToast(
+                                      `${line.text}\n${line.translation}`,
+                                      '歌词与翻译',
+                                    ),
                                 },
                               ]
                             : []),
                           {
                             label: '复制歌词及出处',
-                            value: `「${line.text}」—— ${currentSong.name} / ${artistsText}`,
-                            toastLabel: '歌词出处',
+                            icon: 'copy',
+                            onSelect: () =>
+                              void copyTextWithToast(
+                                `「${line.text}」—— ${currentSong.name} / ${artistsText}`,
+                                '歌词出处',
+                              ),
                           },
+                          ...(onOpenPoster
+                            ? [
+                                { separator: true as const },
+                                {
+                                  label: '生成歌词分享卡片…',
+                                  icon: 'share' as const,
+                                  onSelect: () => onOpenPoster(idx),
+                                },
+                              ]
+                            : []),
                         ])
                       }
                       className={`cursor-pointer origin-center md:origin-left am-lyric-line ${

@@ -41,6 +41,7 @@ export function ProfileView({
   onRemoveFollower,
   onCreatePlaylist,
   onDailySignin,
+  onOpenListeningReport,
   renderSongList,
 }: {
   user: UserProfile
@@ -59,6 +60,7 @@ export function ProfileView({
   onRemoveFollower?: (follower: UserProfile) => Promise<boolean>
   onCreatePlaylist?: () => void
   onDailySignin?: () => void
+  onOpenListeningReport?: () => void
   renderSongList: RenderSongListFn
 }) {
   const [profileTab, setProfileTab] = useState<'overview' | 'follows' | 'fans'>('overview')
@@ -414,6 +416,15 @@ export function ProfileView({
                   : `TA 创建的歌单 (${createdPlaylists.length})`}
               </h2>
               <div className="flex items-center gap-2">
+                {isSelf && onOpenListeningReport && (
+                  <button
+                    type="button"
+                    onClick={onOpenListeningReport}
+                    className="h-8 px-3 rounded-lg bg-[rgba(var(--am-accent-rgb),0.12)] hover:bg-[rgba(var(--am-accent-rgb),0.2)] border border-[rgba(var(--am-accent-rgb),0.28)] text-xs font-semibold text-[var(--am-accent)] am-press cursor-pointer"
+                  >
+                    黑胶时光机
+                  </button>
+                )}
                 {isSelf && onDailySignin && (
                   <button
                     type="button"

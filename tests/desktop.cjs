@@ -109,7 +109,23 @@ async function run() {
     playSong: { songId: 22, songBizId: 'song-22' },
     playedTime: 4000, songDuration: 30000, version: 1,
   }
-  ipcMain.handle('netease:eapiPost', (_event, _host, route) => {
+  ipcMain.handle('netease:eapiPost', (_event, _host, route, payload) => {
+    if (route.endsWith('/song/chorus')) {
+      return { code: 200, chorus: [{ id: 11, startTime: 8000, endTime: 20000 }] }
+    }
+    if (route.endsWith('/v1/radio/get')) {
+      const songName = payload?.mode === 'FAMILIAR' ? '熟悉红心测试曲' : '默认漫游测试曲'
+      return { code: 200, data: [{ id: 33, name: songName, dt: 30000 }] }
+    }
+    if (route.endsWith('/listen/data/today/song/play/rank')) {
+      return {
+        code: 200,
+        data: {
+          todaySongPlayCount: 5,
+          playRankList: [{ songId: 11, songName: 'Smoke track', artistName: 'Offline Artist', playCount: 5 }],
+        },
+      }
+    }
     if (route.endsWith('/first/listen/info')) {
       return {
         code: 200,
@@ -161,7 +177,7 @@ async function run() {
 
   const playlist = { id: 1, name: 'Smoke playlist', tracks: [{ id: 11, name: 'Smoke track', dt: 30000 }] }
   ipcMain.handle('netease:post', (_event, route) => {
-    switch (route) {
+    switch (route.split('?')[0]) {
       case '/weapi/personalized/playlist': return { result: [playlist] }
       case '/weapi/v6/playlist/detail': return { playlist }
       case '/weapi/song/enhance/player/url/v1': return { data: [{ url: silentWav(), type: 'wav' }] }
@@ -169,6 +185,33 @@ async function run() {
       case '/weapi/song/lyric/v1': return { lrc: { lyric: '[00:00.00]离线歌词测试' } }
       case '/weapi/w/nuser/account/get':
         return loggedIn ? { profile: { userId: 1, nickname: 'Offline user' } } : {}
+      case '/weapi/v3/discovery/recommend/songs':
+        return { data: { dailySongs: [{ id: 101, name: '今日日推', dt: 30000 }] } }
+      case '/weapi/discovery/recommend/songs/history/recent':
+        return { code: 200, data: { dates: ['2026-12-17', '2026-12-16'] } }
+      case '/weapi/discovery/recommend/songs/history/detail':
+        return { code: 200, data: { songs: [{ id: 102, name: '往日推荐曲目', dt: 30000 }] } }
+      case '/weapi/v1/play/record':
+        return { code: 200, weekData: [{ song: { id: 11, name: 'Smoke track', dt: 30000 }, playCount: 12 }], allData: [] }
+      case '/weapi/vipmusic/newrecord/weekflow':
+        return {
+          code: 200,
+          data: {
+            totalTime: 7200,
+            detail: [
+              {
+                rowKey: 'w1',
+                data: {
+                  weekRange: '2026.12.01 - 2026.12.07',
+                  listenDuration: 3600,
+                  topSong: { songId: 11, songName: 'Smoke track', playCount: 12 },
+                },
+              },
+            ],
+          },
+        }
+      case '/weapi/v1/user/detail/1':
+        return { code: 200, level: 9, listenSongs: 3210, profile: { userId: 1, nickname: 'Offline user' } }
       case '/weapi/v3/song/detail': return { songs: [{ id: 22, name: 'Room track', dt: 30000 }] }
       case '/weapi/login/qrcode/client/login':
         loggedIn = true
@@ -205,6 +248,8 @@ async function run() {
   await clickButton('音乐')
   await clickButton('偏好设置')
   await visible('自动刮削歌词')
+  await visible('歌词页音质规格徽标')
+  await visible('歌词页回忆坐标徽标')
   await visible('苹方载入失败')
   const fontOf = (selector) => evaluate('getComputedStyle(document.querySelector(' + JSON.stringify(selector) + ')).fontFamily')
   const select = async (target, value) => {
@@ -319,6 +364,12 @@ async function run() {
   await visible('创建一起听房间')
   await clickTitle('点击展开/收起歌词')
   await visible('初听 2021.05.18')
+  await visible('副歌 0:08')
+  await clickButton('海报')
+  await visible('沉浸流光')
+  await visible('极简白纸')
+  await evaluate('window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))')
+  await waitFor("!document.body.innerText.includes('沉浸流光')")
   await clickButton('回忆')
   await visible('第一次听这首歌')
   await visible('2021 年 5 月 18 日')
@@ -326,6 +377,31 @@ async function run() {
   await visible('流行-华语流行')
   await evaluate('window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))')
   await waitFor("!document.body.innerText.includes('第一次听这首歌')")
+  await clickTitle('点击展开/收起歌词')
+  await clickButton('为你推荐')
+  await clickButton('每日推荐')
+  await visible('今日日推')
+  await visible('12/17')
+  await click('[...document.querySelectorAll("button")].find(b => b.innerText.includes("12/17"))')
+  await visible('往日推荐曲目')
+  await clickButton('漫游')
+  await visible('默认漫游测试曲')
+  await clickButton('熟悉红心')
+  await visible('熟悉红心测试曲')
+  await click('[...document.querySelectorAll("button")].find(b => b.innerText.trim() === "Offline user")')
+  await clickButton('个人主页')
+  await visible('累计听歌')
+  await clickButton('黑胶时光机')
+  await visible('3,210 首')
+  await visible('今日单曲循环排行')
+  await visible('2026.12.01 - 2026.12.07')
+  await clickButton('音乐')
+  await clickButton('偏好设置')
+  await click('document.querySelector(\'[aria-label="歌词页音质规格徽标"]\')')
+  await click('document.querySelector(\'[aria-label="歌词页回忆坐标徽标"]\')')
+  await clickTitle('点击展开/收起歌词')
+  await visible('副歌 0:08')
+  assert.equal(await evaluate("document.body.innerText.includes('初听 2021.05.18')"), false)
   await clickTitle('点击展开/收起歌词')
   assert.deepEqual(errors, [])
   console.log('Desktop smoke passed: settings, downloads, local music, playlist, audio, lyrics, queue, two-person and multi-user rooms, login.')

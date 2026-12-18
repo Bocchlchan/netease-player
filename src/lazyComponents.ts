@@ -63,6 +63,9 @@ export const LoginModal = lazy(() =>
 export const LyricDrawer = lazy(() =>
   import('./components/LyricDrawer').then((m) => ({ default: m.LyricDrawer })),
 )
+export const LyricPosterModal = lazy(() =>
+  import('./components/LyricPosterModal').then((m) => ({ default: m.LyricPosterModal })),
+)
 export const QueueDrawer = lazy(() =>
   import('./components/QueueDrawer').then((m) => ({ default: m.QueueDrawer })),
 )

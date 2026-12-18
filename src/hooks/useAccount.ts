@@ -313,6 +313,17 @@ export function useAccount(view: ViewMode, runLoader: ViewLoader) {
       })
       return
     }
+    if (tab === 'report') {
+      setRecordType('report')
+      if (!user) {
+        setShowLogin(true)
+        return
+      }
+      if (view !== 'record') {
+        void runLoader('record', async () => {})
+      }
+      return
+    }
     if (!user) {
       setShowLogin(true)
       return

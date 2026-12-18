@@ -53,6 +53,10 @@ declare global {
       showItemInFolder: (filePath: string) => Promise<boolean>
       deleteDownload: (filePath: string) => Promise<boolean>
       openDownloadDir: () => Promise<boolean>
+      saveImageFile?: (
+        dataUrl: string,
+        suggestedName: string,
+      ) => Promise<{ ok: boolean; filePath?: string; error?: string }>
       onDownloadProgress: (cb: (payload: DownloadProgressPayload) => void) => () => void
       windowMinimize: () => Promise<void>
       windowToggleMaximize: () => Promise<boolean>

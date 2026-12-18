@@ -4,10 +4,13 @@ import {
   deleteCloudSong,
   getCloudSongs,
   getDailyRecommendSongs,
+  getHistoryRecommendDates,
+  getHistoryRecommendSongs,
   getPersonalFm,
   getSongArtists,
   searchMulti,
   trashFmSong,
+  type PersonalFmModeId,
   type Song,
 } from './api/netease'
 import { X } from 'lucide-react'
@@ -30,6 +33,7 @@ import {
   LocalMusicView,
   LoginModal,
   LyricDrawer,
+  LyricPosterModal,
   MvDetailView,
   PersonalFmView,
   PlaylistDetailView,
@@ -96,7 +100,12 @@ export default function App() {
   })
 
   const [dailySongs, setDailySongs] = useState<Song[]>([])
+  const [historyDailyDates, setHistoryDailyDates] = useState<string[]>([])
+  const [selectedDailyDate, setSelectedDailyDate] = useState<string | null>(null)
+  const [loadingHistoryDaily, setLoadingHistoryDaily] = useState(false)
   const [fmSongs, setFmSongs] = useState<Song[]>([])
+  const [fmMode, setFmMode] = useState<PersonalFmModeId>('DEFAULT')
+  const [fmLoading, setFmLoading] = useState(false)
   const [cloudSongs, setCloudSongs] = useState<Song[]>([])
   const [drawer, setDrawer] = useState<'queue' | 'together' | CommentTarget | null>(null)
   const commentTarget = typeof drawer === 'object' ? drawer : null
@@ -106,6 +115,10 @@ export default function App() {
   const [shareTarget, setShareTarget] = useState<ShareTarget | null>(null)
   const [similarSong, setSimilarSong] = useState<Song | null>(null)
   const [memorySong, setMemorySong] = useState<Song | null>(null)
+  const [posterState, setPosterState] = useState<{ open: boolean; lineIndex: number }>({
+    open: false,
+    lineIndex: 0,
+  })
   const [showLyrics, setShowLyrics] = useState(false)
   const closeLyrics = useCallback(() => setShowLyrics(false), [])
 
@@ -136,8 +149,12 @@ export default function App() {
   const listenTogether = useListenTogether(user, openLogin)
 
   const currentSong = usePlayerStore((s) => s.currentSong)
+  const lyrics = usePlayerStore((s) => s.lyrics)
   const isPlaying = usePlayerStore((s) => s.isPlaying)
   const isHeartbeatMode = usePlayerStore((s) => s.isHeartbeatMode)
+  const activeFmMode = usePlayerStore((s) => s.activeFmMode)
+  const queueLength = usePlayerStore((s) => s.queue.length)
+  const currentIndex = usePlayerStore((s) => s.currentIndex)
   const downloadQuality = usePlayerStore((s) => s.downloadQuality)
   const mvMiniWindowEnabled = usePlayerStore((s) => s.mvMiniWindowEnabled)
   const errorMsg = usePlayerStore((s) => s.errorMsg)
@@ -145,6 +162,7 @@ export default function App() {
     clearError,
     playSong,
     playLocalFile,
+    appendQueueSongs,
     restoreLastSession,
   } = usePlayerStore.getState()
 
@@ -189,10 +207,39 @@ export default function App() {
   const handleLogout = async () => {
     await logout()
     setDailySongs([])
+    setHistoryDailyDates([])
+    setSelectedDailyDate(null)
     setCloudSongs([])
     setFmSongs([])
     if (['profile', 'daily', 'fm', 'following', 'cloud', 'record', 'sublist', 'podcasts', 'podcast', 'inbox'].includes(view)) {
       setView('new')
+    }
+  }
+
+  const handleLoadFmMode = async (nextMode: PersonalFmModeId, autoPlayFirst = true) => {
+    setFmMode(nextMode)
+    setFmLoading(true)
+    try {
+      const songs = await getPersonalFm(nextMode, 3)
+      setFmSongs(songs)
+      if (autoPlayFirst && songs.length > 0) {
+        void playSong(songs[0], songs, { fmMode: nextMode })
+      }
+    } finally {
+      setFmLoading(false)
+    }
+  }
+
+  const handleSelectDailyDate = async (date: string | null) => {
+    setSelectedDailyDate(date)
+    setLoadingHistoryDaily(true)
+    try {
+      const songs = date ? await getHistoryRecommendSongs(date) : await getDailyRecommendSongs()
+      setDailySongs(songs)
+    } catch (err) {
+      showToastMessage(err instanceof Error ? err.message : '加载历史日推失败')
+    } finally {
+      setLoadingHistoryDaily(false)
     }
   }
 
@@ -222,14 +269,18 @@ export default function App() {
         break
       case 'daily':
         void runLoader(target, async () => {
-          setDailySongs(await getDailyRecommendSongs())
+          setSelectedDailyDate(null)
+          const [songs, dates] = await Promise.all([
+            getDailyRecommendSongs(),
+            getHistoryRecommendDates().catch(() => [] as string[]),
+          ])
+          setDailySongs(songs)
+          setHistoryDailyDates(dates)
         })
         break
       case 'fm':
         void runLoader(target, async () => {
-          const songs = await getPersonalFm()
-          setFmSongs(songs)
-          if (songs.length > 0) void playSong(songs[0], songs)
+          await handleLoadFmMode(fmMode, true)
         })
         break
       case 'cloud':
@@ -390,6 +441,27 @@ export default function App() {
   }, [user])
 
   useEffect(() => {
+    if (!activeFmMode || currentIndex < 0 || queueLength - 1 - currentIndex > 1) return
+    let cancelled = false
+    void getPersonalFm(activeFmMode, 3)
+      .then((more) => {
+        if (cancelled || usePlayerStore.getState().activeFmMode !== activeFmMode || more.length === 0) {
+          return
+        }
+        appendQueueSongs(more)
+        setFmSongs((prev) => {
+          const ids = new Set(prev.map((s) => s.id))
+          const fresh = more.filter((s) => !ids.has(s.id))
+          return fresh.length > 0 ? [...prev, ...fresh] : prev
+        })
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [activeFmMode, currentIndex, queueLength, appendQueueSongs])
+
+  useEffect(() => {
     const mvState = useMvStore.getState()
     if (view === 'mv') {
       if (mvState.miniVisible) mvState.setMiniVisible(false)
@@ -487,6 +559,10 @@ export default function App() {
             onRemoveFollower={handleRemoveFollower}
             onCreatePlaylist={() => setPlaylistEditorMode('create')}
             onDailySignin={() => void handleDailySignin()}
+            onOpenListeningReport={() => {
+              handleSelectRecordTab('report')
+              setView('record')
+            }}
             renderSongList={renderSongList}
           />
         )
@@ -533,8 +609,18 @@ export default function App() {
         return (
           <DailyRecommendView
             songs={dailySongs}
+            historyDates={historyDailyDates}
+            selectedDate={selectedDailyDate}
+            loadingHistory={loadingHistoryDaily}
+            onSelectDate={(d) => void handleSelectDailyDate(d)}
             onPlayAll={() => {
               if (dailySongs.length > 0) void playSong(dailySongs[0], dailySongs)
+            }}
+            onShufflePlay={() => {
+              if (dailySongs.length > 0) {
+                const rand = Math.floor(Math.random() * dailySongs.length)
+                void playSong(dailySongs[rand], dailySongs)
+              }
             }}
             renderSongList={renderSongList}
           />
@@ -543,7 +629,13 @@ export default function App() {
         return (
           <PersonalFmView
             songs={fmSongs}
-            onRefreshFm={() => handleNavigate('fm')}
+            fmMode={fmMode}
+            fmLoading={fmLoading}
+            onSelectMode={(mode) => void handleLoadFmMode(mode, true)}
+            onRefreshFm={() => void handleLoadFmMode(fmMode, true)}
+            onPlayAll={() => {
+              if (fmSongs.length > 0) void playSong(fmSongs[0], fmSongs, { fmMode })
+            }}
             onTrashFm={(s) => void handleTrashFmSong(s)}
             renderSongList={renderSongList}
           />
@@ -560,10 +652,14 @@ export default function App() {
         return (
           <RecordView
             recordType={recordType}
+            user={user}
             recentSongs={displayedRecent.songs}
             recentPlayTimeMap={displayedRecent.playTimeMap}
             recordSongs={recordSongs}
             onSelectTab={handleSelectRecordTab}
+            onRequireLogin={openLogin}
+            onPlaySongs={playSong}
+            onOpenArtist={handleOpenArtist}
             renderSongList={renderSongList}
           />
         )
@@ -769,6 +865,9 @@ export default function App() {
           onOpenMemory={
             currentSong && currentSong.id > 0 ? () => setMemorySong(currentSong) : undefined
           }
+          onOpenPoster={
+            currentSong ? (lineIndex) => setPosterState({ open: true, lineIndex }) : undefined
+          }
         />
       </DeferredOverlay>
       <DeferredOverlay active={showQueue}>
@@ -857,6 +956,15 @@ export default function App() {
           isLiked={memorySong ? likedIds.has(memorySong.id) : false}
           onClose={() => setMemorySong(null)}
           onRequireLogin={openLogin}
+        />
+      </DeferredOverlay>
+      <DeferredOverlay active={posterState.open && Boolean(currentSong)}>
+        <LyricPosterModal
+          open={posterState.open}
+          song={currentSong}
+          lyrics={lyrics}
+          initialLineIndex={posterState.lineIndex}
+          onClose={() => setPosterState((prev) => ({ ...prev, open: false }))}
         />
       </DeferredOverlay>
       <DeferredOverlay active={showLogin}>

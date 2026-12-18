@@ -341,6 +341,53 @@ export function getSongCover(song: Song, param = '300y300'): string {
   return normalizeImgUrl(url, param)
 }
 
+export interface SongChorusRange {
+  songId: number
+  startSec: number
+  endSec: number
+}
+
+export type PersonalFmModeId =
+  | 'DEFAULT'
+  | 'AIDJ'
+  | 'FAMILIAR'
+  | 'EXPLORE'
+  | 'SCENE_RCMD:EXERCISE'
+  | 'SCENE_RCMD:FOCUS'
+  | 'SCENE_RCMD:NIGHT_EMO'
+  | 'SCENE_RCMD:SLEEP_HELP'
+  | 'SCENE_RCMD:RELAX'
+  | 'SCENE_RCMD:CURE'
+  | 'SCENE_RCMD:CHEERFUL'
+
+export interface FmModeOption {
+  id: PersonalFmModeId
+  label: string
+  desc: string
+  mode: string
+  subMode: string
+}
+
+export const FM_MODES: readonly FmModeOption[] = [
+  { id: 'DEFAULT', label: '默认推荐', desc: '均衡口味日常漫游', mode: 'DEFAULT', subMode: '' },
+  { id: 'AIDJ', label: 'AI 漫游', desc: '智能串烧推荐曲风', mode: 'AIDJ', subMode: '' },
+  { id: 'FAMILIAR', label: '熟悉红心', desc: '多听常听与偏爱曲目', mode: 'FAMILIAR', subMode: '' },
+  { id: 'EXPLORE', label: '小众探索', desc: '挖掘没听过的新鲜宝藏', mode: 'EXPLORE', subMode: '' },
+  { id: 'SCENE_RCMD:FOCUS', label: '专注', desc: '沉浸工作学习少打扰', mode: 'SCENE_RCMD', subMode: 'FOCUS' },
+  { id: 'SCENE_RCMD:EXERCISE', label: '运动', desc: '强节奏动感提速', mode: 'SCENE_RCMD', subMode: 'EXERCISE' },
+  { id: 'SCENE_RCMD:NIGHT_EMO', label: '深夜 emo', desc: '夜深人静情绪共鸣', mode: 'SCENE_RCMD', subMode: 'NIGHT_EMO' },
+  { id: 'SCENE_RCMD:SLEEP_HELP', label: '助眠', desc: '轻缓舒睡纯享氛围', mode: 'SCENE_RCMD', subMode: 'SLEEP_HELP' },
+  { id: 'SCENE_RCMD:RELAX', label: '放松', desc: '卸下疲惫悠闲慢听', mode: 'SCENE_RCMD', subMode: 'RELAX' },
+  { id: 'SCENE_RCMD:CURE', label: '治愈', desc: '温柔抚平日常浮躁', mode: 'SCENE_RCMD', subMode: 'CURE' },
+  { id: 'SCENE_RCMD:CHEERFUL', label: '欢快', desc: '明亮轻快好心情', mode: 'SCENE_RCMD', subMode: 'CHEERFUL' },
+]
+
+export interface PlayRecordRankItem {
+  song: Song
+  playCount: number
+  score: number
+}
+
 export function getSongDurationMs(song: Song): number {
   return song.dt ?? song.duration ?? 0
 }

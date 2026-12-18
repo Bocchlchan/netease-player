@@ -1,5 +1,6 @@
 import { weapiPost } from './client'
 import {
+  FM_MODES,
   QUALITY_OPTIONS,
   type Album,
   type Artist,
@@ -11,10 +12,12 @@ import {
   type HotSearchItem,
   type LyricSearchSong,
   type MvItem,
+  type PersonalFmModeId,
   type PlaylistDetail,
   type PlaylistSummary,
   type SearchSuggestResult,
   type Song,
+  type SongChorusRange,
   type UserProfile,
 } from './types'
 
@@ -424,9 +427,75 @@ export async function getNewSongs(areaId = 0): Promise<Song[]> {
   return data.data ?? []
 }
 
-export async function getPersonalFm(): Promise<Song[]> {
-  const data = await weapiPost<{ code: number; data?: Song[] }>('/weapi/v1/radio/get', {})
+export async function getPersonalFm(
+  modeId: PersonalFmModeId = 'DEFAULT',
+  limit = 3,
+): Promise<Song[]> {
+  const modeOpt = FM_MODES.find((item) => item.id === modeId) ?? FM_MODES[0]
+  const payload = { mode: modeOpt.mode, subMode: modeOpt.subMode, limit }
+  const headers = { os: 'android', appver: '9.2.70', osver: '14' }
+  if (window.electronAPI?.neteaseEapiPost) {
+    for (const host of ['interface3.music.163.com', 'interface.music.163.com']) {
+      try {
+        const res = (await window.electronAPI.neteaseEapiPost(
+          host,
+          '/eapi/v1/radio/get',
+          payload,
+          headers,
+        )) as { code?: number; data?: Song[] }
+        if (Array.isArray(res?.data)) return res.data
+      } catch {
+      }
+    }
+  }
+  const data = await weapiPost<{ code: number; data?: Song[] }>('/weapi/v1/radio/get', payload)
   return data.data ?? []
+}
+
+const chorusCache = new Map<number, SongChorusRange | null>()
+const chorusInFlight = new Map<number, Promise<SongChorusRange | null>>()
+
+export async function getSongChorus(id: number): Promise<SongChorusRange | null> {
+  if (!id || id <= 0) return null
+  if (chorusCache.has(id)) return chorusCache.get(id) ?? null
+  const pending = chorusInFlight.get(id)
+  if (pending) return pending
+
+  const task = (async () => {
+    const payload = { ids: JSON.stringify([id]) }
+    type ChorusRawResp = {
+      code?: number
+      chorus?: Array<{ startTime?: number; endTime?: number }>
+      data?: Array<{ startTime?: number; endTime?: number }>
+    }
+    let res: ChorusRawResp | null = null
+    if (window.electronAPI?.neteaseEapiPost) {
+      res = (await window.electronAPI
+        .neteaseEapiPost('interface3.music.163.com', '/eapi/song/chorus', payload, {
+          os: 'android',
+          appver: '9.2.70',
+          osver: '14',
+        })
+        .catch(() => null)) as ChorusRawResp | null
+    }
+    if (!res) {
+      res = await weapiPost<ChorusRawResp>('/weapi/song/chorus', payload).catch(() => null)
+    }
+    const item = res?.chorus?.[0] ?? res?.data?.[0]
+    const startSec = typeof item?.startTime === 'number' ? item.startTime / 1000 : -1
+    const endSec = typeof item?.endTime === 'number' ? item.endTime / 1000 : -1
+    const parsed =
+      Number.isFinite(startSec) && Number.isFinite(endSec) && startSec >= 0 && endSec > startSec
+        ? { songId: id, startSec, endSec }
+        : null
+    if (res) chorusCache.set(id, parsed)
+    return parsed
+  })().finally(() => {
+    if (chorusInFlight.get(id) === task) chorusInFlight.delete(id)
+  })
+
+  chorusInFlight.set(id, task)
+  return task
 }
 
 export async function searchMulti(

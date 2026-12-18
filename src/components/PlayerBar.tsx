@@ -18,7 +18,8 @@ import {
   Users,
   X,
 } from 'lucide-react'
-import { getSongArtistList, getSongCover, QUALITY_OPTIONS, type Song } from '../api/netease'
+import { getSongArtistList, getSongChorus, getSongCover, QUALITY_OPTIONS, type Song } from '../api/netease'
+import { notifyAudioClockSeek } from '../core/audioReactive'
 import { useAudioEngine } from '../hooks/useAudioEngine'
 import { copyTextWithToast, openActionMenu, openCopyMenu, type ContextMenuEntry } from '../store/contextMenuStore'
 import { usePlayerStore } from '../store/playerStore'
@@ -38,17 +39,48 @@ function PlaybackTime({ remaining = false }: { remaining?: boolean }) {
   return (remaining ? '-' : '') + formatTime(time)
 }
 
-function PlaybackProgress({ handleSeek }: { handleSeek: React.ChangeEventHandler<HTMLInputElement> }) {
+function PlaybackProgress({
+  handleSeek,
+  onJumpChorus,
+}: {
+  handleSeek: React.ChangeEventHandler<HTMLInputElement>
+  onJumpChorus: (sec: number) => void
+}) {
   const currentTime = usePlayerStore((s) => s.currentTime)
   const duration = usePlayerStore((s) => s.duration)
+  const currentSongId = usePlayerStore((s) => s.currentSong?.id ?? 0)
+  const songChorus = usePlayerStore((s) => s.songChorus)
   const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0
+  const hasChorus = Boolean(
+    songChorus &&
+      songChorus.songId === currentSongId &&
+      duration > 0 &&
+      songChorus.endSec > songChorus.startSec &&
+      songChorus.startSec < duration,
+  )
+  const chorusStartPct = hasChorus
+    ? Math.max(0, Math.min(100, (songChorus!.startSec / duration) * 100))
+    : 0
+  const chorusEndPct = hasChorus
+    ? Math.max(chorusStartPct, Math.min(100, (songChorus!.endSec / duration) * 100))
+    : 0
+
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="absolute left-9 right-0 bottom-0 h-[2px] bg-[var(--am-slider-track)]"
+      className="group/progress absolute left-9 right-0 bottom-0 h-[2px] bg-[var(--am-slider-track)]"
     >
+      {hasChorus && (
+        <div
+          className="absolute top-0 bottom-0 bg-[rgba(var(--am-accent-rgb),0.34)] pointer-events-none"
+          style={{
+            left: `${chorusStartPct}%`,
+            width: `${Math.max(1.5, chorusEndPct - chorusStartPct)}%`,
+          }}
+        />
+      )}
       <div
-        className="h-full bg-[var(--am-accent)] transition-all duration-150 relative"
+        className="h-full bg-[var(--am-accent)] transition-all duration-150 relative z-10 pointer-events-none"
         style={{ width: `${progressPct}%` }}
       >
         <span className="absolute right-0 -top-[2px] w-[2px] h-[6px] rounded-full bg-[var(--am-text-primary)]" />
@@ -60,8 +92,22 @@ function PlaybackProgress({ handleSeek }: { handleSeek: React.ChangeEventHandler
         step={0.5}
         value={currentTime}
         onChange={handleSeek}
-        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+        className="absolute inset-0 z-10 w-full h-full opacity-0 cursor-pointer"
       />
+      {hasChorus && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation()
+            onJumpChorus(songChorus!.startSec)
+          }}
+          title={`空降副歌（${formatTime(songChorus!.startSec)} - ${formatTime(songChorus!.endSec)}）`}
+          style={{ left: `${chorusStartPct}%` }}
+          className="group/tick absolute -top-[5px] z-20 -translate-x-1/2 w-3 h-3 inline-flex items-center justify-center cursor-pointer focus:outline-none"
+        >
+          <span className="w-[2px] h-[4px] group-hover/progress:h-[6px] group-hover/tick:scale-x-125 rounded-full bg-[var(--am-accent)] opacity-75 group-hover/progress:opacity-100 transition-all duration-150" />
+        </button>
+      )}
     </div>
   )
 }
@@ -119,6 +165,7 @@ export function PlayerBar({
   const actualLevel = usePlayerStore((s) => s.actualLevel)
   const audioInfo = usePlayerStore((s) => s.audioInfo)
   const availableQualities = usePlayerStore((s) => s.availableQualities)
+  const songChorus = usePlayerStore((s) => s.songChorus)
   const {
     togglePlay,
     nextSong,
@@ -126,7 +173,33 @@ export function PlayerBar({
     setVolume,
     setPlayMode,
     setQuality,
+    setSongChorus,
+    seekTo,
   } = usePlayerStore.getState()
+
+  const currentSongId = currentSong?.id ?? 0
+  useEffect(() => {
+    if (!currentSongId || currentSongId <= 0) {
+      setSongChorus(null)
+      return
+    }
+    let cancelled = false
+    void getSongChorus(currentSongId)
+      .then((chorus) => {
+        if (!cancelled && usePlayerStore.getState().currentSong?.id === currentSongId) {
+          setSongChorus(chorus)
+        }
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [currentSongId, setSongChorus])
+
+  const jumpToChorus = (sec: number) => {
+    notifyAudioClockSeek(sec)
+    seekTo(sec)
+  }
 
   const {
     deck0Ref,
@@ -388,6 +461,15 @@ export function PlayerBar({
                       },
                     ]
                   : []),
+                ...(songChorus && songChorus.songId === currentSong.id
+                  ? [
+                      {
+                        label: `空降副歌（${formatTime(songChorus.startSec)}）`,
+                        icon: 'play' as const,
+                        onSelect: () => jumpToChorus(songChorus.startSec),
+                      },
+                    ]
+                  : []),
                 ...(onOpenMemory && currentSong.id > 0
                   ? [
                       { separator: true as const },
@@ -498,7 +580,7 @@ export function PlayerBar({
           )}
         </div>
 
-        <PlaybackProgress handleSeek={handleSeek} />
+        <PlaybackProgress handleSeek={handleSeek} onJumpChorus={jumpToChorus} />
       </div>
 
       <div className="z-10 justify-self-end flex items-center gap-2 min-w-0 relative">

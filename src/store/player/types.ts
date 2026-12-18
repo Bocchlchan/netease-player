@@ -1,5 +1,12 @@
 import type { StoreApi } from 'zustand'
-import type { AudioQualityLevel, AudioStreamInfo, RecentPlayItem, Song } from '../../api/types'
+import type {
+  AudioQualityLevel,
+  AudioStreamInfo,
+  PersonalFmModeId,
+  RecentPlayItem,
+  Song,
+  SongChorusRange,
+} from '../../api/types'
 import type { AdaptiveTheme } from '../../core/colorExtractor'
 import type { LyricLine } from '../../core/lyricParser'
 import type { PlayerPreferences } from './persistence'
@@ -11,6 +18,7 @@ type SleepTimerMode = 'off' | 'afterTrack' | 'countdown'
 
 interface PlayOptions {
   heartbeat?: boolean
+  fmMode?: PersonalFmModeId | null
   autoAdvance?: boolean
   consecutiveErrors?: number
   initialTime?: number
@@ -37,6 +45,8 @@ export interface PlayerState extends PlayerPreferences {
   duration: number
   playMode: PlayMode
   isHeartbeatMode: boolean
+  activeFmMode: PersonalFmModeId | null
+  songChorus: SongChorusRange | null
   recentHistory: RecentPlayItem[]
   resolvedTheme: ResolvedTheme
   lyricOffsetSec: number
@@ -62,6 +72,9 @@ export interface PlayerState extends PlayerPreferences {
   playNext: (song: Song) => 'played' | 'added' | 'alreadyCurrent'
   reorderQueue: (fromIndex: number, toIndex: number) => void
   syncQueueOnly: (queue: Song[]) => void
+  appendQueueSongs: (songs: Song[]) => void
+  setActiveFmMode: (mode: PersonalFmModeId | null) => void
+  setSongChorus: (chorus: SongChorusRange | null) => void
   playLocalFile: (
     filePath: string,
     title: string,
@@ -95,6 +108,8 @@ export interface PlayerState extends PlayerPreferences {
   adjustLyricOffset: (deltaSec: number) => void
   resetLyricOffset: () => void
   setShowSpectrum: (enabled: boolean) => void
+  setShowLyricAudioBadge: (enabled: boolean) => void
+  setShowLyricMemoryBadge: (enabled: boolean) => void
   setAutomixEnabled: (enabled: boolean) => void
   setMvMiniWindowEnabled: (enabled: boolean) => void
   setAutoScrapeLyricEnabled: (enabled: boolean) => void

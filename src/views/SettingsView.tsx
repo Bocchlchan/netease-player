@@ -219,6 +219,8 @@ export function SettingsView({
   const autoPlayLast = usePlayerStore((s) => s.autoPlayLast)
   const showTranslation = usePlayerStore((s) => s.showTranslation)
   const showSpectrum = usePlayerStore((s) => s.showSpectrum)
+  const showLyricAudioBadge = usePlayerStore((s) => s.showLyricAudioBadge)
+  const showLyricMemoryBadge = usePlayerStore((s) => s.showLyricMemoryBadge)
   const automixEnabled = usePlayerStore((s) => s.automixEnabled)
   const mvMiniWindowEnabled = usePlayerStore((s) => s.mvMiniWindowEnabled)
   const autoScrapeLyricEnabled = usePlayerStore((s) => s.autoScrapeLyricEnabled)
@@ -232,6 +234,8 @@ export function SettingsView({
     setAutoPlayLast,
     setShowTranslation,
     setShowSpectrum,
+    setShowLyricAudioBadge,
+    setShowLyricMemoryBadge,
     setAutomixEnabled,
     setMvMiniWindowEnabled,
     setAutoScrapeLyricEnabled,
@@ -482,6 +486,28 @@ export function SettingsView({
                       checked={showSpectrum}
                       label="歌词页音频频谱"
                       onToggle={() => setShowSpectrum(!showSpectrum)}
+                    />
+                  }
+                />
+                <SettingRow
+                  title="歌词页音质规格徽标"
+                  description="在专辑封面下方展示音质格式、码率与采样率"
+                  control={
+                    <Switch
+                      checked={showLyricAudioBadge}
+                      label="歌词页音质规格徽标"
+                      onToggle={() => setShowLyricAudioBadge(!showLyricAudioBadge)}
+                    />
+                  }
+                />
+                <SettingRow
+                  title="歌词页回忆坐标徽标"
+                  description="在专辑封面下方展示初次听歌时间与累计次数"
+                  control={
+                    <Switch
+                      checked={showLyricMemoryBadge}
+                      label="歌词页回忆坐标徽标"
+                      onToggle={() => setShowLyricMemoryBadge(!showLyricMemoryBadge)}
                     />
                   }
                 />
