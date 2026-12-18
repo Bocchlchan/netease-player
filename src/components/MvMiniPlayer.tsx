@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { Maximize2, Pause, Play, X } from 'lucide-react'
-import { useMvStore } from '../store/mvStore'
+import { resolveMvVolume, useMvStore } from '../store/mvStore'
+import { usePlayerStore } from '../store/playerStore'
 
 export function MvMiniPlayer({
   onReturnToMv,
@@ -19,6 +20,18 @@ export function MvMiniPlayer({
 
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const initialSeekAppliedRef = useRef<string>('')
+  const volumeReadyRef = useRef(false)
+
+  useLayoutEffect(() => {
+    volumeReadyRef.current = false
+    if (!miniVisible || !activeMvId || !videoUrl) return
+    const el = videoRef.current
+    if (!el) return
+    const { volume, muted } = resolveMvVolume(usePlayerStore.getState().volume)
+    el.volume = volume
+    el.muted = muted
+    volumeReadyRef.current = true
+  }, [miniVisible, activeMvId, videoUrl])
 
   useEffect(() => {
     if (!miniVisible || !videoUrl) {
@@ -59,6 +72,10 @@ export function MvMiniPlayer({
         preload="auto"
         onLoadedMetadata={(e) => {
           const el = e.currentTarget
+          const { volume, muted } = resolveMvVolume(usePlayerStore.getState().volume)
+          el.volume = volume
+          el.muted = muted
+          volumeReadyRef.current = true
           const key = `${activeMvId}-${videoUrl}`
           if (initialSeekAppliedRef.current !== key) {
             initialSeekAppliedRef.current = key
@@ -70,6 +87,10 @@ export function MvMiniPlayer({
           if (useMvStore.getState().isPlaying) {
             void el.play().catch(() => {})
           }
+        }}
+        onVolumeChange={(e) => {
+          if (!volumeReadyRef.current) return
+          useMvStore.getState().setMvVolume(e.currentTarget.volume, e.currentTarget.muted)
         }}
         onTimeUpdate={(e) => updateMvTime(e.currentTarget.currentTime)}
         onPlay={() => setMvPlaying(true)}

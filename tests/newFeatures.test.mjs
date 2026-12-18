@@ -33,6 +33,7 @@ const {
   FX_PRESETS,
   drawNextFromShuffleBag,
 } = await server.ssrLoadModule('/src/core/lyricFxPresets.ts')
+const { resolveMvVolume, useMvStore } = await server.ssrLoadModule('/src/store/mvStore.ts')
 const { useLyricFxStore } = await server.ssrLoadModule('/src/store/lyricFxStore.ts')
 
 beforeEach(() => {
@@ -171,4 +172,22 @@ test('FX_PRESETS has 50 unique effects and shuffle bag visits all 50 before repe
 
   const boundary = drawNextFromShuffleBag(bag, lastId)
   assert.notEqual(boundary.nextId, lastId)
+})
+
+test('mvStore preserves volume and muted across mini-window session changes', () => {
+  assert.deepEqual(resolveMvVolume(0.35), { volume: 0.35, muted: false })
+  useMvStore.getState().setMvVolume(0.22, true)
+  useMvStore.getState().setMvSession({
+    mvId: 1001,
+    videoUrl: 'https://example.com/a.mp4',
+    title: 'A',
+    artistName: 'B',
+  })
+  assert.deepEqual(resolveMvVolume(0.9), { volume: 0.22, muted: true })
+  useMvStore.getState().clearMvSession()
+  assert.deepEqual(resolveMvVolume(0.9), { volume: 0.22, muted: true })
+  useMvStore.getState().setMvVolume(1.5, false)
+  assert.deepEqual(resolveMvVolume(0.5), { volume: 1, muted: false })
+  useMvStore.getState().setMvVolume(-0.5, false)
+  assert.deepEqual(resolveMvVolume(0.5), { volume: 0, muted: false })
 })

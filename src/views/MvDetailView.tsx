@@ -1,21 +1,31 @@
-import { useEffect, useRef, useState } from 'react'
-import { MessageSquare, Share2 } from 'lucide-react'
-import { getMvDetail, getMvUrl, getSimilarMvs, type MvItem } from '../api/netease'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Download, MessageSquare, Share2 } from 'lucide-react'
+import {
+  getMvDetail,
+  getMvUrl,
+  getSimilarMvs,
+  type DownloadProgressPayload,
+  type MvItem,
+} from '../api/netease'
 import type { CommentTarget } from '../components/CommentDrawer'
 import { MvGrid } from '../components/MediaGrids'
 import { SegmentedTabs } from '../components/SegmentedTabs'
 import type { ShareTarget } from '../components/ShareModal'
-import { useMvStore } from '../store/mvStore'
+import { resolveMvVolume, useMvStore } from '../store/mvStore'
 import { usePlayerStore } from '../store/playerStore'
 
 export function MvDetailView({
   mvId,
+  downloads,
+  onDownloadMv,
   onOpenArtist,
   onOpenMv,
   onOpenComments,
   onShare,
 }: {
   mvId: number
+  downloads: Record<number, DownloadProgressPayload>
+  onDownloadMv: (mv: { mvId: number; title: string; artist: string; br: number; url?: string }) => Promise<void>
   onOpenArtist: (artistId: number) => void
   onOpenMv: (mvId: number) => void
   onOpenComments: (target: CommentTarget) => void
@@ -26,7 +36,9 @@ export function MvDetailView({
   const [selectedBr, setSelectedBr] = useState<number>(1080)
   const [similarMvs, setSimilarMvs] = useState<MvItem[]>([])
   const [loading, setLoading] = useState(true)
+  const videoRef = useRef<HTMLVideoElement | null>(null)
   const initialSeekAppliedRef = useRef('')
+  const volumeReadyRef = useRef(false)
 
   useEffect(() => {
     if (usePlayerStore.getState().isPlaying) {
@@ -85,6 +97,16 @@ export function MvDetailView({
   const artistId = detail?.artistId ?? detail?.artists?.[0]?.id
   const artistName = detail?.artistName ?? detail?.artists?.map((a) => a.name).join(' / ') ?? ''
 
+  useLayoutEffect(() => {
+    volumeReadyRef.current = false
+    const el = videoRef.current
+    if (!el || !videoUrl) return
+    const { volume, muted } = resolveMvVolume(usePlayerStore.getState().volume)
+    el.volume = volume
+    el.muted = muted
+    volumeReadyRef.current = true
+  }, [mvId, videoUrl])
+
   useEffect(() => {
     if (!videoUrl) return
     useMvStore.getState().setMvSession({
@@ -95,6 +117,9 @@ export function MvDetailView({
       isPlaying: true,
     })
   }, [mvId, videoUrl, detail?.name, artistName])
+
+  const mvDownloadTask = downloads[-Math.abs(mvId)]
+  const isDownloadingMv = mvDownloadTask?.status === 'downloading'
 
   const handleChangeBr = async (br: number) => {
     setSelectedBr(br)
@@ -109,14 +134,20 @@ export function MvDetailView({
           <span className="text-sm text-white/60">正在加载高清 MV...</span>
         ) : videoUrl ? (
           <video
+            ref={videoRef}
             key={videoUrl}
             src={videoUrl}
             controls
+            controlsList="nodownload"
             autoPlay
             playsInline
             preload="auto"
             onLoadedMetadata={(e) => {
               const el = e.currentTarget
+              const { volume, muted } = resolveMvVolume(usePlayerStore.getState().volume)
+              el.volume = volume
+              el.muted = muted
+              volumeReadyRef.current = true
               const key = `${mvId}-${videoUrl}`
               if (initialSeekAppliedRef.current !== key) {
                 initialSeekAppliedRef.current = key
@@ -130,6 +161,10 @@ export function MvDetailView({
                   el.currentTime = mvState.currentTime
                 }
               }
+            }}
+            onVolumeChange={(e) => {
+              if (!volumeReadyRef.current) return
+              useMvStore.getState().setMvVolume(e.currentTarget.volume, e.currentTarget.muted)
             }}
             onTimeUpdate={(e) => useMvStore.getState().updateMvTime(e.currentTarget.currentTime)}
             onPlay={() => useMvStore.getState().setMvPlaying(true)}
@@ -175,6 +210,23 @@ export function MvDetailView({
             value={activeBr}
             onChange={(br) => void handleChangeBr(br)}
           />
+          <button
+            type="button"
+            disabled={loading || isDownloadingMv}
+            onClick={() =>
+              void onDownloadMv({
+                mvId,
+                title: detail?.name ?? 'MV',
+                artist: artistName,
+                br: activeBr,
+                url: videoUrl || undefined,
+              })
+            }
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-[13px] font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer disabled:opacity-60 disabled:cursor-default"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>{isDownloadingMv ? `下载中 ${mvDownloadTask?.percent ?? 0}%` : '下载'}</span>
+          </button>
           <button
             type="button"
             onClick={() =>

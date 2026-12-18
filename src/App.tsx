@@ -184,6 +184,7 @@ export default function App() {
     downloadedFiles,
     refreshDownloads,
     downloadSong,
+    downloadMv,
     downloadBatch: handleDownloadBatch,
     chooseDownloadDir,
     deleteDownloaded,
@@ -856,6 +857,8 @@ export default function App() {
         return (
           <MvDetailView
             mvId={activeMvId}
+            downloads={downloads}
+            onDownloadMv={downloadMv}
             onOpenArtist={handleOpenArtist}
             onOpenMv={handleOpenMv}
             onOpenComments={setDrawer}

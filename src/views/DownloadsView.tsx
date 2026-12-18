@@ -105,11 +105,11 @@ export function DownloadsView({
 
       <section className="space-y-3">
         <h2 className="text-[17px] font-bold text-[var(--am-text-primary)]">
-          已下载音乐 ({downloadedFiles.length})
+          已下载 ({downloadedFiles.length})
         </h2>
         {downloadedFiles.length === 0 ? (
           <p className="text-sm text-[var(--am-text-faint)] py-14 text-center rounded-xl border border-dashed border-[var(--am-border)]">
-            当前目录暂无已下载音乐，在任意歌曲行点击下载图标即可直接保存至此目录
+            当前目录暂无已下载文件，在歌曲或 MV 页面点击下载即可直接保存至此目录
           </p>
         ) : (
           <LocalFileList

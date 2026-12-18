@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
+  getMvUrl,
   getSongArtists,
   getSongUrl,
   type AudioQualityLevel,
@@ -88,6 +89,64 @@ export function useDownloads(downloadQuality: AudioQualityLevel) {
     [downloadQuality],
   )
 
+  const downloadMv = useCallback(
+    async (mv: { mvId: number; title: string; artist: string; br: number; url?: string }) => {
+      // Negative task ID prevents colliding with positive NetEase song IDs.
+      const taskId = -Math.abs(mv.mvId)
+      const label = mv.artist ? `${mv.title} - ${mv.artist}` : mv.title
+      const fileName = `${label} (${mv.br}P).mp4`
+      try {
+        setDownloads((prev) => ({
+          ...prev,
+          [taskId]: {
+            id: taskId,
+            fileName,
+            received: 0,
+            total: 0,
+            percent: 0,
+            status: 'downloading',
+          },
+        }))
+        showToastMessage(`开始下载 MV《${mv.title}》，可在菜单「下载管理」查看`)
+
+        const targetUrl = mv.url || (await getMvUrl(mv.mvId, mv.br).catch(() => ''))
+        if (!targetUrl) {
+          setDownloads((prev) => {
+            const next = { ...prev }
+            delete next[taskId]
+            return next
+          })
+          showToastMessage(`《${mv.title}》暂无可用下载源`)
+          return
+        }
+        if (window.electronAPI) {
+          const res = await window.electronAPI.downloadFile(taskId, targetUrl, fileName)
+          if (res.ok) {
+            showToastMessage(`已下载完成：${fileName}`)
+          }
+        } else {
+          window.open(targetUrl, '_blank')
+        }
+      } catch (err) {
+        setDownloads((prev) => ({
+          ...prev,
+          [taskId]: {
+            ...(prev[taskId] ?? {
+              id: taskId,
+              fileName,
+              received: 0,
+              total: 0,
+              percent: 0,
+            }),
+            status: 'error',
+          },
+        }))
+        showToastMessage(err instanceof Error ? err.message : '下载失败')
+      }
+    },
+    [],
+  )
+
   const downloadBatch = useCallback(
     async (songs: Song[]) => {
       if (songs.length === 0) return
@@ -125,6 +184,7 @@ export function useDownloads(downloadQuality: AudioQualityLevel) {
     downloadedFiles,
     refreshDownloads,
     downloadSong,
+    downloadMv,
     downloadBatch,
     chooseDownloadDir,
     deleteDownloaded,
