@@ -7,14 +7,11 @@ import {
   ExternalLink,
   FolderOpen,
   Info,
-  Monitor,
-  Moon,
   Palette,
   PlayCircle,
   RefreshCw,
   RotateCw,
   SlidersHorizontal,
-  Sun,
   Trash2,
 } from 'lucide-react'
 import appIcon from '../assets/app-icon.png'
@@ -37,6 +34,7 @@ import { EqualizerSettings } from '../components/EqualizerSettings'
 import { useAppearanceStore } from '../store/appearanceStore'
 import { useAudioPrefsStore, useHifiOutput } from '../store/audioPrefsStore'
 import { FX_GROUPS, FX_PRESETS, useLyricFxStore } from '../store/lyricFxStore'
+import { THEME_PRESETS, getThemeLabel } from '../core/themes'
 import { usePlayerStore, type ThemeMode } from '../store/playerStore'
 import { showToastMessage } from '../store/toastStore'
 
@@ -368,8 +366,7 @@ export function SettingsView({
   }
   const onSelectThemeMode = (mode: ThemeMode) => {
     setThemeMode(mode)
-    const labels = { system: '跟随系统', light: '浅色模式', dark: '深色模式' } as const
-    showToastMessage(`外观模式已切换为：${labels[mode]}`)
+    showToastMessage(`外观模式已切换为：${getThemeLabel(mode)}`)
   }
   const onToggleAutoPlayLast = () => {
     const next = !autoPlayLast
@@ -769,50 +766,202 @@ export function SettingsView({
           {section === 'appearance' && (
             <div className="space-y-6">
               <SettingGroup label="主题">
-                <SettingRow
-                  title="外观模式"
-                  description={
-                    themeMode === 'system'
-                      ? `跟随系统（当前为${resolvedTheme === 'light' ? '浅色' : '深色'}）`
-                      : '固定使用浅色或深色界面'
-                  }
-                  control={
-                    <SegmentedTabs<ThemeMode>
-                      items={[
-                        {
-                          value: 'system',
-                          label: (
-                            <span className="inline-flex items-center gap-1">
-                              <Monitor className="w-3.5 h-3.5" />
-                              <span>自动</span>
+                <div className="px-4 py-3.5 space-y-3">
+                  <div>
+                    <div className="text-[13px] font-medium text-[var(--am-text-primary)]">
+                      外观模式
+                    </div>
+                    <div className="text-[11px] text-[var(--am-text-muted)] mt-0.5">
+                      {themeMode === 'system'
+                        ? `跟随系统（当前为${resolvedTheme === 'light' ? '浅色' : '深色'}）`
+                        : `当前：${getThemeLabel(themeMode)}`}
+                    </div>
+                  </div>
+                  <div
+                    role="group"
+                    aria-label="外观模式"
+                    className="grid grid-cols-2 sm:grid-cols-4 gap-2.5"
+                  >
+                    {THEME_PRESETS.map((preset) => {
+                      const active = themeMode === preset.id
+                      const isSystem = preset.id === 'system'
+                      const isChristmas = preset.id === 'christmas'
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => onSelectThemeMode(preset.id)}
+                          aria-pressed={active}
+                          className={`group rounded-lg p-1.5 text-left transition-colors border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--am-accent)] ${
+                            active
+                              ? 'border-[var(--am-accent)] bg-[var(--am-bg-surface)]'
+                              : 'border-[var(--am-border-subtle)] bg-transparent hover:bg-[var(--am-bg-surface)]'
+                          }`}
+                        >
+                          <div
+                            className="relative h-14 rounded-md overflow-hidden border"
+                            style={{
+                              backgroundColor: preset.preview.bg,
+                              backgroundImage: isChristmas
+                                ? 'radial-gradient(ellipse 70% 55% at 22% 0%, rgba(227,191,124,0.22) 0%, transparent 70%), radial-gradient(ellipse 65% 55% at 88% 8%, rgba(201,56,74,0.24) 0%, transparent 72%)'
+                                : undefined,
+                              borderColor: isChristmas
+                                ? 'rgba(227,191,124,0.24)'
+                                : preset.base === 'light'
+                                  ? 'rgba(0,0,0,0.1)'
+                                  : 'rgba(255,255,255,0.1)',
+                            }}
+                          >
+                            {isSystem ? (
+                              <div className="absolute inset-0 grid grid-cols-2">
+                                <div className="flex flex-col" style={{ backgroundColor: '#f5f5f7' }}>
+                                  <div className="h-3 border-b border-black/10" style={{ backgroundColor: '#ffffff' }} />
+                                  <div className="flex-1 p-1.5 flex flex-col justify-between">
+                                    <div className="h-2.5 w-full rounded-[3px]" style={{ backgroundColor: '#e4e4ea' }} />
+                                    <div className="h-1.5 w-2/3 rounded-full" style={{ backgroundColor: 'rgba(29,29,31,0.32)' }} />
+                                  </div>
+                                </div>
+                                <div className="flex flex-col" style={{ backgroundColor: '#161618' }}>
+                                  <div className="h-3 border-b border-white/10" style={{ backgroundColor: '#1e1e21' }} />
+                                  <div className="flex-1 p-1.5 flex flex-col justify-between">
+                                    <div className="h-2.5 w-full rounded-[3px]" style={{ backgroundColor: '#26262a' }} />
+                                    <div className="flex items-center justify-end">
+                                      <span
+                                        className="w-2 h-2 rounded-full"
+                                        style={{ backgroundColor: preset.preview.accent }}
+                                      />
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+                            ) : isChristmas ? (
+                              <div className="absolute inset-0 flex flex-col">
+                                <div
+                                  className="relative h-3.5 px-1.5 flex items-center gap-1"
+                                  style={{
+                                    backgroundColor: 'rgba(19, 29, 25, 0.92)',
+                                    borderBottom: '1px solid rgba(227,191,124,0.28)',
+                                  }}
+                                >
+                                  <span
+                                    className="w-1.5 h-1.5 rounded-full"
+                                    style={{ backgroundColor: '#e3bf7c', boxShadow: '0 0 4px rgba(227,191,124,0.9)' }}
+                                  />
+                                  <span
+                                    className="h-1 w-6 rounded-full"
+                                    style={{ backgroundColor: 'rgba(245,239,230,0.28)' }}
+                                  />
+                                  <span
+                                    className="absolute bottom-0 left-[22%] translate-y-1/2 w-1 h-1 rounded-full"
+                                    style={{ backgroundColor: '#f3d79e', boxShadow: '0 0 4px rgba(227,191,124,0.9)' }}
+                                  />
+                                  <span
+                                    className="absolute bottom-0 left-[52%] translate-y-1/2 w-1 h-1 rounded-full"
+                                    style={{ backgroundColor: '#fff8ec', boxShadow: '0 0 4px rgba(245,239,230,0.85)' }}
+                                  />
+                                  <span
+                                    className="absolute bottom-0 left-[78%] translate-y-1/2 w-1 h-1 rounded-full"
+                                    style={{ backgroundColor: '#dc6573', boxShadow: '0 0 4px rgba(201,56,74,0.9)' }}
+                                  />
+                                </div>
+                                <div className="relative flex-1 p-1.5 flex items-end gap-1.5">
+                                  <span className="absolute top-1.5 right-3 w-[2px] h-[2px] rounded-full bg-[#f7f1e7]/60" />
+                                  <span className="absolute top-3 left-2 w-[2px] h-[2px] rounded-full bg-[#f7f1e7]/40" />
+                                  <span className="absolute top-2 left-[58%] w-[3px] h-[3px] rounded-full bg-[#f7f1e7]/50" />
+                                  <div
+                                    className="flex-1 h-full rounded-[4px] p-1.5 flex flex-col justify-center gap-1 border"
+                                    style={{
+                                      backgroundColor: 'rgba(26, 40, 35, 0.78)',
+                                      borderColor: 'rgba(227,191,124,0.12)',
+                                    }}
+                                  >
+                                    <span
+                                      className="h-1 w-3/4 rounded-full"
+                                      style={{ backgroundColor: 'rgba(245,239,230,0.52)' }}
+                                    />
+                                    <span
+                                      className="h-1 w-1/2 rounded-full"
+                                      style={{ backgroundColor: 'rgba(227,191,124,0.42)' }}
+                                    />
+                                  </div>
+                                  <div className="flex flex-col items-center gap-1 shrink-0 pb-0.5">
+                                    <svg width="7" height="7" viewBox="0 0 10 10" fill="#e3bf7c" aria-hidden="true">
+                                      <path d="M5 0L6.1 3.9L10 5L6.1 6.1L5 10L3.9 6.1L0 5L3.9 3.9Z" />
+                                    </svg>
+                                    <span
+                                      className="w-2.5 h-2.5 rounded-full"
+                                      style={{
+                                        backgroundColor: preset.preview.accent,
+                                        boxShadow: '0 0 6px rgba(201,56,74,0.65)',
+                                      }}
+                                    />
+                                  </div>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="absolute inset-0 flex flex-col">
+                                <div
+                                  className="h-3.5 px-1.5 flex items-center gap-1 border-b"
+                                  style={{
+                                    backgroundColor: preset.preview.topbar,
+                                    borderColor: preset.base === 'light' ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.08)',
+                                  }}
+                                >
+                                  <span
+                                    className="w-1.5 h-1.5 rounded-full opacity-80"
+                                    style={{ backgroundColor: preset.preview.accent }}
+                                  />
+                                  <span
+                                    className="h-1 w-6 rounded-full"
+                                    style={{ backgroundColor: preset.preview.text, opacity: 0.25 }}
+                                  />
+                                </div>
+                                <div className="flex-1 p-1.5 flex items-end gap-1.5">
+                                  <div
+                                    className="flex-1 h-full rounded-[3px] p-1.5 flex flex-col justify-center gap-1"
+                                    style={{ backgroundColor: preset.preview.card }}
+                                  >
+                                    <span
+                                      className="h-1 w-3/4 rounded-full"
+                                      style={{ backgroundColor: preset.preview.text, opacity: 0.45 }}
+                                    />
+                                    <span
+                                      className="h-1 w-1/2 rounded-full"
+                                      style={{ backgroundColor: preset.preview.text, opacity: 0.2 }}
+                                    />
+                                  </div>
+                                  <span
+                                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                                    style={{ backgroundColor: preset.preview.accent }}
+                                  />
+                                </div>
+                              </div>
+                            )}
+                            {active && (
+                              <span
+                                className="absolute top-1 right-1 w-4 h-4 rounded-full flex items-center justify-center bg-[var(--am-accent)] text-[var(--am-accent-fg)] shadow-sm"
+                                aria-hidden="true"
+                              >
+                                <Check className="w-2.5 h-2.5" strokeWidth={3} />
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-1.5 px-0.5 flex items-center justify-between gap-1">
+                            <span
+                              className={`text-[11px] truncate ${
+                                active
+                                  ? 'font-semibold text-[var(--am-text-primary)]'
+                                  : 'font-medium text-[var(--am-text-muted)] group-hover:text-[var(--am-text-primary)]'
+                              }`}
+                            >
+                              {preset.label}
                             </span>
-                          ),
-                        },
-                        {
-                          value: 'light',
-                          label: (
-                            <span className="inline-flex items-center gap-1">
-                              <Sun className="w-3.5 h-3.5" />
-                              <span>浅色</span>
-                            </span>
-                          ),
-                        },
-                        {
-                          value: 'dark',
-                          label: (
-                            <span className="inline-flex items-center gap-1">
-                              <Moon className="w-3.5 h-3.5" />
-                              <span>深色</span>
-                            </span>
-                          ),
-                        },
-                      ]}
-                      value={themeMode}
-                      onChange={onSelectThemeMode}
-                      ariaLabel="外观模式"
-                    />
-                  }
-                />
+                          </div>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
                 <SettingRow
                   title="封面自适应主题色"
                   description="跟随封面自动换色"

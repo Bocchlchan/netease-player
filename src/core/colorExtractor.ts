@@ -158,9 +158,6 @@ export function applyAdaptiveTheme(
   lastAdaptiveTheme = theme
   lastResolvedTheme = resolvedTheme
   const root = document.documentElement
-  const palette = resolvedTheme === 'light' ? theme.light : theme.dark
-  const targetAccent = parseRgbTuple(palette.accentRgb, [250, 45, 72])
-  const targetAmbient = parseRgbTuple(palette.ambientRgb, targetAccent)
   const targetOpacity =
     resolvedTheme === 'light'
       ? 0.06
@@ -170,6 +167,22 @@ export function applyAdaptiveTheme(
     window.cancelAnimationFrame(themeTransitionRaf)
     themeTransitionRaf = 0
   }
+
+  if (theme === DEFAULT_THEME) {
+    root.style.removeProperty('--am-accent')
+    root.style.removeProperty('--am-accent-rgb')
+    root.style.removeProperty('--am-accent-fg')
+    root.style.removeProperty('--am-ambient-rgb')
+    root.style.setProperty('--am-ambient-opacity', String(Number(targetOpacity.toFixed(4))))
+    displayAccentRgb = null
+    displayAmbientRgb = null
+    displayAmbientOpacity = null
+    return
+  }
+
+  const palette = resolvedTheme === 'light' ? theme.light : theme.dark
+  const targetAccent = parseRgbTuple(palette.accentRgb, [250, 45, 72])
+  const targetAmbient = parseRgbTuple(palette.ambientRgb, targetAccent)
 
   const canAnimate =
     !immediate &&

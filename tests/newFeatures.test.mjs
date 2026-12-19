@@ -356,3 +356,27 @@ test('lyricScript converts Simplified to Traditional phrase-accurately and persi
     ['頭', '髮', '裡'],
   )
 })
+
+test('themes module keeps original light/dark/system plus christmas and persists cleanly', async () => {
+  const themes = await server.ssrLoadModule('/src/core/themes.ts')
+  assert.deepEqual(themes.THEME_PRESETS.map((t) => t.id), ['system', 'light', 'dark', 'christmas'])
+
+  for (const id of ['system', 'light', 'dark', 'christmas']) {
+    assert.equal(themes.normalizeThemeMode(id), id)
+  }
+  for (const removed of ['oled', 'midnight', 'nord', 'forest', 'paper', 'lavender', 'unknown', null]) {
+    assert.equal(themes.normalizeThemeMode(removed), 'system')
+  }
+
+  assert.equal(themes.resolveThemeAttr('system', true), 'light')
+  assert.equal(themes.resolveThemeAttr('system', false), 'dark')
+  assert.equal(themes.resolveThemeAttr('christmas', true), 'christmas')
+  assert.equal(themes.resolveThemePolarity('christmas', true), 'dark')
+  assert.equal(themes.getThemeLabel('christmas'), '圣诞夜')
+
+  const prefsMod = await server.ssrLoadModule('/src/store/player/persistence.ts')
+  prefsMod.savePreference('themeMode', 'christmas')
+  assert.equal(prefsMod.loadPreferences().themeMode, 'christmas')
+  prefsMod.savePreference('themeMode', 'nord')
+  assert.equal(prefsMod.loadPreferences().themeMode, 'system')
+})

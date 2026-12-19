@@ -55,6 +55,7 @@ import {
   SublistView,
 } from './lazyComponents'
 import { ContextMenu } from './components/ContextMenu'
+import { ChristmasAtmosphere } from './components/ChristmasAtmosphere'
 import { PlayerBar } from './components/PlayerBar'
 import { ToastBanner } from './components/ToastBanner'
 import { TopNavBar } from './components/TopNavBar'
@@ -1017,9 +1018,10 @@ export default function App() {
             'radial-gradient(ellipse 80% 40% at 50% -10%, rgba(var(--am-ambient-rgb), var(--am-ambient-opacity)) 0%, transparent 70%)',
         }}
       >
+        <ChristmasAtmosphere />
         <main
           ref={mainRef}
-          className="flex-1 h-full overflow-y-auto px-7 lg:px-10 py-7 am-fade-y"
+          className="flex-1 h-full overflow-y-auto px-7 lg:px-10 py-7 am-fade-y relative z-10"
         >
           <div
             key={`${view}-${activePlaylist?.id ?? ''}-${activeAlbum?.album?.id ?? ''}-${activeArtist?.artist?.id ?? ''}-${activePodcast?.radio.id ?? ''}-${activeMvId ?? ''}`}

@@ -1,6 +1,6 @@
 import { QUALITY_OPTIONS, type AudioQualityLevel, type RecentPlayItem, type Song } from '../../api/types'
 import type { LyricScrapeSources, LyricScrapeNotifyMode } from '../../core/lyricScraper'
-import type { ThemeMode } from './types'
+import { normalizeThemeMode } from '../../core/themes'
 
 // Keep the on-disk keys stable across versions.
 const keys = {
@@ -65,8 +65,7 @@ function readLyricSources(): LyricScrapeSources {
 export function loadPreferences() {
   const volume = Number(read(keys.volume) ?? 0.8)
   const rate = Number(read(keys.playbackRate))
-  const theme = read(keys.themeMode)
-  const themeMode: ThemeMode = theme === 'light' || theme === 'dark' ? theme : 'system'
+  const themeMode = normalizeThemeMode(read(keys.themeMode))
   const notify = read('lyric_scrape_notify_mode')
   const lyricScrapeNotifyMode: LyricScrapeNotifyMode =
     notify === 'app' || notify === 'system' ? notify : 'smart'
