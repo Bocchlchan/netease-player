@@ -1,7 +1,7 @@
 {
   "name": "netease-player",
   "private": true,
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "iTunes 风格网易云音乐桌面播放器",
   "author": "Bocchichan",
   "license": "MIT",
