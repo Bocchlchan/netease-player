@@ -12,23 +12,25 @@ import { createLyricSession } from './player/lyrics'
 import {
   clearLastSession, loadLastSession, loadPreferences, loadRecentHistory, prependRecentSong, saveLastSession, savePreference,
 } from './player/persistence'
+import { resolveThemeAttr, resolveThemePolarity } from '../core/themes'
 import { canAutoMix, createQueueActions } from './player/queue'
 import { resolveSongPayload, streamState } from './player/tracks'
 import type { PlayerState, PreparedSongPayload, ResolvedTheme, ThemeMode } from './player/types'
 
 export type { PreparedSongPayload, ResolvedTheme, ThemeMode } from './player/types'
 
-function resolveTheme(mode: ThemeMode): ResolvedTheme {
-  if (mode === 'light' || mode === 'dark') return mode
-  if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: light)').matches) {
-    return 'light'
-  }
-  return 'dark'
+function isSystemLight(): boolean {
+  return typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-color-scheme: light)').matches)
 }
 
-function applyResolvedTheme(resolved: ResolvedTheme, adaptiveTheme?: AdaptiveTheme): void {
+function resolveTheme(mode: ThemeMode): ResolvedTheme {
+  return resolveThemePolarity(mode, isSystemLight())
+}
+
+function applyResolvedTheme(mode: ThemeMode, resolved: ResolvedTheme, adaptiveTheme?: AdaptiveTheme): void {
   if (typeof document === 'undefined') return
-  document.documentElement.dataset.theme = resolved
+  document.documentElement.dataset.theme = resolveThemeAttr(mode, isSystemLight())
+  document.documentElement.dataset.themeBase = resolved
   document.documentElement.style.colorScheme = resolved
   if (adaptiveTheme) {
     applyAdaptiveTheme(adaptiveTheme, resolved)
@@ -198,7 +200,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         publishTime: Number.isFinite(publishTime) ? publishTime : undefined,
       }
       trackRequest += 1
-      applyResolvedTheme(get().resolvedTheme, DEFAULT_THEME)
+      applyResolvedTheme(get().themeMode, get().resolvedTheme, DEFAULT_THEME)
       set({
         currentIndex: -1,
         currentSong: song,
@@ -384,7 +386,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     setThemeMode: (mode) => {
       savePreference('themeMode', mode)
       const resolved = resolveTheme(mode)
-      applyResolvedTheme(resolved, get().theme)
+      applyResolvedTheme(mode, resolved, get().theme)
       set({ themeMode: mode, resolvedTheme: resolved })
     },
 
@@ -538,7 +540,11 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
   }
 })
 
-applyResolvedTheme(usePlayerStore.getState().resolvedTheme, usePlayerStore.getState().theme)
+applyResolvedTheme(
+  usePlayerStore.getState().themeMode,
+  usePlayerStore.getState().resolvedTheme,
+  usePlayerStore.getState().theme,
+)
 
 if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
   const mq = window.matchMedia('(prefers-color-scheme: light)')
@@ -546,7 +552,7 @@ if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
     const state = usePlayerStore.getState()
     if (state.themeMode !== 'system') return
     const next = resolveTheme('system')
-    applyResolvedTheme(next, state.theme)
+    applyResolvedTheme('system', next, state.theme)
     usePlayerStore.setState({ resolvedTheme: next })
   }
   mq.addEventListener('change', handleSystemChange)

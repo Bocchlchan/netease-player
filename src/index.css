@@ -94,6 +94,50 @@
   --am-seg-thumb-ring: rgba(0, 0, 0, 0.04);
 }
 
+:root[data-theme="christmas"] {
+  --am-accent: #c9384a;
+  --am-accent-rgb: 201, 56, 74;
+  --am-accent-fg: #fff9f2;
+  --am-ambient-rgb: 201, 56, 74;
+  --am-xmas-gold: #e3bf7c;
+  --am-xmas-gold-rgb: 227, 191, 124;
+  --am-bg: #0b1210;
+  --am-bg-main: #101916;
+  --am-bg-topbar: #121c18;
+  --am-bg-subbar: #0e1613;
+  --am-bg-modal: #16221e;
+  --am-bg-drawer: rgba(16, 25, 22, 0.97);
+  --am-bg-popover: rgba(21, 32, 28, 0.97);
+  --am-bg-lcd: #192622;
+  --am-bg-lcd-hover: #21312b;
+  --am-bg-surface: rgba(245, 239, 230, 0.055);
+  --am-bg-surface-hover: rgba(245, 239, 230, 0.10);
+  --am-bg-card: rgba(245, 239, 230, 0.032);
+  --am-bg-stripe: rgba(245, 239, 230, 0.022);
+  --am-hero-bg: #0f1815;
+  --am-hero-scrim: linear-gradient(to top, rgba(11, 18, 16, 0.90) 0%, rgba(16, 25, 22, 0.52) 55%, rgba(16, 25, 22, 0.24) 100%);
+  --am-hero-card-scrim: linear-gradient(90deg, rgba(10, 17, 15, 0.64) 0%, rgba(10, 17, 15, 0.40) 55%, rgba(10, 17, 15, 0.22) 100%);
+  --am-hero-img-opacity: 0.30;
+  --am-border: rgba(227, 191, 124, 0.13);
+  --am-border-subtle: rgba(227, 191, 124, 0.075);
+  --am-text-primary: #f5efe6;
+  --am-text-secondary: #dbd2c4;
+  --am-text-muted: #9ba79e;
+  --am-text-faint: #6c7971;
+  --am-header-end: rgba(18, 28, 24, 0.96);
+  --am-ambient-opacity: 0.11;
+  --am-slider-track: rgba(245, 239, 230, 0.20);
+  --am-switch-off: rgba(245, 239, 230, 0.18);
+  --am-shadow-popover: 0 20px 48px rgba(3, 8, 6, 0.68), 0 0 0 0.5px rgba(227, 191, 124, 0.14);
+  --am-shadow-card: 0 8px 22px rgba(3, 8, 6, 0.36);
+  --am-scroll-thumb: rgba(227, 191, 124, 0.18);
+  --am-scroll-thumb-hover: rgba(227, 191, 124, 0.36);
+  --am-seg-track: rgba(245, 239, 230, 0.075);
+  --am-seg-thumb: rgba(227, 191, 124, 0.17);
+  --am-seg-thumb-shadow: 0 1px 3px rgba(0, 0, 0, 0.42), inset 0 0.5px 0 rgba(255, 245, 224, 0.16);
+  --am-seg-thumb-ring: rgba(227, 191, 124, 0.14);
+}
+
 @layer base {
   *,
   *::before,
@@ -411,7 +455,7 @@
   background: var(--am-scroll-thumb-hover);
 }
 
-:root[data-theme="light"] .am-shimmer {
+:root[data-theme-base="light"] .am-shimmer {
   background: linear-gradient(
     90deg,
     rgba(0, 0, 0, 0.04) 25%,
@@ -505,4 +549,96 @@
 .am-volume-slider:active::-webkit-slider-thumb {
   transform: scale(1.14);
   box-shadow: 0 1px 5px rgba(0, 0, 0, 0.34);
+}
+
+/* Christmas Night theme craft details */
+:root[data-theme="christmas"] .am-shimmer {
+  background: linear-gradient(
+    90deg,
+    rgba(245, 239, 230, 0.035) 25%,
+    rgba(227, 191, 124, 0.10) 50%,
+    rgba(245, 239, 230, 0.035) 75%
+  );
+  background-size: 200% 100%;
+}
+
+:root[data-theme="christmas"] .am-volume-slider::-webkit-slider-thumb {
+  background-color: #fffaf0;
+  border: 1px solid rgba(227, 191, 124, 0.55);
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.4), 0 0 8px rgba(227, 191, 124, 0.25);
+}
+
+@keyframes am-xmas-snow-fall {
+  0% {
+    transform: translate3d(0, -18px, 0);
+  }
+  100% {
+    transform: translate3d(var(--xmas-drift, 28px), calc(100vh + 24px), 0);
+  }
+}
+
+@keyframes am-xmas-snow-sway {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(var(--xmas-sway, 12px), 0, 0) rotate(120deg);
+  }
+}
+
+@keyframes am-xmas-twinkle {
+  0%, 100% {
+    opacity: 0.32;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.18);
+  }
+}
+
+@keyframes am-xmas-bokeh {
+  0%, 100% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.06);
+  }
+}
+
+.am-xmas-flake {
+  animation-name: am-xmas-snow-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+.am-xmas-flake-inner {
+  animation-name: am-xmas-snow-sway;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+.am-xmas-light {
+  animation-name: am-xmas-twinkle;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+.am-xmas-bokeh {
+  animation-name: am-xmas-bokeh;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .am-xmas-flake,
+  .am-xmas-flake-inner,
+  .am-xmas-light,
+  .am-xmas-bokeh {
+    animation: none !important;
+  }
 }

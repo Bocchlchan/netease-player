@@ -10,11 +10,11 @@ import type {
 } from '../../api/types'
 import type { AdaptiveTheme } from '../../core/colorExtractor'
 import type { LyricLine } from '../../core/lyricParser'
+import type { ResolvedTheme, ThemeMode } from '../../core/themes'
 import type { PlayerPreferences } from './persistence'
 
 type PlayMode = 'sequence' | 'loop' | 'shuffle'
-export type ThemeMode = 'system' | 'light' | 'dark'
-export type ResolvedTheme = 'light' | 'dark'
+export type { ResolvedTheme, ThemeMode }
 type SleepTimerMode = 'off' | 'afterTrack' | 'countdown'
 
 interface PlayOptions {
