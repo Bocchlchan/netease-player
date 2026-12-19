@@ -95,6 +95,19 @@ pub fn emit_desktop_lyric_data(app: &AppHandle) {
     }
 }
 
+fn format_playback_title(playback: &PlaybackState, max_chars: usize) -> String {
+    let title = playback.title.trim();
+    let artist = playback.artist.trim();
+    let line = if title.is_empty() {
+        "cTunes".to_string()
+    } else if artist.is_empty() {
+        title.to_string()
+    } else {
+        format!("{title} - {artist}")
+    };
+    line.chars().take(max_chars).collect()
+}
+
 pub fn build_tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let state = app.state::<AppState>();
     let playback = state.last_playback_state.lock().unwrap().clone();
@@ -103,16 +116,7 @@ pub fn build_tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         get_desktop_lyric_style(&cfg)
     };
     let lyric_open = app.get_webview_window(LYRIC_WINDOW_LABEL).is_some();
-    let title_line = if playback.artist.is_empty() {
-        if playback.title.is_empty() {
-            "cTunes".to_string()
-        } else {
-            playback.title
-        }
-    } else {
-        format!("{} - {}", playback.title, playback.artist)
-    };
-    let short_title: String = title_line.chars().take(42).collect();
+    let short_title = format_playback_title(&playback, 42);
 
     let header = MenuItem::with_id(app, "header", short_title, false, None::<&str>)?;
     let sep1 = PredefinedMenuItem::separator(app)?;
@@ -165,12 +169,7 @@ pub fn update_tray_menu(app: &AppHandle) {
     };
     let state = app.state::<AppState>();
     let playback = state.last_playback_state.lock().unwrap().clone();
-    let tip = if playback.artist.is_empty() {
-        playback.title
-    } else {
-        format!("{} - {}", playback.title, playback.artist)
-    };
-    let short_tip: String = tip.chars().take(120).collect();
+    let short_tip = format_playback_title(&playback, 120);
     let _ = tray.set_tooltip(Some(&short_tip));
     if let Ok(menu) = build_tray_menu(app) {
         let _ = tray.set_menu(Some(menu));
@@ -640,7 +639,18 @@ fn parse_byte_range(range_spec: &str, total: u64, max_chunk: u64) -> Option<(u64
 #[tauri::command]
 pub fn desktop_sync_playback_state(app: AppHandle, state: State<'_, AppState>, playback: PlaybackState) {
     let is_playing = playback.is_playing;
-    *state.last_playback_state.lock().unwrap() = playback;
+    let next_title = format_playback_title(&playback, 120);
+    let title_changed = {
+        let mut last = state.last_playback_state.lock().unwrap();
+        let prev_title = format_playback_title(&last, 120);
+        *last = playback;
+        prev_title != next_title
+    };
+    if title_changed {
+        if let Some(win) = app.get_webview_window(MAIN_WINDOW_LABEL) {
+            let _ = win.set_title(&next_title);
+        }
+    }
     update_tray_menu(&app);
     crate::taskbar::update_thumbar_buttons(&app, is_playing);
 }
@@ -933,7 +943,30 @@ pub fn window_close(app: AppHandle) {
 
 #[cfg(test)]
 mod tests {
-    use super::{main_window_sizes, parse_byte_range};
+    use super::{format_playback_title, main_window_sizes, parse_byte_range};
+    use crate::config::PlaybackState;
+
+    #[test]
+    fn formats_playback_title_for_taskbar_and_tray() {
+        let state = |title: &str, artist: &str| PlaybackState {
+            title: title.into(),
+            artist: artist.into(),
+            is_playing: true,
+        };
+        assert_eq!(format_playback_title(&state("", ""), 120), "cTunes");
+        assert_eq!(format_playback_title(&state("  ", "歌手"), 120), "cTunes");
+        assert_eq!(format_playback_title(&state("cTunes", ""), 120), "cTunes");
+        assert_eq!(format_playback_title(&state("无始无终", ""), 120), "无始无终");
+        assert_eq!(
+            format_playback_title(&state("无始无终", "TC"), 120),
+            "无始无终 - TC"
+        );
+        assert_eq!(
+            format_playback_title(&state(" 无始无终 ", " TC "), 120),
+            "无始无终 - TC"
+        );
+        assert_eq!(format_playback_title(&state("一二三四五六", ""), 4), "一二三四");
+    }
 
     #[test]
     fn startup_and_minimum_fit_the_work_area_at_fractional_dpi() {
