@@ -36,7 +36,6 @@ import { useAppearanceStore } from '../store/appearanceStore'
 import { useAudioPrefsStore, useHifiOutput } from '../store/audioPrefsStore'
 import { FX_GROUPS, FX_PRESETS, useLyricFxStore } from '../store/lyricFxStore'
 import { THEME_PRESETS, getThemeLabel } from '../core/themes'
-import { UI_SCALE_PRESETS } from '../core/dpr'
 import { usePlayerStore, type ThemeMode } from '../store/playerStore'
 import { showToastMessage } from '../store/toastStore'
 
@@ -408,10 +407,6 @@ export function SettingsView({
   }
 
   const ambientIntensity = useAppearanceStore((s) => s.ambientIntensity)
-  const uiScaleMode = useAppearanceStore((s) => s.uiScaleMode)
-  const effectiveUiScale = useAppearanceStore((s) => s.effectiveUiScale)
-  const displayMetrics = useAppearanceStore((s) => s.displayMetrics)
-  const setUiScaleMode = useAppearanceStore((s) => s.setUiScaleMode)
   const { setAmbientIntensity, resetAppearance } = useAppearanceStore.getState()
   const outputDeviceId = useAudioPrefsStore((s) => s.outputDeviceId)
   const outputDeviceLabel = useAudioPrefsStore((s) => s.outputDeviceLabel)
@@ -1014,45 +1009,6 @@ export function SettingsView({
                     }
                   />
                 )}
-                <SettingRow
-                  title="界面缩放 (DPI)"
-                  description={
-                    uiScaleMode === 'auto'
-                      ? `自动适配${displayMetrics ? ` ${Math.round(displayMetrics.scaleFactor * 100)}% 缩放屏` : ''}（当前 ${Math.round(effectiveUiScale * 100)}%）· Ctrl +/-/0`
-                      : `手动固定 ${Math.round(effectiveUiScale * 100)}%${displayMetrics ? `（系统缩放 ${Math.round(displayMetrics.scaleFactor * 100)}%）` : ''} · Ctrl +/-/0`
-                  }
-                  control={
-                    <div className="flex flex-wrap items-center justify-end gap-1">
-                      {UI_SCALE_PRESETS.map((preset) => {
-                        const active = uiScaleMode === preset.value
-                        return (
-                          <button
-                            key={String(preset.value)}
-                            type="button"
-                            onClick={() => {
-                              setUiScaleMode(preset.value)
-                              const nextPct = Math.round(
-                                useAppearanceStore.getState().effectiveUiScale * 100,
-                              )
-                              showToastMessage(
-                                preset.value === 'auto'
-                                  ? `已设为自动 DPI 缩放（当前 ${nextPct}%）`
-                                  : `界面缩放已设为 ${nextPct}%`,
-                              )
-                            }}
-                            className={`h-7 px-2 rounded-md border text-[11px] font-medium cursor-pointer transition-colors ${
-                              active
-                                ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)] border-transparent'
-                                : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] border-[var(--am-border-subtle)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
-                            }`}
-                          >
-                            {preset.label}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  }
-                />
               </SettingGroup>
 
               <SettingGroup label="字体">

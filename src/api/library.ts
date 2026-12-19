@@ -224,10 +224,6 @@ export async function getCloudLibrary(limit = 100, offset = 0): Promise<CloudLib
   }
 }
 
-export async function getCloudSongs(limit = 100, offset = 0): Promise<Song[]> {
-  return (await getCloudLibrary(limit, offset)).songs
-}
-
 export async function getPlayRecordItems(
   uid: number,
   type: 0 | 1 = 1,
