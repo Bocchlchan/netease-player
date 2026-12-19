@@ -242,8 +242,6 @@ export function initTauriBridge(): void {
       ),
     translateLyricsBing: (params) =>
       invoke<{ ok: boolean; items: BingTranslationItem[] }>('lyric_translate_bing', { params }),
-    showNotification: (payload) =>
-      invoke<{ shown: boolean; reason?: string }>('desktop_show_notification', { payload }),
     onPlayerCommand: (cb) => subscribe<string>('desktop:player-command', cb),
     onDesktopLyricStateChange: (cb) => subscribe<boolean>('desktop:lyric-visible-change', cb),
     onDesktopLyricData: (cb) => subscribe<DesktopLyricData>('desktop:lyric-data', cb),

@@ -87,7 +87,6 @@ pub fn run() {
         ))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_notification::init())
         .register_asynchronous_uri_scheme_protocol("ctunes-asset", |ctx, req, responder| {
             let app = ctx.app_handle().clone();
             tauri::async_runtime::spawn_blocking(move || {
@@ -209,7 +208,6 @@ pub fn run() {
             desktop::desktop_fit_lyric_height,
             desktop::desktop_set_lyric_ignore_mouse,
             desktop::desktop_player_command,
-            desktop::desktop_show_notification,
             desktop::app_set_power_save,
             desktop::app_relaunch,
             desktop::app_open_external,

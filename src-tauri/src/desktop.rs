@@ -4,7 +4,7 @@ use crate::config::{
 };
 use crate::fonts;
 use crate::library::can_read_local_audio;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::Value;
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
@@ -17,7 +17,6 @@ use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, State, WebviewUrl,
     WebviewWindowBuilder, WindowEvent,
 };
-use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 
 pub const MAIN_WINDOW_LABEL: &str = "main";
@@ -36,22 +35,6 @@ pub struct DesktopLyricEventData {
     pub locked: bool,
     pub font_weight: u32,
     pub stroke_style: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct NotificationPayload {
-    pub title: Option<String>,
-    pub body: Option<String>,
-    pub only_when_unfocused: Option<bool>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct NotificationResult {
-    pub shown: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub reason: Option<String>,
 }
 
 pub fn show_main_window(app: &AppHandle) {
@@ -745,36 +728,6 @@ pub fn desktop_set_lyric_ignore_mouse(app: AppHandle, ignore: bool) {
 #[tauri::command]
 pub fn desktop_player_command(app: AppHandle, cmd: String) {
     send_player_command(&app, &cmd);
-}
-
-#[tauri::command]
-pub fn desktop_show_notification(
-    app: AppHandle,
-    payload: NotificationPayload,
-) -> NotificationResult {
-    let only_when_unfocused = payload.only_when_unfocused.unwrap_or(false);
-    if only_when_unfocused {
-        if let Some(main) = app.get_webview_window(MAIN_WINDOW_LABEL) {
-            if main.is_visible().unwrap_or(false) && main.is_focused().unwrap_or(false) {
-                return NotificationResult {
-                    shown: false,
-                    reason: Some("focused".into()),
-                };
-            }
-        }
-    }
-    let title = payload.title.unwrap_or_else(|| "cTunes".into());
-    let body = payload.body.unwrap_or_default();
-    match app.notification().builder().title(title).body(body).show() {
-        Ok(()) => NotificationResult {
-            shown: true,
-            reason: None,
-        },
-        Err(_) => NotificationResult {
-            shown: false,
-            reason: Some("error".into()),
-        },
-    }
 }
 
 #[tauri::command]

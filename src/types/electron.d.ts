@@ -158,11 +158,6 @@ declare global {
         texts: string[]
         to?: string
       }) => Promise<{ ok: boolean; items: BingTranslationItem[] }>
-      showNotification?: (payload: {
-        title: string
-        body: string
-        onlyWhenUnfocused?: boolean
-      }) => Promise<{ shown: boolean; reason?: string }>
       onPlayerCommand?: (cb: (cmd: string) => void) => () => void
       onDesktopLyricStateChange?: (cb: (visible: boolean) => void) => () => void
       hifiListOutputDevices?: () => Promise<HifiOutputDevice[]>
