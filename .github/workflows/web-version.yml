@@ -1,0 +1,118 @@
+name: Web Version Sync
+
+on:
+  push:
+    branches:
+      - web
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  sync-web-version:
+    name: Verify & Sync Web Version with Desktop
+    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip ci]')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout web branch
+        uses: actions/checkout@v4
+        with:
+          ref: web
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run linter
+        run: npm run lint
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Build web client
+        run: npm run build
+
+      - name: Sync package.json version with desktop main/tags
+        id: ver
+        run: |
+          git fetch origin main --tags --force
+          node -e '
+            const fs = require("node:fs");
+            const { execFileSync } = require("node:child_process");
+
+            const parseVer = (raw) => {
+              const m = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(String(raw || "").trim());
+              return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+            };
+            const cmpVer = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+
+            let best = null;
+            try {
+              const mainPkg = JSON.parse(execFileSync("git", ["show", "origin/main:package.json"], { encoding: "utf8" }));
+              const mainVer = parseVer(mainPkg.version);
+              if (mainVer) best = mainVer;
+            } catch {}
+
+            const tags = execFileSync("git", ["tag", "-l", "v[0-9]*.[0-9]*.[0-9]*"], { encoding: "utf8" }).split(/\r?\n/);
+            for (const tag of tags) {
+              const parsed = parseVer(tag);
+              if (parsed && (!best || cmpVer(parsed, best) > 0)) {
+                best = parsed;
+              }
+            }
+
+            if (!best) {
+              throw new Error("Could not resolve desktop version from origin/main or git tags");
+            }
+
+            const target = best.join(".");
+            const path = "package.json";
+            const raw = fs.readFileSync(path, "utf8");
+            const pkg = JSON.parse(raw);
+            if (pkg.version === target) {
+              console.log(`Web version already matches desktop: ${target}`);
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${target}\nchanged=false\n`);
+              process.exit(0);
+            }
+
+            const updated = raw.replace(/("version"\s*:\s*")[^"]+(")/, (_, prefix, suffix) => `${prefix}${target}${suffix}`);
+            if (updated === raw) {
+              throw new Error("Failed to update version field in package.json");
+            }
+            fs.writeFileSync(path, updated, "utf8");
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${target}\nchanged=true\n`);
+            console.log(`Synced web version with desktop: ${pkg.version} -> ${target}`);
+          '
+
+      - name: Commit synced version back to web
+        if: steps.ver.outputs.changed == 'true'
+        env:
+          TARGET_VER: ${{ steps.ver.outputs.version }}
+        run: |
+          git config user.name 'bocchichan'
+          git config user.email '364663827+Bocchlchan@users.noreply.github.com'
+          git add package.json
+          if git diff --cached --quiet; then
+            echo 'No version file changes to commit.'
+            exit 0
+          fi
+          git commit -m "chore: sync web version to v${TARGET_VER} [skip ci]"
+          git fetch origin web
+          if ! git rebase origin/web; then
+            git rebase --abort
+            echo 'Rebase conflict while syncing web version; skipping writeback.'
+            exit 0
+          fi
+          git push origin HEAD:web
