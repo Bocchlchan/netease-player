@@ -232,7 +232,7 @@ export function PlayerBar({
   const audioMetaLine = formatAudioInfo(audioInfo, true)
 
   return (
-    <header className="h-[50px] px-3 grid grid-cols-[minmax(0,1fr)_minmax(260px,460px)_minmax(0,1fr)] items-center gap-3 shrink-0 z-40 app-drag relative transition-colors duration-300 select-none">
+    <header className="h-[50px] px-2.5 lg:px-3 grid grid-cols-[minmax(0,1fr)_minmax(220px,clamp(280px,36vw,520px))_minmax(0,1fr)] items-center gap-2 lg:gap-3 shrink-0 z-40 app-drag relative transition-colors duration-300 select-none">
       <div
         aria-hidden
         className="absolute inset-0 bg-[var(--am-bg-topbar)] border-b border-[var(--am-border-subtle)] pointer-events-none transition-colors duration-300"

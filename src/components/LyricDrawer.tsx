@@ -97,6 +97,7 @@ export function LyricDrawer({
   const showLyricAudioBadge = usePlayerStore((s) => s.showLyricAudioBadge)
   const showLyricMemoryBadge = usePlayerStore((s) => s.showLyricMemoryBadge)
   const lyricFxMode = useLyricFxStore((s) => s.mode)
+  const syncFxCoverColors = useLyricFxStore((s) => s.syncCoverColors)
   const isScrapingLyric = usePlayerStore((s) => s.isScrapingLyric)
   const isTranslatingLyric = usePlayerStore((s) => s.isTranslatingLyric)
   const scrapedLyricSource = usePlayerStore((s) => s.scrapedLyricSource)
@@ -608,6 +609,7 @@ export function LyricDrawer({
           mode={lyricFxMode}
           songKey={currentSong.id}
           coverUrl={cover}
+          syncCoverColors={syncFxCoverColors}
           isPlaying={isPlaying}
           active={open && visible}
           onUnavailable={() => setFxFailedMode(lyricFxMode)}
@@ -759,11 +761,11 @@ export function LyricDrawer({
       </div>
 
       <div
-        className={`relative z-10 flex-1 min-h-0 max-w-[1560px] w-full mx-auto py-4 flex flex-col md:flex-row items-center justify-center md:justify-evenly gap-6 md:gap-0 overflow-hidden transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        className={`relative z-10 flex-1 min-h-0 max-w-[min(1760px,94vw)] w-full mx-auto py-4 flex flex-col md:flex-row items-center justify-center md:justify-evenly gap-6 md:gap-0 overflow-hidden transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           visible ? 'translate-y-0' : 'translate-y-4'
         }`}
       >
-        <div className="w-[clamp(210px,min(30vw,42vh),400px)] shrink-0 flex flex-col items-center md:items-start text-center md:text-left">
+        <div className="w-[clamp(210px,min(30vw,44vh),460px)] shrink-0 flex flex-col items-center md:items-start text-center md:text-left">
           <LyricCoverStage
             src={cover}
             alt={currentSong.name}

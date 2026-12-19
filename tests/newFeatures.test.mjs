@@ -32,6 +32,7 @@ const { parseNeteaseSongId } = await server.ssrLoadModule('/src/core/cloudMatch.
 const {
   FX_PRESETS,
   drawNextFromShuffleBag,
+  mapCoverPaletteToEngineUniforms,
 } = await server.ssrLoadModule('/src/core/lyricFxPresets.ts')
 const { resolveMvVolume, useMvStore } = await server.ssrLoadModule('/src/store/mvStore.ts')
 const { parseLrcWithTranslation } = await server.ssrLoadModule('/src/core/lyricParser.ts')
@@ -170,8 +171,55 @@ test('useLyricFxStore defaults to off, persists mode, and draws without repeatin
   assert.notEqual(drawn1, 'cau_ocean')
   const persistedBag = JSON.parse(storageMap.get('netease_player_lyric_fx_bag') || '[]')
   assert.equal(persistedBag.includes(drawn1), false)
+  useLyricFxStore.getState().setMode('random_10s')
+  assert.equal(useLyricFxStore.getState().mode, 'random_10s')
+  assert.equal(storageMap.get('netease_player_lyric_fx'), 'random_10s')
+  assert.equal(useLyricFxStore.getState().syncCoverColors, true)
+  useLyricFxStore.getState().setSyncCoverColors(false)
+  assert.equal(useLyricFxStore.getState().syncCoverColors, false)
+  assert.equal(storageMap.get('netease_player_lyric_fx_sync_cover'), 'false')
+  useLyricFxStore.getState().setSyncCoverColors(true)
   useLyricFxStore.getState().setMode('off')
   assert.equal(storageMap.get('netease_player_lyric_fx'), 'off')
+})
+
+test('mapCoverPaletteToEngineUniforms adapts cover colors cleanly across all 10 engines', () => {
+  const palette = [
+    [220, 48, 86],
+    [40, 140, 230],
+    [240, 180, 70],
+    [80, 210, 175],
+  ]
+  const engines = [
+    'kaleidoscope', 'melt', 'plasma', 'aurora', 'tunnel',
+    'voronoi', 'waveform', 'caustics', 'nebula', 'matrix',
+  ]
+  for (const engine of engines) {
+    const out = mapCoverPaletteToEngineUniforms(engine, palette)
+    for (const key of ['c0', 'c1', 'c2', 'c3']) {
+      assert.equal(out[key].length, 3)
+      for (const v of out[key]) {
+        assert.equal(Number.isFinite(v), true)
+        assert.equal(v >= -1 && v <= 1, true)
+      }
+    }
+  }
+  const kal = mapCoverPaletteToEngineUniforms('kaleidoscope', palette)
+  assert.deepEqual(kal.c2, [0, 0, 0])
+  assert.deepEqual(kal.c3, [1, 1, 1])
+
+  // Monochrome cover still produces visible contrast spread for cosine engines.
+  const mono = mapCoverPaletteToEngineUniforms('plasma', [[200, 40, 40], [198, 42, 42], [195, 38, 38], [200, 40, 40]])
+  assert.equal(Math.max(...mono.c1.map((x) => Math.abs(x))) > 0.1, true)
+
+  // Dark backdrop channels remain low luminance so white lyrics stay legible.
+  const aur = mapCoverPaletteToEngineUniforms('aurora', palette)
+  assert.equal(Math.max(...aur.c3) <= 0.15, true)
+  const neb = mapCoverPaletteToEngineUniforms('nebula', palette)
+  assert.equal(Math.max(...neb.c0) <= 0.12, true)
+  const cau = mapCoverPaletteToEngineUniforms('caustics', palette)
+  assert.equal(Math.max(...cau.c0) <= 0.23, true)
+  assert.equal(Math.max(...cau.c3) <= 0.53, true)
 })
 
 test('FX_PRESETS has 50 unique effects and shuffle bag visits all 50 before repeating', () => {

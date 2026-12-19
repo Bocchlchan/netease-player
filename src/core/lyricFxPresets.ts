@@ -147,3 +147,120 @@ export function drawNextFromShuffleBag(
   const nextId = bag.shift() ?? allIds[0]
   return { nextId, remainingBag: bag }
 }
+
+type RgbVec = [number, number, number]
+
+export interface EngineColors {
+  c0: RgbVec
+  c1: RgbVec
+  c2: RgbVec
+  c3: RgbVec
+}
+
+function clamp01(v: number): number {
+  return Math.max(0, Math.min(1, v))
+}
+
+function normalizeRgb(rgb: readonly [number, number, number] | undefined, fallback: RgbVec): RgbVec {
+  if (!rgb) return [...fallback]
+  return [clamp01(rgb[0] / 255), clamp01(rgb[1] / 255), clamp01(rgb[2] / 255)]
+}
+
+function mixRgb(a: RgbVec, b: RgbVec, t: number): RgbVec {
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+}
+
+function scaleRgb(c: RgbVec, factor: number, maxVal = 0.96): RgbVec {
+  return [
+    Math.min(maxVal, Math.max(0, c[0] * factor)),
+    Math.min(maxVal, Math.max(0, c[1] * factor)),
+    Math.min(maxVal, Math.max(0, c[2] * factor)),
+  ]
+}
+
+function liftRgb(c: RgbVec, minLuma: number, maxLuma: number): RgbVec {
+  const luma = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+  if (luma < 0.001) return [minLuma, minLuma, minLuma]
+  if (luma < minLuma) {
+    const k = Math.min(4, minLuma / luma)
+    const lifted: RgbVec = [clamp01(c[0] * k), clamp01(c[1] * k), clamp01(c[2] * k)]
+    return lifted
+  }
+  if (luma > maxLuma) {
+    const k = maxLuma / luma
+    return [c[0] * k, c[1] * k, c[2] * k]
+  }
+  return [...c]
+}
+
+export function mapCoverPaletteToEngineUniforms(
+  engine: FxEngine,
+  palette: readonly [number, number, number][],
+): EngineColors {
+  const p0 = normalizeRgb(palette[0], [250, 45, 72])
+  const p1 = normalizeRgb(palette[1], [120, 40, 140])
+  const p2 = normalizeRgb(palette[2], [35, 90, 190])
+  const p3 = normalizeRgb(palette[3], [220, 80, 110])
+
+  if (engine === 'kaleidoscope' || engine === 'plasma' || engine === 'tunnel' || engine === 'voronoi') {
+    let a = liftRgb(p0, 0.38, 0.72)
+    let b = liftRgb(p1, 0.30, 0.66)
+    const spread = Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]))
+    if (spread < 0.14) {
+      a = liftRgb(p0, 0.56, 0.80)
+      b = scaleRgb(p0, 0.32, 0.42)
+    }
+    return {
+      c0: mixRgb(a, b, 0.5),
+      c1: [(a[0] - b[0]) * 0.5, (a[1] - b[1]) * 0.5, (a[2] - b[2]) * 0.5],
+      c2: [0, 0, 0],
+      c3: engine === 'kaleidoscope'
+        ? [1, 1, 1]
+        : mixRgb(liftRgb(p2, 0.55, 0.88), [1, 1, 1], 0.35),
+    }
+  }
+
+  if (engine === 'aurora' || engine === 'waveform') {
+    return {
+      c0: liftRgb(p0, 0.44, 0.84),
+      c1: liftRgb(p1, 0.40, 0.80),
+      c2: liftRgb(p2, 0.42, 0.82),
+      c3: scaleRgb(p0, 0.12, 0.14),
+    }
+  }
+
+  if (engine === 'caustics') {
+    return {
+      c0: scaleRgb(p0, 0.20, 0.22),
+      c1: liftRgb(p0, 0.48, 0.88),
+      c2: liftRgb(p1, 0.60, 0.94),
+      c3: scaleRgb(p2, 0.48, 0.52),
+    }
+  }
+
+  if (engine === 'nebula') {
+    return {
+      c0: scaleRgb(p0, 0.09, 0.11),
+      c1: liftRgb(p0, 0.40, 0.82),
+      c2: liftRgb(p1, 0.42, 0.84),
+      c3: liftRgb(p3, 0.48, 0.90),
+    }
+  }
+
+  if (engine === 'matrix') {
+    return {
+      c0: scaleRgb(p0, 0.09, 0.11),
+      c1: liftRgb(p0, 0.46, 0.88),
+      c2: liftRgb(p1, 0.44, 0.86),
+      c3: mixRgb(liftRgb(p2, 0.58, 0.92), [1, 1, 1], 0.35),
+    }
+  }
+
+  // melt
+  return {
+    c0: scaleRgb(p0, 0.14, 0.18),
+    c1: liftRgb(p0, 0.42, 0.84),
+    c2: liftRgb(p1, 0.42, 0.84),
+    c3: liftRgb(p2, 0.46, 0.86),
+  }
+}

@@ -272,15 +272,13 @@ export function PlaylistDetailView({
                 {activePlaylist.subscribed ? '已收藏歌单' : '收藏歌单'}
               </button>
             )}
-            {window.electronAPI?.downloadFile && (
-              <button
-                onClick={() => onDownloadAll(displayedTracks)}
-                disabled={displayedTracks.length === 0}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-[13px] font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer disabled:opacity-50"
-              >
-                <Download className="w-3.5 h-3.5" /> 下载全部
-              </button>
-            )}
+            <button
+              onClick={() => onDownloadAll(displayedTracks)}
+              disabled={displayedTracks.length === 0}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-[13px] font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer disabled:opacity-50"
+            >
+              <Download className="w-3.5 h-3.5" /> 下载全部
+            </button>
             <button
               onClick={() =>
                 onShare({
@@ -504,16 +502,14 @@ export function PlaylistDetailView({
             >
               <FolderPlus className="w-3 h-3" /> 收藏到歌单
             </button>
-            {window.electronAPI?.downloadFile && (
-              <button
-                type="button"
-                disabled={selectedSongs.length === 0}
-                onClick={() => onDownloadAll(selectedSongs)}
-                className="h-7 px-2.5 rounded-md bg-[var(--am-bg-main)] border border-[var(--am-border)] text-[var(--am-text-primary)] font-medium inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
-              >
-                <Download className="w-3 h-3" /> 下载选中
-              </button>
-            )}
+            <button
+              type="button"
+              disabled={selectedSongs.length === 0}
+              onClick={() => onDownloadAll(selectedSongs)}
+              className="h-7 px-2.5 rounded-md bg-[var(--am-bg-main)] border border-[var(--am-border)] text-[var(--am-text-primary)] font-medium inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
+            >
+              <Download className="w-3 h-3" /> 下载选中
+            </button>
             {isOwnedPlaylist && (
               <button
                 type="button"

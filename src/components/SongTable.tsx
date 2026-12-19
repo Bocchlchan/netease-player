@@ -633,21 +633,19 @@ export function SongTable({
                     <MessageSquare className="w-3.5 h-3.5" />
                   </button>
                 )}
-                {window.electronAPI?.downloadFile && (
-                  <button
-                    onClick={() => onDownload(song)}
-                    title="下载到默认目录"
-                    className="p-1.5 rounded-md inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-150"
-                  >
-                    {downloads[song.id]?.status === 'downloading' ? (
-                      <span className="text-[10px] font-semibold text-[var(--am-accent)] tabular-nums">
-                        {downloads[song.id].percent}%
-                      </span>
-                    ) : (
-                      <Download className="w-3.5 h-3.5" />
-                    )}
-                  </button>
-                )}
+                <button
+                  onClick={() => onDownload(song)}
+                  title={window.electronAPI?.downloadFile ? '下载到默认目录' : '下载歌曲'}
+                  className="p-1.5 rounded-md inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-150"
+                >
+                  {downloads[song.id]?.status === 'downloading' ? (
+                    <span className="text-[10px] font-semibold text-[var(--am-accent)] tabular-nums">
+                      {downloads[song.id].percent}%
+                    </span>
+                  ) : (
+                    <Download className="w-3.5 h-3.5" />
+                  )}
+                </button>
                 {onTrashFm && (
                   <button
                     onClick={() => onTrashFm(song)}

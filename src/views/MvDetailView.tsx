@@ -221,24 +221,22 @@ export function MvDetailView({
             value={activeBr}
             onChange={(br) => void handleChangeBr(br)}
           />
-          {window.electronAPI?.downloadFile && (
-            <button
-              type="button"
-              disabled={loading || !source || switching !== null || isDownloadingMv}
-              onClick={() =>
-                source && void onDownloadMv({
-                  mvId,
-                  title: detail?.name ?? 'MV',
-                  artist: artistName,
-                  ...source,
-                })
-              }
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-[13px] font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer disabled:opacity-60 disabled:cursor-default"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>{isDownloadingMv ? `下载中 ${mvDownloadTask?.percent ?? 0}%` : '下载'}</span>
-            </button>
-          )}
+          <button
+            type="button"
+            disabled={loading || !source || switching !== null || isDownloadingMv}
+            onClick={() =>
+              source && void onDownloadMv({
+                mvId,
+                title: detail?.name ?? 'MV',
+                artist: artistName,
+                ...source,
+              })
+            }
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-[13px] font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer disabled:opacity-60 disabled:cursor-default"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>{isDownloadingMv ? `下载中 ${mvDownloadTask?.percent ?? 0}%` : '下载'}</span>
+          </button>
           <button
             type="button"
             onClick={() =>

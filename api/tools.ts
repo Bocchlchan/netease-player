@@ -1,4 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { Readable } from 'node:stream'
+import type { ReadableStream as NodeWebReadableStream } from 'node:stream/web'
 
 const BODY_LIMIT = 128 * 1024
 const BROWSER_UA =
@@ -329,10 +331,135 @@ async function processLyricScrape(
   return jsonResponse(200, { ok: true, candidates: [...kRes, ...lRes] })
 }
 
+function isAllowedMediaUrl(raw: string): URL | null {
+  try {
+    const parsed = new URL(raw)
+    if (parsed.protocol === 'http:') parsed.protocol = 'https:'
+    if (parsed.protocol !== 'https:') return null
+    if (parsed.port || parsed.username || parsed.password) return null
+    if (!/(?:^|\.)(?:music\.126\.net|vod\.126\.net|126\.net|127\.net)$/i.test(parsed.hostname)) {
+      return null
+    }
+    return parsed
+  } catch {
+    return null
+  }
+}
+
+function sanitizeDownloadFilename(raw: string): string {
+  const withoutCtl = Array.from(raw, (ch) => {
+    const code = ch.charCodeAt(0)
+    return code < 32 || code === 127 ? ' ' : ch
+  }).join('')
+  const cleaned = withoutCtl
+    .replace(/[\\/:*?"<>|]+/g, '_')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 180)
+  return cleaned || 'download'
+}
+
+function buildContentDisposition(fileName: string): string {
+  const safe = sanitizeDownloadFilename(fileName)
+  const asciiFallback = safe.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_') || 'download'
+  return `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encodeURIComponent(safe)}`
+}
+
+async function processDownload(
+  method: string,
+  reqUrl: string,
+  secFetchSite: string,
+): Promise<Response> {
+  if (method !== 'GET' && method !== 'HEAD') {
+    return jsonResponse(405, { error: '只接受 GET 请求' })
+  }
+  if (secFetchSite === 'cross-site') {
+    return jsonResponse(403, { error: '不允许跨站下载请求' })
+  }
+  const urlObj = new URL(reqUrl, 'https://ctunes.local')
+  const rawTarget = urlObj.searchParams.get('url') ?? ''
+  const rawName = urlObj.searchParams.get('name') ?? 'download'
+  let target = isAllowedMediaUrl(rawTarget)
+  if (!target) {
+    return jsonResponse(400, { error: '不支持的下载地址' })
+  }
+
+  let upstream: Response | null = null
+  for (let hop = 0; hop < 4; hop++) {
+    upstream = await fetch(target.toString(), {
+      method: method === 'HEAD' ? 'HEAD' : 'GET',
+      redirect: 'manual',
+      headers: {
+        'User-Agent': BROWSER_UA,
+        Referer: 'https://music.163.com/',
+      },
+      signal: AbortSignal.timeout(30000),
+    })
+    if (upstream.status >= 300 && upstream.status < 400) {
+      const location = upstream.headers.get('location')
+      if (!location) return jsonResponse(502, { error: '下载重定向无效' })
+      const next = isAllowedMediaUrl(new URL(location, target).toString())
+      if (!next) return jsonResponse(403, { error: '不允许的重定向目标' })
+      target = next
+      upstream = null
+      continue
+    }
+    break
+  }
+
+  if (!upstream || !upstream.ok) {
+    return jsonResponse(upstream?.status === 404 ? 404 : 502, { error: '下载源不可用' })
+  }
+
+  const rawContentType = upstream.headers.get('content-type') ?? ''
+  const contentType = /^(?:audio|video)\//i.test(rawContentType)
+    ? rawContentType
+    : 'application/octet-stream'
+  const headers = new Headers({
+    'Content-Type': contentType,
+    'Content-Disposition': buildContentDisposition(rawName),
+    'Cache-Control': 'private, no-store',
+    'X-Content-Type-Options': 'nosniff',
+  })
+  const length = upstream.headers.get('content-length')
+  if (length && /^\d+$/.test(length)) headers.set('Content-Length', length)
+  return new Response(method === 'HEAD' ? null : upstream.body, {
+    status: 200,
+    headers,
+  })
+}
+
 async function writeNodeResponse(res: ServerResponse, response: Response): Promise<void> {
   response.headers.forEach((value, name) => res.setHeader(name, value))
   res.statusCode = response.status
   res.end(await response.text())
+}
+
+export function handleDownloadRequest(request: Request): Promise<Response> {
+  return processDownload(
+    request.method,
+    request.url,
+    request.headers.get('sec-fetch-site') ?? '',
+  )
+}
+
+export async function handleDownload(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const response = await processDownload(
+    req.method ?? 'GET',
+    req.url ?? '/',
+    String(req.headers['sec-fetch-site'] ?? ''),
+  )
+  response.headers.forEach((value, name) => res.setHeader(name, value))
+  res.statusCode = response.status
+  if (!response.body || req.method === 'HEAD') {
+    res.end()
+    return
+  }
+  const stream = Readable.fromWeb(response.body as unknown as NodeWebReadableStream)
+  stream.on('error', () => {
+    if (!res.destroyed) res.destroy()
+  })
+  stream.pipe(res)
 }
 
 export function handleTranslateRequest(request: Request, allowDev = false): Promise<Response> {

@@ -1,5 +1,5 @@
 import { handleNeteaseRequest } from './netease.ts'
-import { handleLyricScrapeRequest, handleTranslateRequest } from './tools.ts'
+import { handleDownloadRequest, handleLyricScrapeRequest, handleTranslateRequest } from './tools.ts'
 
 export interface WorkerEnv {
   ASSETS: { fetch: (input: Request) => Promise<Response> }
@@ -36,7 +36,12 @@ export default {
         }),
       )
     }
-    if (url.pathname === '/api/netease' || url.pathname === '/api/translate' || url.pathname === '/api/lyrics') {
+    if (
+      url.pathname === '/api/netease' ||
+      url.pathname === '/api/translate' ||
+      url.pathname === '/api/lyrics' ||
+      url.pathname === '/api/download'
+    ) {
       try {
         const res =
           url.pathname === '/api/netease'
@@ -46,7 +51,9 @@ export default {
               })
             : url.pathname === '/api/translate'
               ? await handleTranslateRequest(request, false)
-              : await handleLyricScrapeRequest(request, false)
+              : url.pathname === '/api/lyrics'
+                ? await handleLyricScrapeRequest(request, false)
+                : await handleDownloadRequest(request)
         return withSecurityHeaders(res)
       } catch {
         return withSecurityHeaders(

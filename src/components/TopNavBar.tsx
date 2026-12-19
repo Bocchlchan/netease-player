@@ -153,17 +153,15 @@ export function TopNavBar({
               >
                 我的播客
               </button>
-              {window.electronAPI?.downloadFile && (
-                <button
-                  onClick={() => {
-                    setOpenMenu(null)
-                    onNavigate('downloads')
-                  }}
-                  className="w-full px-2.5 py-1.5 rounded text-left text-xs hover:bg-[var(--am-accent)] hover:text-[var(--am-accent-fg)] cursor-pointer"
-                >
-                  下载管理
-                </button>
-              )}
+              <button
+                onClick={() => {
+                  setOpenMenu(null)
+                  onNavigate('downloads')
+                }}
+                className="w-full px-2.5 py-1.5 rounded text-left text-xs hover:bg-[var(--am-accent)] hover:text-[var(--am-accent-fg)] cursor-pointer"
+              >
+                下载管理
+              </button>
               {window.electronAPI?.listLocalMusic && (
                 <button
                   onClick={() => {
@@ -222,7 +220,7 @@ export function TopNavBar({
           <button
             key={tab.id}
             onClick={() => onNavigate(tab.id)}
-            className={`h-6 px-3 rounded-md text-[12px] transition cursor-pointer am-press ${
+            className={`h-6 px-2 lg:px-3 rounded-md text-[12px] whitespace-nowrap shrink-0 transition cursor-pointer am-press ${
               tab.active
                 ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)] font-semibold shadow-sm'
                 : 'text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface)]'

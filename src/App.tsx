@@ -195,6 +195,8 @@ export default function App() {
     downloadDir,
     downloadedFiles,
     localFiles,
+    webHistory,
+    clearWebHistory,
     cancelDownload,
     refreshDownloads,
     downloadSong,
@@ -871,6 +873,8 @@ export default function App() {
           <DownloadsView
             downloadQuality={downloadQuality}
             downloads={downloads}
+            webHistory={webHistory}
+            onClearWebHistory={clearWebHistory}
             onCancelDownload={cancelDownload}
             downloadedFiles={downloadedFiles}
             onGoToSettings={() => setView('settings')}
@@ -885,6 +889,8 @@ export default function App() {
           <SettingsView
             downloadDir={downloadDir}
             desktopLyricOpen={desktopLyricOpen}
+            webHistoryCount={webHistory.length}
+            onClearWebHistory={clearWebHistory}
             onChooseDownloadDir={chooseDownloadDir}
             onToggleDesktopLyric={handleToggleDesktopLyric}
           />

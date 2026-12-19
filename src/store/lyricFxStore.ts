@@ -12,17 +12,30 @@ export { FX_GROUPS, FX_PRESETS }
 
 const STORAGE_KEY = 'netease_player_lyric_fx'
 const BAG_STORAGE_KEY = 'netease_player_lyric_fx_bag'
+const SYNC_COVER_STORAGE_KEY = 'netease_player_lyric_fx_sync_cover'
+
+function isValidMode(raw: string | null): raw is LyricFxMode {
+  return raw === 'off' || raw === 'random' || raw === 'random_10s' || Boolean(raw && isConcreteFxId(raw))
+}
 
 function readStoredMode(): LyricFxMode {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    if (raw === 'off' || raw === 'random' || (raw && isConcreteFxId(raw))) {
+    if (isValidMode(raw)) {
       return raw
     }
   } catch {
     // ignore storage errors
   }
   return 'off'
+}
+
+function readStoredSyncCover(): boolean {
+  try {
+    return localStorage.getItem(SYNC_COVER_STORAGE_KEY) !== 'false'
+  } catch {
+    return true
+  }
 }
 
 function readStoredBag(): string[] {
@@ -49,24 +62,35 @@ function writeStoredBag(bag: string[]): void {
 
 interface LyricFxState {
   mode: LyricFxMode
+  syncCoverColors: boolean
   shuffleBag: string[]
   lastRandomId: string | null
   setMode: (mode: LyricFxMode) => void
+  setSyncCoverColors: (enabled: boolean) => void
   drawRandomMode: (avoidId?: string | null) => string
 }
 
 export const useLyricFxStore = create<LyricFxState>((set, get) => ({
   mode: readStoredMode(),
+  syncCoverColors: readStoredSyncCover(),
   shuffleBag: readStoredBag(),
   lastRandomId: null,
   setMode: (mode) => {
-    const normalized = mode === 'off' || mode === 'random' || isConcreteFxId(mode) ? mode : 'off'
+    const normalized = isValidMode(mode) ? mode : 'off'
     try {
       localStorage.setItem(STORAGE_KEY, normalized)
     } catch {
       // ignore storage errors
     }
     set({ mode: normalized })
+  },
+  setSyncCoverColors: (enabled) => {
+    try {
+      localStorage.setItem(SYNC_COVER_STORAGE_KEY, String(enabled))
+    } catch {
+      // ignore storage errors
+    }
+    set({ syncCoverColors: enabled })
   },
   drawRandomMode: (avoidId) => {
     const { shuffleBag, lastRandomId } = get()

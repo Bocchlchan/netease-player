@@ -12,7 +12,64 @@ import {
 import { buildDownloadMetadata } from '../core/downloadMetadata'
 import { showToastMessage } from '../store/toastStore'
 
-type DownloadSource = { url: string | null; fileName: string; metadata?: DownloadMetadata }
+export interface WebDownloadRecord {
+  id: number
+  fileName: string
+  title: string
+  kind: 'song' | 'mv'
+  quality?: string
+  timestamp: number
+}
+
+const WEB_DOWNLOAD_HISTORY_KEY = 'ctunes_web_downloads_v1'
+const WEB_DOWNLOAD_HISTORY_MAX = 50
+
+function readWebDownloadHistory(): WebDownloadRecord[] {
+  if (typeof localStorage === 'undefined') return []
+  try {
+    const raw = localStorage.getItem(WEB_DOWNLOAD_HISTORY_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed.slice(0, WEB_DOWNLOAD_HISTORY_MAX) : []
+  } catch {
+    return []
+  }
+}
+
+function saveWebDownloadHistory(items: WebDownloadRecord[]): void {
+  if (typeof localStorage === 'undefined') return
+  try {
+    localStorage.setItem(
+      WEB_DOWNLOAD_HISTORY_KEY,
+      JSON.stringify(items.slice(0, WEB_DOWNLOAD_HISTORY_MAX)),
+    )
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function buildWebDownloadUrl(sourceUrl: string, fileName: string): string {
+  const params = new URLSearchParams({ url: sourceUrl, name: fileName })
+  return `/api/download?${params.toString()}`
+}
+
+function triggerBrowserDownload(sourceUrl: string, fileName: string): void {
+  const href = buildWebDownloadUrl(sourceUrl, fileName)
+  if (typeof document === 'undefined') {
+    window.open(href, '_blank')
+    return
+  }
+  const anchor = document.createElement('a')
+  anchor.href = href
+  anchor.download = fileName
+  anchor.rel = 'noopener'
+  anchor.style.display = 'none'
+  document.body.appendChild(anchor)
+  anchor.click()
+  anchor.remove()
+}
+
+type DownloadSource = { url: string | null; fileName: string; metadata?: DownloadMetadata; qualityLabel?: string }
 type Task = { requestId: string; stopResolving?: () => void }
 
 // Keep a task alive from the first click, including the URL lookup. A late reply
@@ -20,6 +77,7 @@ type Task = { requestId: string; stopResolving?: () => void }
 export function createDownloadManager(
   update: (id: number, payload?: DownloadProgressPayload) => void,
   setLibrary: (dir: string, files: DownloadedFileInfo[]) => void,
+  onWebDownload?: (record: WebDownloadRecord) => void,
 ) {
   const active = new Map<number, Task>()
   let scanVersion = 0
@@ -79,9 +137,18 @@ export function createDownloadManager(
       if (active.get(id) !== task || !source) return
       if (!source.url) throw new Error(`《${title}》暂无可用下载源`)
       task.stopResolving = undefined
-      if (!window.electronAPI) {
-        window.open(source.url, '_blank')
+      if (!window.electronAPI?.downloadFile) {
+        triggerBrowserDownload(source.url, source.fileName)
+        onWebDownload?.({
+          id,
+          fileName: source.fileName,
+          title,
+          kind: id < 0 ? 'mv' : 'song',
+          quality: source.qualityLabel,
+          timestamp: Date.now(),
+        })
         update(id)
+        showToastMessage(`已开始浏览器下载：${source.fileName}`)
         return
       }
       const res = await window.electronAPI.downloadFile(
@@ -118,6 +185,7 @@ export function createDownloadManager(
         url,
         fileName: `${title}.${(type || 'mp3').toLowerCase()}`,
         metadata: metadata && { ...metadata, br: br || undefined, sr: sr || undefined, level },
+        qualityLabel: level || quality,
       }
     })
   }
@@ -126,10 +194,10 @@ export function createDownloadManager(
     const label = mv.artist ? `${mv.title} - ${mv.artist}` : mv.title
     const fileName = `${label} (${mv.br}P).mp4`
     return run(-Math.abs(mv.mvId), mv.title, fileName, async () => {
-      if (mv.url) return { url: mv.url, fileName }
+      if (mv.url) return { url: mv.url, fileName, qualityLabel: `${mv.br}P` }
       const source = await getMvSource(mv.mvId, mv.br)
       if (!source) return { url: null, fileName }
-      return { url: source.url, fileName: `${label} (${source.br}P).mp4` }
+      return { url: source.url, fileName: `${label} (${source.br}P).mp4`, qualityLabel: `${source.br}P` }
     })
   }
 
@@ -140,7 +208,22 @@ export function useDownloads(downloadQuality: AudioQualityLevel) {
   const [downloads, setDownloads] = useState<Record<number, DownloadProgressPayload>>({})
   const [downloadDir, setDownloadDir] = useState('')
   const [localFiles, setLocalFiles] = useState<DownloadedFileInfo[]>([])
+  const [webHistory, setWebHistory] = useState<WebDownloadRecord[]>(() => readWebDownloadHistory())
   const downloadedFiles = useMemo(() => localFiles.filter((file) => file.managedDownload), [localFiles])
+
+  const appendWebHistory = useCallback((record: WebDownloadRecord) => {
+    setWebHistory((prev) => {
+      const next = [record, ...prev.filter((r) => !(r.id === record.id && r.fileName === record.fileName))]
+        .slice(0, WEB_DOWNLOAD_HISTORY_MAX)
+      saveWebDownloadHistory(next)
+      return next
+    })
+  }, [])
+
+  const clearWebHistory = useCallback(() => {
+    setWebHistory([])
+    saveWebDownloadHistory([])
+  }, [])
 
   const [manager] = useState(() => createDownloadManager((id, payload) => {
     setDownloads((prev) => {
@@ -152,7 +235,7 @@ export function useDownloads(downloadQuality: AudioQualityLevel) {
   }, (dir, files) => {
     setDownloadDir(dir)
     setLocalFiles(files)
-  }))
+  }, appendWebHistory))
   const refreshDownloads = manager.refresh
 
   useEffect(() => window.electronAPI?.onDownloadProgress?.(manager.progress), [manager])
@@ -201,6 +284,8 @@ export function useDownloads(downloadQuality: AudioQualityLevel) {
     downloadDir,
     localFiles,
     downloadedFiles,
+    webHistory,
+    clearWebHistory,
     refreshDownloads,
     downloadSong,
     downloadMv: manager.mv,

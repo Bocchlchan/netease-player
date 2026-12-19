@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
+  AlignLeft,
   Check,
   ChevronDown,
   Copy,
@@ -35,10 +36,11 @@ import { useAppearanceStore } from '../store/appearanceStore'
 import { useAudioPrefsStore, useHifiOutput } from '../store/audioPrefsStore'
 import { FX_GROUPS, FX_PRESETS, useLyricFxStore } from '../store/lyricFxStore'
 import { THEME_PRESETS, getThemeLabel } from '../core/themes'
+import { UI_SCALE_PRESETS } from '../core/dpr'
 import { usePlayerStore, type ThemeMode } from '../store/playerStore'
 import { showToastMessage } from '../store/toastStore'
 
-type SettingsSection = 'appearance' | 'playback' | 'downloads' | 'system' | 'about'
+type SettingsSection = 'appearance' | 'lyrics' | 'playback' | 'downloads' | 'general' | 'about'
 
 const AUTHOR_NAME = 'Bocchichan'
 const GITHUB_HANDLE = '@Bocchlchan'
@@ -308,6 +310,8 @@ function AudioOutputSelect({
 interface SettingsViewProps {
   downloadDir: string
   desktopLyricOpen: boolean
+  webHistoryCount?: number
+  onClearWebHistory?: () => void
   onChooseDownloadDir: () => void
   onToggleDesktopLyric: () => void
 }
@@ -321,6 +325,8 @@ function formatBytes(bytes: number): string {
 export function SettingsView({
   downloadDir,
   desktopLyricOpen,
+  webHistoryCount = 0,
+  onClearWebHistory,
   onChooseDownloadDir,
   onToggleDesktopLyric,
 }: SettingsViewProps) {
@@ -336,6 +342,8 @@ export function SettingsView({
   const showLyricMemoryBadge = usePlayerStore((s) => s.showLyricMemoryBadge)
   const lyricFxMode = useLyricFxStore((s) => s.mode)
   const setLyricFxMode = useLyricFxStore((s) => s.setMode)
+  const syncFxCoverColors = useLyricFxStore((s) => s.syncCoverColors)
+  const setSyncFxCoverColors = useLyricFxStore((s) => s.setSyncCoverColors)
   const automixEnabled = usePlayerStore((s) => s.automixEnabled)
   const mvMiniWindowEnabled = usePlayerStore((s) => s.mvMiniWindowEnabled)
   const autoScrapeLyricEnabled = usePlayerStore((s) => s.autoScrapeLyricEnabled)
@@ -400,6 +408,10 @@ export function SettingsView({
   }
 
   const ambientIntensity = useAppearanceStore((s) => s.ambientIntensity)
+  const uiScaleMode = useAppearanceStore((s) => s.uiScaleMode)
+  const effectiveUiScale = useAppearanceStore((s) => s.effectiveUiScale)
+  const displayMetrics = useAppearanceStore((s) => s.displayMetrics)
+  const setUiScaleMode = useAppearanceStore((s) => s.setUiScaleMode)
   const { setAmbientIntensity, resetAppearance } = useAppearanceStore.getState()
   const outputDeviceId = useAudioPrefsStore((s) => s.outputDeviceId)
   const outputDeviceLabel = useAudioPrefsStore((s) => s.outputDeviceLabel)
@@ -708,13 +720,12 @@ export function SettingsView({
     label: string
     icon: React.ReactNode
   }> = [
-    { id: 'appearance', label: '外观与歌词', icon: <Palette className="w-4 h-4" /> },
-    { id: 'playback', label: '播放与视频', icon: <PlayCircle className="w-4 h-4" /> },
+    { id: 'appearance', label: '外观', icon: <Palette className="w-4 h-4" /> },
+    { id: 'lyrics', label: '歌词', icon: <AlignLeft className="w-4 h-4" /> },
+    { id: 'playback', label: '播放与音频', icon: <PlayCircle className="w-4 h-4" /> },
+    { id: 'downloads', label: '下载与缓存', icon: <Download className="w-4 h-4" /> },
     ...(hasDesktopBridge
-      ? [
-          { id: 'downloads' as const, label: '下载与存储', icon: <Download className="w-4 h-4" /> },
-          { id: 'system' as const, label: '系统与网络', icon: <SlidersHorizontal className="w-4 h-4" /> },
-        ]
+      ? [{ id: 'general' as const, label: '通用', icon: <SlidersHorizontal className="w-4 h-4" /> }]
       : []),
     { id: 'about', label: '关于', icon: <Info className="w-4 h-4" /> },
   ]
@@ -1003,13 +1014,56 @@ export function SettingsView({
                     }
                   />
                 )}
+                <SettingRow
+                  title="界面缩放 (DPI)"
+                  description={
+                    uiScaleMode === 'auto'
+                      ? `自动适配${displayMetrics ? ` ${Math.round(displayMetrics.scaleFactor * 100)}% 缩放屏` : ''}（当前 ${Math.round(effectiveUiScale * 100)}%）· Ctrl +/-/0`
+                      : `手动固定 ${Math.round(effectiveUiScale * 100)}%${displayMetrics ? `（系统缩放 ${Math.round(displayMetrics.scaleFactor * 100)}%）` : ''} · Ctrl +/-/0`
+                  }
+                  control={
+                    <div className="flex flex-wrap items-center justify-end gap-1">
+                      {UI_SCALE_PRESETS.map((preset) => {
+                        const active = uiScaleMode === preset.value
+                        return (
+                          <button
+                            key={String(preset.value)}
+                            type="button"
+                            onClick={() => {
+                              setUiScaleMode(preset.value)
+                              const nextPct = Math.round(
+                                useAppearanceStore.getState().effectiveUiScale * 100,
+                              )
+                              showToastMessage(
+                                preset.value === 'auto'
+                                  ? `已设为自动 DPI 缩放（当前 ${nextPct}%）`
+                                  : `界面缩放已设为 ${nextPct}%`,
+                              )
+                            }}
+                            className={`h-7 px-2 rounded-md border text-[11px] font-medium cursor-pointer transition-colors ${
+                              active
+                                ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)] border-transparent'
+                                : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] border-[var(--am-border-subtle)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
+                            }`}
+                          >
+                            {preset.label}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  }
+                />
               </SettingGroup>
 
               <SettingGroup label="字体">
                 <FontSettings />
               </SettingGroup>
+            </div>
+          )}
 
-              <SettingGroup label="歌词">
+          {section === 'lyrics' && (
+            <div className="space-y-6">
+              <SettingGroup label="显示">
                 <SettingRow
                   title="显示歌词翻译"
                   description="显示中文翻译"
@@ -1054,6 +1108,20 @@ export function SettingsView({
                     />
                   }
                 />
+                <SettingRow
+                  title="歌词简体转繁体"
+                  description="自动将歌词转为繁体中文"
+                  control={
+                    <Switch
+                      checked={traditionalLyrics}
+                      label="歌词简体转繁体"
+                      onToggle={onToggleTraditionalLyrics}
+                    />
+                  }
+                />
+              </SettingGroup>
+
+              <SettingGroup label="背景特效">
                 <div className="px-4 py-3.5 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
@@ -1061,10 +1129,23 @@ export function SettingsView({
                         歌词背景特效
                       </div>
                       <div className="text-[11.5px] text-[var(--am-text-muted)] mt-0.5">
-                        随机时切歌自动切换
+                        随机切歌换，10s随机定时换
                       </div>
                     </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        aria-pressed={syncFxCoverColors}
+                        onClick={() => setSyncFxCoverColors(!syncFxCoverColors)}
+                        className={`h-7 px-3 rounded-full text-xs font-medium border cursor-pointer transition-colors ${
+                          syncFxCoverColors
+                            ? 'border-[rgba(var(--am-accent-rgb),0.45)] bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)]'
+                            : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] border-[var(--am-border-subtle)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
+                        }`}
+                      >
+                        随封面配色
+                      </button>
+                      <span aria-hidden className="h-4 w-px bg-[var(--am-border-subtle)] mx-0.5" />
                       <button
                         type="button"
                         onClick={() => setLyricFxMode('off')}
@@ -1086,6 +1167,17 @@ export function SettingsView({
                         }`}
                       >
                         随机
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setLyricFxMode('random_10s')}
+                        className={`h-7 px-3 rounded-full text-xs font-medium border cursor-pointer transition-colors ${
+                          lyricFxMode === 'random_10s'
+                            ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)] border-transparent'
+                            : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] border-[var(--am-border-subtle)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
+                        }`}
+                      >
+                        每10秒随机
                       </button>
                     </div>
                   </div>
@@ -1124,7 +1216,10 @@ export function SettingsView({
                     </div>
                   </div>
                 </div>
-                {hasDesktopBridge && (
+              </SettingGroup>
+
+              {hasDesktopBridge && (
+                <SettingGroup label="桌面悬浮歌词">
                   <SettingRow
                     title="桌面悬浮歌词"
                     description="置顶悬浮显示歌词"
@@ -1136,42 +1231,45 @@ export function SettingsView({
                       />
                     }
                   />
-                )}
-                {hasDesktopBridge && desktopConfig && (
-                  <>
-                    <SettingRow
-                      title="桌面歌词字重"
-                      description="文字粗细"
-                      control={
-                        <SegmentedTabs<400 | 700>
-                          items={[
-                            { value: 400, label: '常规' },
-                            { value: 700, label: '加粗' },
-                          ]}
-                          value={desktopConfig.desktopLyricStyle.fontWeight === 400 ? 400 : 700}
-                          onChange={(fontWeight) => updateLyricStyle({ fontWeight })}
-                          ariaLabel="桌面歌词字重"
-                        />
-                      }
-                    />
-                    <SettingRow
-                      title="桌面歌词描边"
-                      description="文字阴影或描边"
-                      control={
-                        <SegmentedTabs<DesktopLyricStrokeStyle>
-                          items={[
-                            { value: 'shadow', label: '阴影' },
-                            { value: 'outline', label: '描边' },
-                            { value: 'none', label: '无' },
-                          ]}
-                          value={desktopConfig.desktopLyricStyle.strokeStyle ?? 'shadow'}
-                          onChange={(strokeStyle) => updateLyricStyle({ strokeStyle })}
-                          ariaLabel="桌面歌词描边"
-                        />
-                      }
-                    />
-                  </>
-                )}
+                  {desktopConfig && (
+                    <>
+                      <SettingRow
+                        title="桌面歌词字重"
+                        description="文字粗细"
+                        control={
+                          <SegmentedTabs<400 | 700>
+                            items={[
+                              { value: 400, label: '常规' },
+                              { value: 700, label: '加粗' },
+                            ]}
+                            value={desktopConfig.desktopLyricStyle.fontWeight === 400 ? 400 : 700}
+                            onChange={(fontWeight) => updateLyricStyle({ fontWeight })}
+                            ariaLabel="桌面歌词字重"
+                          />
+                        }
+                      />
+                      <SettingRow
+                        title="桌面歌词描边"
+                        description="文字阴影或描边"
+                        control={
+                          <SegmentedTabs<DesktopLyricStrokeStyle>
+                            items={[
+                              { value: 'shadow', label: '阴影' },
+                              { value: 'outline', label: '描边' },
+                              { value: 'none', label: '无' },
+                            ]}
+                            value={desktopConfig.desktopLyricStyle.strokeStyle ?? 'shadow'}
+                            onChange={(strokeStyle) => updateLyricStyle({ strokeStyle })}
+                            ariaLabel="桌面歌词描边"
+                          />
+                        }
+                      />
+                    </>
+                  )}
+                </SettingGroup>
+              )}
+
+              <SettingGroup label="刮削与翻译">
                 <SettingRow
                   title="自动刮削歌词"
                   description="无歌词时自动匹配"
@@ -1202,17 +1300,6 @@ export function SettingsView({
                       checked={autoTranslateLyricEnabled}
                       label="自动翻译歌词"
                       onToggle={onToggleAutoTranslateLyric}
-                    />
-                  }
-                />
-                <SettingRow
-                  title="歌词简体转繁体"
-                  description="自动将歌词转为繁体中文"
-                  control={
-                    <Switch
-                      checked={traditionalLyrics}
-                      label="歌词简体转繁体"
-                      onToggle={onToggleTraditionalLyrics}
                     />
                   }
                 />
@@ -1422,41 +1509,49 @@ export function SettingsView({
               <SettingGroup label="下载">
                 <SettingRow
                   title="默认下载音质"
-                  description="下载时的默认音质"
+                  description="下载歌曲时的默认音质"
                   control={
                     <QualitySelect value={downloadQuality} onChange={onSelectDownloadQuality} />
                   }
                 />
                 <SettingRow
-                  title="默认下载目录"
-                  description={downloadDir || '未设置'}
+                  title={hasDesktopBridge ? '默认下载目录' : '保存方式'}
+                  description={
+                    hasDesktopBridge
+                      ? downloadDir || '未设置'
+                      : '通过浏览器原生下载保存到系统默认下载目录'
+                  }
                   control={
-                    <div className="flex items-center gap-2">
-                      {window.electronAPI?.chooseDownloadDir && (
-                        <button
-                          type="button"
-                          onClick={onChooseDownloadDir}
-                          className="h-8 px-3 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-medium text-[var(--am-text-primary)] am-press cursor-pointer"
-                        >
-                          更改目录
-                        </button>
-                      )}
-                      {window.electronAPI?.openDownloadDir && (
-                        <button
-                          type="button"
-                          onClick={() => void window.electronAPI?.openDownloadDir()}
-                          className="h-8 px-3 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-medium text-[var(--am-text-secondary)] inline-flex items-center gap-1.5 am-press cursor-pointer"
-                        >
-                          <FolderOpen className="w-3.5 h-3.5" />
-                          <span>打开</span>
-                        </button>
-                      )}
-                    </div>
+                    hasDesktopBridge ? (
+                      <div className="flex items-center gap-2">
+                        {window.electronAPI?.chooseDownloadDir && (
+                          <button
+                            type="button"
+                            onClick={onChooseDownloadDir}
+                            className="h-8 px-3 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-medium text-[var(--am-text-primary)] am-press cursor-pointer"
+                          >
+                            更改目录
+                          </button>
+                        )}
+                        {window.electronAPI?.openDownloadDir && (
+                          <button
+                            type="button"
+                            onClick={() => void window.electronAPI?.openDownloadDir()}
+                            className="h-8 px-3 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-medium text-[var(--am-text-secondary)] inline-flex items-center gap-1.5 am-press cursor-pointer"
+                          >
+                            <FolderOpen className="w-3.5 h-3.5" />
+                            <span>打开</span>
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="text-[11px] text-[var(--am-text-faint)]">浏览器管理</span>
+                    )
                   }
                 />
               </SettingGroup>
 
-              {hasDesktopBridge && (
+              {hasDesktopBridge ? (
                 <SettingGroup label="缓存">
                   <SettingRow
                     title="网络与图片缓存"
@@ -1474,11 +1569,32 @@ export function SettingsView({
                     }
                   />
                 </SettingGroup>
+              ) : (
+                <SettingGroup label="记录">
+                  <SettingRow
+                    title="网页下载记录"
+                    description={`当前保存了 ${webHistoryCount} 条近期下载记录`}
+                    control={
+                      <button
+                        type="button"
+                        disabled={webHistoryCount === 0 || !onClearWebHistory}
+                        onClick={() => {
+                          onClearWebHistory?.()
+                          showToastMessage('已清空下载记录')
+                        }}
+                        className="h-8 px-3 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-medium text-[var(--am-text-secondary)] inline-flex items-center gap-1.5 am-press cursor-pointer disabled:opacity-50"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>清空记录</span>
+                      </button>
+                    }
+                  />
+                </SettingGroup>
               )}
             </div>
           )}
 
-          {section === 'system' && desktopConfig && (
+          {section === 'general' && desktopConfig && (
             <div className="space-y-6">
               <SettingGroup label="窗口与启动">
                 <SettingRow

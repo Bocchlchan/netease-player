@@ -105,6 +105,23 @@ declare global {
       windowIsMaximized: () => Promise<boolean>
       windowClose: () => Promise<void>
       onWindowMaximizedChange: (cb: (isMax: boolean) => void) => () => void
+      getDisplayInfo?: () => Promise<{
+        scaleFactor: number
+        width: number
+        height: number
+        availWidth: number
+        availHeight: number
+      } | null>
+      setWindowZoom?: (factor: number) => Promise<number>
+      onDisplayChange?: (
+        cb: (info: {
+          scaleFactor: number
+          width: number
+          height: number
+          availWidth: number
+          availHeight: number
+        }) => void,
+      ) => () => void
       setPowerSaveBlocker?: (active: boolean) => Promise<boolean>
       getDesktopConfig?: () => Promise<DesktopConfig>
       updateDesktopConfig?: (

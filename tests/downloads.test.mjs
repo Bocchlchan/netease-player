@@ -203,3 +203,50 @@ test('过期的目录扫描不会替换最新的下载记录', async () => {
   await previous
   assert.deepEqual(scans, [['local', [{ fileName: 'new.mp3', managedDownload: true }]]])
 })
+
+test('网页端无桌面桥时走 /api/download 代理下载并记录历史', async () => {
+  const records = []
+  const opened = []
+  const tasks = new Map()
+  const { buildWebDownloadUrl } = await server.ssrLoadModule('/src/hooks/useDownloads.ts')
+  assert.equal(
+    buildWebDownloadUrl('https://m7.music.126.net/song.flac', '歌名 - 歌手.flac'),
+    '/api/download?url=https%3A%2F%2Fm7.music.126.net%2Fsong.flac&name=%E6%AD%8C%E5%90%8D+-+%E6%AD%8C%E6%89%8B.flac',
+  )
+  globalThis.window = {
+    setTimeout: (fn, ms) => setTimeout(fn, ms).unref(),
+    clearTimeout,
+    open: (url) => opened.push(url),
+    electronAPI: {
+      neteasePost: async () => ({ data: [{ url: 'https://m7.music.126.net/a.flac', type: 'flac', level: 'lossless' }] }),
+    },
+  }
+  const manager = createDownloadManager(
+    (id, task) => task ? tasks.set(id, task) : tasks.delete(id),
+    () => {},
+    (rec) => records.push(rec),
+  )
+  await manager.song(song, 'lossless')
+  assert.equal(tasks.size, 0)
+  assert.equal(records.length, 1)
+  assert.equal(records[0].kind, 'song')
+  assert.equal(records[0].fileName, 'Song - 未知歌手.flac')
+  assert.equal(records[0].quality, 'lossless')
+  assert.match(opened[0], /^\/api\/download\?url=https%3A%2F%2Fm7\.music\.126\.net%2Fa\.flac/)
+
+  const { handleDownloadRequest } = await server.ssrLoadModule('/api/tools.ts')
+  const blocked = await handleDownloadRequest(
+    new Request('https://angelic.today/api/download?url=https%3A%2F%2Fevil.example.com%2Fx.mp3&name=x.mp3'),
+  )
+  assert.equal(blocked.status, 400)
+  const crossSite = await handleDownloadRequest(
+    new Request('https://angelic.today/api/download?url=https%3A%2F%2Fm7.music.126.net%2Fa.flac&name=a.flac', {
+      headers: { 'sec-fetch-site': 'cross-site' },
+    }),
+  )
+  assert.equal(crossSite.status, 403)
+  const spoofed = await handleDownloadRequest(
+    new Request('https://angelic.today/api/download?url=https%3A%2F%2Fm7.music.126.net.evil.com%2Fa.flac&name=a.flac'),
+  )
+  assert.equal(spoofed.status, 400)
+})

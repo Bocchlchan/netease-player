@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { fillSpectrumBars } from '../core/audioReactive'
+import { getClampedDpr, watchDevicePixelRatio } from '../core/dpr'
 
 interface AudioSpectrumProps {
   isPlaying: boolean
@@ -28,12 +29,10 @@ export function AudioSpectrum({ isPlaying }: AudioSpectrumProps) {
     const ctx = canvas.getContext('2d')
     if (!ctx) return
 
-    const dpr = Math.min(2, window.devicePixelRatio || 1)
-    const width = 400
-    const height = 40
-    canvas.width = width * dpr
-    canvas.height = height * dpr
-    ctx.scale(dpr, dpr)
+    let width = 400
+    let height = 38
+    let barW = 8
+    const gap = 3
 
     const buildGradient = (rgb: string) => {
       const grad = ctx.createLinearGradient(0, 0, 0, height)
@@ -44,6 +43,29 @@ export function AudioSpectrum({ isPlaying }: AudioSpectrumProps) {
 
     let accentRgb = readAccentRgb()
     let barGradient = buildGradient(accentRgb)
+
+    const resize = () => {
+      const dpr = getClampedDpr(3)
+      const cssW = Math.max(120, Math.round(canvas.clientWidth || 400))
+      const cssH = Math.max(24, Math.round(canvas.clientHeight || 38))
+      const targetW = Math.round(cssW * dpr)
+      const targetH = Math.round(cssH * dpr)
+      if (canvas.width === targetW && canvas.height === targetH && width === cssW && height === cssH) {
+        return
+      }
+      width = cssW
+      height = cssH
+      canvas.width = targetW
+      canvas.height = targetH
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      barW = Math.max(2, (width - gap * (BAR_COUNT - 1)) / BAR_COUNT)
+      barGradient = buildGradient(accentRgb)
+    }
+
+    resize()
+    const resizeObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null
+    resizeObserver?.observe(canvas)
+    const stopDprWatch = watchDevicePixelRatio(resize)
 
     const styleObserver = new MutationObserver(() => {
       const next = readAccentRgb()
@@ -62,8 +84,6 @@ export function AudioSpectrum({ isPlaying }: AudioSpectrumProps) {
     let rafId = 0
     let lastTime = performance.now()
     let active = true
-    const gap = 3
-    const barW = (width - gap * (BAR_COUNT - 1)) / BAR_COUNT
 
     const stopLoop = () => {
       if (rafId) {
@@ -133,6 +153,8 @@ export function AudioSpectrum({ isPlaying }: AudioSpectrumProps) {
       active = false
       stopLoop()
       document.removeEventListener('visibilitychange', handleVisibilityChange)
+      resizeObserver?.disconnect()
+      stopDprWatch()
       styleObserver.disconnect()
     }
   }, [])
