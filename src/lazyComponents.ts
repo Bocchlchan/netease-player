@@ -21,6 +21,9 @@ export const InboxView = lazy(() =>
 export const CloudMusicView = lazy(() =>
   import('./views/LibraryView').then((m) => ({ default: m.CloudMusicView })),
 )
+export const MusicLibraryView = lazy(() =>
+  import('./views/MusicLibraryView').then((m) => ({ default: m.MusicLibraryView })),
+)
 export const DailyRecommendView = lazy(() =>
   import('./views/LibraryView').then((m) => ({ default: m.DailyRecommendView })),
 )

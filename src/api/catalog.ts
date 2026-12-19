@@ -328,10 +328,25 @@ export async function resolveSongList(ids: number[], known: Song[]): Promise<Son
 }
 
 export async function getPlaylistDetail(id: number): Promise<PlaylistDetail | null> {
-  const data = await weapiPost<{ code: number; playlist?: PlaylistDetail }>(
-    '/weapi/v6/playlist/detail',
-    { id, n: 1000, s: 8 },
-  )
+  const fetchDetail = () =>
+    weapiPost<{ code: number; playlist?: PlaylistDetail }>(
+      '/weapi/v6/playlist/detail',
+      { id, n: 1000, s: 8 },
+    )
+
+  let data: { code: number; playlist?: PlaylistDetail }
+  try {
+    data = await fetchDetail()
+    if (!data.playlist) {
+      await new Promise((resolve) => setTimeout(resolve, 350))
+      data = await fetchDetail()
+    }
+  } catch (err) {
+    await new Promise((resolve) => setTimeout(resolve, 350))
+    data = await fetchDetail().catch(() => {
+      throw err
+    })
+  }
   const playlist = data.playlist ?? null
   if (!playlist) return null
 
@@ -341,7 +356,12 @@ export async function getPlaylistDetail(id: number): Promise<PlaylistDetail | nu
     return playlist
   }
 
-  const orderedTracks = await resolveSongList(allTrackIds, initialTracks)
+  let orderedTracks: Song[] = []
+  try {
+    orderedTracks = await resolveSongList(allTrackIds, initialTracks)
+  } catch {
+    orderedTracks = []
+  }
   return {
     ...playlist,
     tracks: orderedTracks.length > 0 ? orderedTracks : initialTracks,

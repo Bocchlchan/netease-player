@@ -102,6 +102,15 @@ export function TopNavBar({
               <button
                 onClick={() => {
                   setOpenMenu(null)
+                  onNavigate('library')
+                }}
+                className="w-full px-2.5 py-1.5 rounded text-left text-xs hover:bg-[var(--am-accent)] hover:text-[var(--am-accent-fg)] cursor-pointer"
+              >
+                音乐资料库
+              </button>
+              <button
+                onClick={() => {
+                  setOpenMenu(null)
                   onNavigate('new')
                 }}
                 className="w-full px-2.5 py-1.5 rounded text-left text-xs hover:bg-[var(--am-accent)] hover:text-[var(--am-accent-fg)] cursor-pointer"
@@ -199,6 +208,7 @@ export function TopNavBar({
 
       <nav className="flex items-center gap-1">
         {[
+          { id: 'library' as const, label: '资料库', active: view === 'library' },
           { id: 'new' as const, label: '为你推荐', active: view === 'new' || view === 'daily' },
           { id: 'featured' as const, label: '浏览', active: view === 'featured' },
           { id: 'discoverPodcasts' as const, label: '广播', active: view === 'discoverPodcasts' },
