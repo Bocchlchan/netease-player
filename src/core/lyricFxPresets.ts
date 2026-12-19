@@ -9,6 +9,11 @@ export type FxEngine =
   | 'caustics'
   | 'nebula'
   | 'matrix'
+  | 'metaball'
+  | 'marble'
+  | 'rays'
+  | 'silk'
+  | 'bokeh'
 
 export interface FxPreset {
   id: string
@@ -33,6 +38,11 @@ export const FX_GROUPS: readonly string[] = [
   '水波焦散',
   '深空星云',
   '数字律动',
+  '熔光球',
+  '流光大理石',
+  '圣光辐射',
+  '丝绸波浪',
+  '光斑浮游',
 ]
 
 export const FX_PRESETS: readonly FxPreset[] = [
@@ -105,6 +115,36 @@ export const FX_PRESETS: readonly FxPreset[] = [
   { id: 'mat_grid', label: '律动方阵', group: '数字律动', engine: 'matrix', c0: [0.03, 0.02, 0.06], c1: [0.28, 0.98, 0.65], c2: [0.98, 0.78, 0.22], c3: [0.98, 0.25, 0.55], params: [2.0, 22, 0.95, 0.7] },
   { id: 'mat_rain', label: '赛博雨夜', group: '数字律动', engine: 'matrix', c0: [0.015, 0.03, 0.07], c1: [0.12, 0.78, 0.98], c2: [0.42, 0.48, 0.95], c3: [0.82, 0.95, 1.0], params: [0.0, 48, 1.55, 1.2] },
   { id: 'mat_pulse', label: '炽红节拍', group: '数字律动', engine: 'matrix', c0: [0.05, 0.01, 0.02], c1: [1.0, 0.16, 0.28], c2: [1.0, 0.52, 0.18], c3: [1.0, 0.90, 0.82], params: [2.0, 16, 1.10, 0.9] },
+
+  // 11. 熔光球 (p0: ballCount, p1: ballSize, p2: speed, p3: ambientGlow)
+  { id: 'meta_lava', label: '熔岩灯', group: '熔光球', engine: 'metaball', c0: [0.04, 0.01, 0.02], c1: [1.0, 0.30, 0.18], c2: [1.0, 0.62, 0.15], c3: [1.0, 0.85, 0.55], params: [6, 0.12, 0.55, 0.8] },
+  { id: 'meta_ocean', label: '深海水母', group: '熔光球', engine: 'metaball', c0: [0.01, 0.03, 0.07], c1: [0.15, 0.55, 1.0], c2: [0.35, 0.90, 0.95], c3: [0.70, 0.55, 1.0], params: [5, 0.13, 0.45, 0.9] },
+  { id: 'meta_candy', label: '糖果泡泡', group: '熔光球', engine: 'metaball', c0: [0.05, 0.02, 0.08], c1: [1.0, 0.40, 0.75], c2: [0.45, 0.55, 1.0], c3: [0.55, 1.0, 0.85], params: [7, 0.10, 0.65, 0.7] },
+  { id: 'meta_toxic', label: '荧光毒液', group: '熔光球', engine: 'metaball', c0: [0.01, 0.05, 0.03], c1: [0.45, 1.0, 0.25], c2: [0.15, 0.85, 0.70], c3: [0.95, 1.0, 0.40], params: [5, 0.14, 0.5, 0.85] },
+
+  // 12. 流光大理石 (p0: scale, p1: warpAmount, p2: speed, p3: veinDensity)
+  { id: 'mar_ink', label: '水墨流云', group: '流光大理石', engine: 'marble', c0: [0.02, 0.02, 0.03], c1: [0.22, 0.24, 0.30], c2: [0.45, 0.50, 0.60], c3: [0.90, 0.92, 1.0], params: [1.1, 1.2, 0.5, 0.7] },
+  { id: 'mar_jade', label: '翡翠云纹', group: '流光大理石', engine: 'marble', c0: [0.01, 0.06, 0.04], c1: [0.06, 0.38, 0.28], c2: [0.20, 0.70, 0.50], c3: [0.85, 1.0, 0.80], params: [1.2, 1.4, 0.45, 0.8] },
+  { id: 'mar_gold', label: '鎏金大理石', group: '流光大理石', engine: 'marble', c0: [0.04, 0.03, 0.02], c1: [0.35, 0.18, 0.08], c2: [0.80, 0.50, 0.20], c3: [1.0, 0.88, 0.55], params: [1.3, 1.3, 0.4, 0.9] },
+  { id: 'mar_rose', label: '玫瑰流沙', group: '流光大理石', engine: 'marble', c0: [0.05, 0.01, 0.04], c1: [0.55, 0.12, 0.38], c2: [0.90, 0.35, 0.60], c3: [1.0, 0.80, 0.85], params: [1.0, 1.5, 0.5, 0.7] },
+
+  // 13. 圣光辐射 (p0: rayCount (even), p1: rotateSpeed, p2: sunSize, p3: sharpness)
+  { id: 'ray_holy', label: '圣光降临', group: '圣光辐射', engine: 'rays', c0: [0.03, 0.03, 0.07], c1: [0.55, 0.65, 1.0], c2: [1.0, 0.85, 0.55], c3: [1.0, 0.97, 0.85], params: [14, 0.12, 0.06, 0.5] },
+  { id: 'ray_sunset', label: '落日余晖', group: '圣光辐射', engine: 'rays', c0: [0.05, 0.02, 0.04], c1: [0.95, 0.30, 0.35], c2: [1.0, 0.65, 0.25], c3: [1.0, 0.90, 0.60], params: [18, 0.08, 0.09, 0.4] },
+  { id: 'ray_neon', label: '霓虹聚光', group: '圣光辐射', engine: 'rays', c0: [0.02, 0.01, 0.06], c1: [0.95, 0.20, 0.80], c2: [0.20, 0.85, 1.0], c3: [1.0, 1.0, 1.0], params: [24, 0.25, 0.04, 0.8] },
+  { id: 'ray_ice', label: '极昼寒光', group: '圣光辐射', engine: 'rays', c0: [0.01, 0.04, 0.08], c1: [0.40, 0.80, 1.0], c2: [0.80, 0.95, 1.0], c3: [1.0, 1.0, 1.0], params: [10, 0.06, 0.07, 0.3] },
+
+  // 14. 丝绸波浪 (p0: layers, p1: amplitude, p2: speed, p3: thickness)
+  { id: 'silk_aurora', label: '流光绸缎', group: '丝绸波浪', engine: 'silk', c0: [0.02, 0.03, 0.07], c1: [0.20, 0.80, 0.90], c2: [0.60, 0.40, 1.0], c3: [1.0, 0.50, 0.80], params: [6, 0.07, 0.55, 0.018] },
+  { id: 'silk_ember', label: '余烬丝带', group: '丝绸波浪', engine: 'silk', c0: [0.05, 0.01, 0.01], c1: [1.0, 0.25, 0.15], c2: [1.0, 0.60, 0.20], c3: [1.0, 0.90, 0.50], params: [5, 0.09, 0.45, 0.022] },
+  { id: 'silk_mist', label: '薄雾轻纱', group: '丝绸波浪', engine: 'silk', c0: [0.03, 0.04, 0.06], c1: [0.55, 0.70, 0.95], c2: [0.80, 0.85, 1.0], c3: [0.95, 0.80, 0.90], params: [8, 0.05, 0.35, 0.014] },
+  { id: 'silk_forest', label: '林间暮光', group: '丝绸波浪', engine: 'silk', c0: [0.01, 0.04, 0.03], c1: [0.20, 0.80, 0.50], c2: [0.70, 0.90, 0.30], c3: [0.40, 0.90, 0.90], params: [6, 0.08, 0.5, 0.02] },
+
+  // 15. 光斑浮游 (p0: density, p1: bokehSize, p2: driftSpeed, p3: unused)
+  { id: 'bok_city', label: '都市夜景', group: '光斑浮游', engine: 'bokeh', c0: [0.02, 0.02, 0.05], c1: [1.0, 0.60, 0.25], c2: [0.30, 0.60, 1.0], c3: [1.0, 0.30, 0.60], params: [4.5, 0.85, 0.5, 0] },
+  { id: 'bok_snow', label: '暖冬雪光', group: '光斑浮游', engine: 'bokeh', c0: [0.04, 0.03, 0.04], c1: [1.0, 0.85, 0.60], c2: [1.0, 0.95, 0.90], c3: [0.90, 0.55, 0.55], params: [5.5, 0.7, 0.35, 0] },
+  { id: 'bok_dream', label: '梦幻泡影', group: '光斑浮游', engine: 'bokeh', c0: [0.04, 0.02, 0.08], c1: [0.70, 0.40, 1.0], c2: [0.40, 0.80, 1.0], c3: [1.0, 0.60, 0.90], params: [4.0, 1.0, 0.6, 0] },
+  { id: 'bok_firefly', label: '萤火之森', group: '光斑浮游', engine: 'bokeh', c0: [0.01, 0.04, 0.02], c1: [0.70, 1.0, 0.30], c2: [0.90, 1.0, 0.60], c3: [0.40, 0.90, 0.50], params: [6.0, 0.55, 0.4, 0] },
 ]
 
 export const FX_PRESET_MAP: ReadonlyMap<string, FxPreset> = new Map(
@@ -253,6 +293,15 @@ export function mapCoverPaletteToEngineUniforms(
       c1: liftRgb(p0, 0.46, 0.88),
       c2: liftRgb(p1, 0.44, 0.86),
       c3: mixRgb(liftRgb(p2, 0.58, 0.92), [1, 1, 1], 0.35),
+    }
+  }
+
+  if (engine === 'metaball' || engine === 'marble' || engine === 'rays' || engine === 'silk' || engine === 'bokeh') {
+    return {
+      c0: scaleRgb(p0, 0.10, 0.12),
+      c1: liftRgb(p0, 0.46, 0.88),
+      c2: liftRgb(p1, 0.44, 0.86),
+      c3: mixRgb(liftRgb(p2, 0.56, 0.92), [1, 1, 1], 0.25),
     }
   }
 

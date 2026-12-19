@@ -546,6 +546,165 @@ void main() {
 }
 `
 
+const METABALL_FRAG = `
+${COMMON_UNIFORMS}
+float hash11(float p) { return fract(sin(p * 127.1) * 43758.5453); }
+void main() {
+  float aspect = u_res.x / max(u_res.y, 1.0);
+  vec2 p = (v_uv - 0.5) * vec2(aspect, 1.0);
+  float t = u_time * u_p2;
+  float field = 0.0;
+  vec3 tint = vec3(0.0);
+  for (int i = 0; i < 8; i++) {
+    float fi = float(i);
+    if (fi >= u_p0) break;
+    float h1 = hash11(fi + 1.7);
+    float h2 = hash11(fi + 9.3);
+    float h3 = hash11(fi + 4.1);
+    vec2 c = vec2(
+      sin(t * (0.35 + h1 * 0.5) + fi * 2.1) * (0.38 + h2 * 0.22) * aspect * 0.8,
+      cos(t * (0.30 + h2 * 0.5) + fi * 1.3) * (0.28 + h3 * 0.16)
+    );
+    float spec = texture2D(u_spec, vec2(fract(fi * 0.13 + 0.05) * 0.8, 0.5)).r;
+    float r = u_p1 * (0.7 + h3 * 0.6) * (1.0 + u_bass * 0.35 + spec * 0.3);
+    vec2 dv = p - c;
+    float f = r * r / (dot(dv, dv) + 0.0006);
+    field += f;
+    vec3 bc = mix(u_c1, u_c2, h1);
+    bc = mix(bc, u_c3, clamp(h2 * 0.5 + u_midHigh * 0.3, 0.0, 1.0));
+    tint += bc * f;
+  }
+  vec3 base = tint / max(field, 0.0001);
+  float body = smoothstep(0.9, 1.25, field);
+  float rim = smoothstep(0.55, 0.9, field) - body;
+  vec3 col = u_c0;
+  col += base * (rim * 0.9 + body * 0.75 * (0.8 + 0.4 * sin(min(field, 3.0) * 0.9 - u_time)));
+  col += base * min(field, 3.0) * 0.07 * u_p3;
+  col += u_c3 * smoothstep(2.4, 4.0, field) * 0.22;
+  col *= 0.5 + 0.5 * smoothstep(1.4, 0.2, length(p));
+  col = col / (vec3(1.0) + col * 0.6);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`
+
+const MARBLE_FRAG = `
+${COMMON_UNIFORMS}
+${NOISE_GLSL}
+void main() {
+  float aspect = u_res.x / max(u_res.y, 1.0);
+  vec2 centered = (v_uv - 0.5) * vec2(aspect, 1.0);
+  vec2 p = centered * u_p0;
+  float t = u_time * u_p2;
+  vec2 q = vec2(fbm(p + vec2(0.0, t * 0.3)), fbm(p + vec2(5.2, 1.3) - t * 0.25));
+  vec2 r = vec2(
+    fbm(p + u_p1 * q + vec2(1.7, 9.2) + t * 0.2),
+    fbm(p + u_p1 * q + vec2(8.3, 2.8) - t * 0.18)
+  );
+  float f = fbm(p + u_p1 * r + u_bass * 0.4);
+  float m = clamp(f * 0.5 + 0.5, 0.0, 1.0);
+  vec3 col = mix(u_c0, u_c1, smoothstep(0.1, 0.6, m));
+  col = mix(col, u_c2, smoothstep(0.45, 0.9, length(q) * 1.2));
+  col = mix(col, u_c3, smoothstep(0.55, 1.0, length(r)) * 0.8);
+  float vein = pow(1.0 - abs(sin((f * 2.2 + r.x * 1.1) * 2.0 * u_p3 + t * 0.6)), 14.0);
+  col += u_c3 * vein * (0.16 + u_bass * 0.3 + u_midHigh * 0.14);
+  col *= 0.8;
+  col *= 0.35 + 0.65 * smoothstep(1.45, 0.15, length(centered));
+  col = col / (vec3(1.0) + col * 0.45);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`
+
+const RAYS_FRAG = `
+${COMMON_UNIFORMS}
+void main() {
+  float aspect = u_res.x / max(u_res.y, 1.0);
+  vec2 p = (v_uv - vec2(0.5, 0.62)) * vec2(aspect, 1.0) + vec2(0.0004, 0.0009);
+  float r = length(p);
+  float a = atan(p.y, p.x);
+  float t = u_time;
+  float symA = abs(mod(a / 6.2831853 + 0.5, 1.0) - 0.5) * 2.0;
+  float spec = texture2D(u_spec, vec2(symA, 0.5)).r;
+  float rays = 0.5 + 0.5 * sin(a * u_p0 + t * u_p1 + sin(a * 3.0 - t * 0.3) * 1.5);
+  rays = pow(rays, 2.0 + u_p3 * 3.0);
+  float rays2 = 0.5 + 0.5 * sin(a * u_p0 * 0.5 - t * u_p1 * 0.6 + 1.7);
+  rays2 = pow(rays2, 3.0);
+  float fall = exp(-r * (1.6 - u_bass * 0.4));
+  vec3 col = u_c0 * (1.0 + (1.0 - v_uv.y) * 0.6);
+  col += mix(u_c1, u_c2, clamp(r * 1.2 + u_midHigh * 0.3, 0.0, 1.0)) * (rays * 0.75 + rays2 * 0.4) * fall * (0.5 + spec * 0.9 + u_bass * 0.4);
+  float sun = u_p2 + u_bass * 0.03;
+  col += u_c3 * exp(-max(r - sun, 0.0) * 14.0) * (0.6 + u_bass * 0.7);
+  col += u_c3 * smoothstep(sun, sun * 0.3, r) * 0.5;
+  col = col / (vec3(1.0) + col * 0.6);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`
+
+const SILK_FRAG = `
+${COMMON_UNIFORMS}
+void main() {
+  float aspect = u_res.x / max(u_res.y, 1.0);
+  vec2 uv = v_uv;
+  vec3 col = u_c0 * (1.0 + uv.y * 0.6);
+  for (int i = 0; i < 8; i++) {
+    float fi = float(i);
+    if (fi >= u_p0) break;
+    float k = fi / max(u_p0 - 1.0, 1.0);
+    float spec = texture2D(u_spec, vec2(fract(fi * 0.17 + uv.x * 0.3) * 0.7, 0.5)).r;
+    float y0 = 0.18 + k * 0.64;
+    float w = sin(uv.x * aspect * (2.2 + k * 1.6) + u_time * u_p2 * (0.6 + k * 0.5) + fi * 1.3) * u_p1
+      + sin(uv.x * aspect * (4.1 - k) - u_time * u_p2 * 0.7 + fi * 2.7) * u_p1 * 0.5
+      + (spec * 0.05 + u_bass * 0.035) * sin(uv.x * 10.0 + fi);
+    float d = abs(uv.y - (y0 + w));
+    float thick = u_p3 * (0.7 + 0.5 * sin(uv.x * 3.0 + fi * 1.7 + u_time * 0.3));
+    float core = smoothstep(thick, 0.0, d);
+    float glow = exp(-d / (thick * 4.0));
+    vec3 rc = mix(u_c1, u_c2, k);
+    rc = mix(rc, u_c3, 0.5 + 0.5 * sin(uv.x * 2.0 + fi + u_time * 0.2));
+    col += rc * (core * 0.55 + glow * 0.22) * (0.6 + spec * 0.6 + u_bass * 0.3);
+  }
+  col *= 0.55 + 0.45 * smoothstep(1.1, 0.2, length((uv - 0.5) * vec2(aspect, 1.0)));
+  col = col / (vec3(1.0) + col * 0.55);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`
+
+const BOKEH_FRAG = `
+${COMMON_UNIFORMS}
+float hash21(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+void main() {
+  float aspect = u_res.x / max(u_res.y, 1.0);
+  vec2 uv = (v_uv - 0.5) * vec2(aspect, 1.0);
+  vec3 col = mix(u_c0 * 1.5, u_c0 * 0.6, clamp(length(uv), 0.0, 1.0));
+  for (int L = 0; L < 3; L++) {
+    float fl = float(L);
+    float scale = u_p0 * (1.0 + fl * 0.9);
+    float sp = u_p2 * (0.4 + fl * 0.35);
+    vec2 g = uv * scale + vec2(u_time * sp * 0.35, -u_time * sp * 0.6) + fl * 17.0;
+    vec2 id = floor(g);
+    vec2 f = fract(g) - 0.5;
+    float h = hash21(id + fl * 3.1);
+    float h2 = hash21(id + 7.7 + fl);
+    if (h < 0.55) continue;
+    vec2 off = (vec2(h2, fract(h * 13.7)) - 0.5) * 0.3;
+    float rad = (0.12 + 0.22 * h2) * u_p1 * (1.0 + u_bass * 0.25);
+    float d = length(f - off);
+    float spec = texture2D(u_spec, vec2(h2 * 0.8, 0.5)).r;
+    float tw = 0.55 + 0.45 * sin(u_time * (0.8 + h * 2.0) + h * 40.0);
+    float disk = smoothstep(rad, rad * 0.82, d);
+    float ring = smoothstep(rad * 0.15, 0.0, abs(d - rad * 0.9)) * 0.6;
+    vec3 bc = mix(u_c1, u_c2, h2);
+    bc = mix(bc, u_c3, fract(h * 7.0) * 0.6);
+    col += bc * (disk * 0.42 + ring * 0.5) * tw * (1.0 - fl * 0.25) * (0.7 + spec * 0.9 + u_bass * 0.3);
+  }
+  col = col / (vec3(1.0) + col * 0.55);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`
+
 function getEngineFragSource(engine: FxEngine): string {
   switch (engine) {
     case 'kaleidoscope':
@@ -568,6 +727,16 @@ function getEngineFragSource(engine: FxEngine): string {
       return NEBULA_FRAG
     case 'matrix':
       return MATRIX_FRAG
+    case 'metaball':
+      return METABALL_FRAG
+    case 'marble':
+      return MARBLE_FRAG
+    case 'rays':
+      return RAYS_FRAG
+    case 'silk':
+      return SILK_FRAG
+    case 'bokeh':
+      return BOKEH_FRAG
   }
 }
 

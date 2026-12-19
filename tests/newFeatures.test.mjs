@@ -183,7 +183,7 @@ test('useLyricFxStore defaults to off, persists mode, and draws without repeatin
   assert.equal(storageMap.get('netease_player_lyric_fx'), 'off')
 })
 
-test('mapCoverPaletteToEngineUniforms adapts cover colors cleanly across all 10 engines', () => {
+test('mapCoverPaletteToEngineUniforms adapts cover colors cleanly across all 15 engines', () => {
   const palette = [
     [220, 48, 86],
     [40, 140, 230],
@@ -193,6 +193,7 @@ test('mapCoverPaletteToEngineUniforms adapts cover colors cleanly across all 10 
   const engines = [
     'kaleidoscope', 'melt', 'plasma', 'aurora', 'tunnel',
     'voronoi', 'waveform', 'caustics', 'nebula', 'matrix',
+    'metaball', 'marble', 'rays', 'silk', 'bokeh',
   ]
   for (const engine of engines) {
     const out = mapCoverPaletteToEngineUniforms(engine, palette)
@@ -222,15 +223,15 @@ test('mapCoverPaletteToEngineUniforms adapts cover colors cleanly across all 10 
   assert.equal(Math.max(...cau.c3) <= 0.53, true)
 })
 
-test('FX_PRESETS has 50 unique effects and shuffle bag visits all 50 before repeating', () => {
-  assert.equal(FX_PRESETS.length, 50)
+test('FX_PRESETS has 70 unique effects and shuffle bag visits all 70 before repeating', () => {
+  assert.equal(FX_PRESETS.length, 70)
   const uniqueIds = new Set(FX_PRESETS.map((p) => p.id))
-  assert.equal(uniqueIds.size, 50)
+  assert.equal(uniqueIds.size, 70)
 
   let bag = []
   let lastId = null
   const seen = new Set()
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < 70; i++) {
     const res = drawNextFromShuffleBag(bag, lastId)
     assert.equal(seen.has(res.nextId), false, `duplicate before full cycle: ${res.nextId}`)
     assert.notEqual(res.nextId, lastId)
@@ -238,7 +239,7 @@ test('FX_PRESETS has 50 unique effects and shuffle bag visits all 50 before repe
     lastId = res.nextId
     bag = res.remainingBag
   }
-  assert.equal(seen.size, 50)
+  assert.equal(seen.size, 70)
   assert.equal(bag.length, 0)
 
   const boundary = drawNextFromShuffleBag(bag, lastId)
