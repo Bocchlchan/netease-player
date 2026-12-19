@@ -14,6 +14,7 @@ import {
   setPlaybackActive,
 } from '../core/audioReactive'
 import { useAudioPrefsStore } from '../store/audioPrefsStore'
+import { createHifiSession } from '../store/player/hifiSession'
 import { useListenTogetherStore } from '../store/listenTogetherStore'
 import { usePlayerStore, type PreparedSongPayload } from '../store/playerStore'
 import { canAutoMix } from '../store/player/queue'
@@ -61,8 +62,10 @@ export function useAudioEngine() {
     attempts: 0,
   })
   const preparedRef = useRef<PreparedSlot>({ forEpoch: -1, payload: null, status: 'idle' })
+  const hifiEngineKeyRef = useRef('')
   const lowEnergySinceRef = useRef(0)
   const [reports] = useState(createPlayReports)
+  const [hifi] = useState(() => createHifiSession(reports))
 
   const queue = usePlayerStore((s) => s.queue)
   const currentIndex = usePlayerStore((s) => s.currentIndex)
@@ -79,7 +82,11 @@ export function useAudioEngine() {
   const playMode = usePlayerStore((s) => s.playMode)
   const seekTarget = usePlayerStore((s) => s.seekTarget)
   const outputDeviceId = useAudioPrefsStore((s) => s.outputDeviceId)
+  const outputEngine = useAudioPrefsStore((s) => s.outputEngine)
+  const wasapiDeviceId = useAudioPrefsStore((s) => s.wasapiDeviceId)
   const fadeOnPause = useAudioPrefsStore((s) => s.fadeOnPause)
+  const isHifiEngine = outputEngine !== 'webview' && Boolean(window.electronAPI?.hifiPlay)
+  const hifiEngineKey = isHifiEngine ? `${outputEngine}|${wasapiDeviceId}` : 'webview'
   const {
     setIsAutomixing,
     setIsPlaying,
@@ -179,14 +186,14 @@ export function useAudioEngine() {
 
   const attemptRecoverOrAdvance = useCallback(
     async (deckIdx: 0 | 1, audio: HTMLAudioElement | null) => {
-      if (deckIdx !== activeDeckRef.current) return
+      if (hifiEngineKeyRef.current !== 'webview' || deckIdx !== activeDeckRef.current) return
       const state = usePlayerStore.getState()
       if (!state.isPlaying || !state.currentSong || !state.audioUrl || state.isLoadingUrl) return
       if (recoveringRef.current) return
 
       const songId = state.currentSong.id
-      const resumeSec =
-        audio && Number.isFinite(audio.currentTime) ? audio.currentTime : state.currentTime
+      const resumeSec = state.pendingSeekTime ??
+        (audio && Number.isFinite(audio.currentTime) ? audio.currentTime : state.currentTime)
 
       if (
         songId > 0 &&
@@ -209,7 +216,7 @@ export function useAudioEngine() {
       }
 
       const latest = usePlayerStore.getState()
-      if (latest.trackEpoch !== state.trackEpoch || latest.isLoadingUrl ||
+      if (hifiEngineKeyRef.current !== 'webview' || latest.trackEpoch !== state.trackEpoch || latest.isLoadingUrl ||
           latest.currentSong?.id !== songId || !latest.isPlaying) return
       if (latest.sleepTimerMode === 'afterTrack') {
         latest.clearSleepTimer()
@@ -225,10 +232,11 @@ export function useAudioEngine() {
 
   const safePlayElement = useCallback(
     (el: HTMLAudioElement, deckIdx: 0 | 1) => {
+      const epoch = loadedEpochRef.current
       void resumeAudioContext()
       el.play().catch((err: unknown) => {
         const name = (err as { name?: string } | null)?.name
-        if (name === 'AbortError') return
+        if (name === 'AbortError' || epoch !== loadedEpochRef.current || hifiEngineKeyRef.current !== 'webview') return
         if (deckIdx !== activeDeckRef.current || !usePlayerStore.getState().isPlaying) return
         if (recoveringRef.current) return
         void attemptRecoverOrAdvance(deckIdx, el)
@@ -263,12 +271,16 @@ export function useAudioEngine() {
   )
 
   useEffect(() => {
-    setPlaybackActive(isPlaying)
-    if (isPlaying) {
-      void resumeAudioContext()
-    }
     void window.electronAPI?.setPowerSaveBlocker?.(isPlaying)
   }, [isPlaying])
+
+  useEffect(() => {
+    if (isHifiEngine) return hifi.subscribe()
+  }, [isHifiEngine, hifi])
+
+  useEffect(() => {
+    if (isHifiEngine) hifi.clearPreload()
+  }, [hifi, isHifiEngine, automixEnabled, queue, currentIndex, playMode, sleepTimerMode, inListenTogetherRoom])
 
   useEffect(() => {
     setAudioOutputDevice(outputDeviceId)
@@ -298,6 +310,10 @@ export function useAudioEngine() {
   }, [clearMixTimers, clearPauseFadeTimer, clearStallTimer, reports])
 
   useEffect(() => {
+    if (isHifiEngine) {
+      void window.electronAPI?.hifiSetVolume?.(volume)
+      return
+    }
     const activeIdx = activeDeckRef.current
     const otherIdx: 0 | 1 = activeIdx === 0 ? 1 : 0
     const session = mixSessionRef.current
@@ -322,11 +338,21 @@ export function useAudioEngine() {
       if (a0) a0.volume = volume
       if (a1) a1.volume = volume
     }
-  }, [volume, applyDeckMix])
+  }, [volume, applyDeckMix, isHifiEngine])
 
   useEffect(() => {
     if (!seekTarget) return
     abortCrossfade()
+    if (isHifiEngine) {
+      if (Number.isFinite(seekTarget.time)) hifi.seek(Math.max(0, seekTarget.time))
+      clearSeekTarget()
+      return
+    }
+    if (hifiEngineKeyRef.current !== 'webview') {
+      // The restore reads currentTime after the native device has been released.
+      clearSeekTarget()
+      return
+    }
     const audio = getDeck(activeDeckRef.current)
     if (audio && Number.isFinite(seekTarget.time)) {
       audio.currentTime = seekTarget.time
@@ -334,7 +360,7 @@ export function useAudioEngine() {
       notifyAudioClockSeek(seekTarget.time)
     }
     clearSeekTarget()
-  }, [seekTarget, clearSeekTarget, abortCrossfade, getDeck, reports])
+  }, [seekTarget, clearSeekTarget, abortCrossfade, getDeck, reports, isHifiEngine, hifi])
 
   useEffect(() => {
     const slot = preparedRef.current
@@ -361,27 +387,65 @@ export function useAudioEngine() {
   useEffect(() => {
     const activeIdx = activeDeckRef.current
     const activeEl = getDeck(activeIdx)
-    if (!activeEl) return
+    const prevEngineKey = hifiEngineKeyRef.current
+    const engineChanged = Boolean(prevEngineKey) && prevEngineKey !== hifiEngineKey
 
-    if (loadedEpochRef.current !== trackEpoch) {
-      const state = usePlayerStore.getState()
-      reports.select(audioUrl ? state.currentSong : null, state.pendingSeekTime ?? 0)
-      clearStallTimer()
-      clearPauseFadeTimer()
-      abortCrossfade()
-      loadedEpochRef.current = trackEpoch
-      setDeckSource(activeIdx, audioUrl)
-      setActiveAudioDeck(activeIdx)
-      notifyAudioClockSeek(usePlayerStore.getState().currentTime)
-      applyDeckMix(activeIdx, 1, 18)
-
-      if (audioUrl && isPlaying) {
-        ensureMixerReady()
-        applyDeckMix(activeIdx, 1, 18)
-        safePlayElement(activeEl, activeIdx)
+    if (isHifiEngine) {
+      hifiEngineKeyRef.current = hifiEngineKey
+      setPlaybackActive(isPlaying, false)
+      const reload = engineChanged || loadedEpochRef.current !== trackEpoch
+      if (reload) {
+        loadedEpochRef.current = trackEpoch
+        clearStallTimer()
+        abortCrossfade()
+        // Pause the WebView but retain the same track's buffered media and signed URL.
+        if (audioUrl && loadedDeckUrlRef.current[activeIdx] === audioUrl) activeEl?.pause()
+        else setDeckSource(activeIdx, null)
       }
+      hifi.sync(reload)
       return
     }
+
+    if (!activeEl) return
+
+    if (engineChanged || loadedEpochRef.current !== trackEpoch) {
+      const load = () => {
+        const state = usePlayerStore.getState()
+        if (state.trackEpoch !== trackEpoch || state.audioUrl !== audioUrl) return
+        hifiEngineKeyRef.current = 'webview'
+        loadedEpochRef.current = trackEpoch
+        const resumeAt = state.pendingSeekTime ?? (engineChanged ? state.currentTime : 0)
+        reports.select(audioUrl ? state.currentSong : null, resumeAt)
+        clearStallTimer()
+        abortCrossfade()
+        setActiveAudioDeck(activeIdx)
+        const reuse = engineChanged && audioUrl && loadedDeckUrlRef.current[activeIdx] === audioUrl &&
+          !activeEl.error && activeEl.readyState >= HTMLMediaElement.HAVE_METADATA
+        if (reuse) {
+          activeEl.currentTime = Math.min(resumeAt, activeEl.duration || resumeAt)
+          if (state.pendingSeekTime !== null) clearPendingSeek()
+          setDuration(activeEl.duration)
+        } else {
+          if (audioUrl && resumeAt > 0) usePlayerStore.setState({ pendingSeekTime: resumeAt })
+          setDeckSource(activeIdx, audioUrl)
+        }
+        notifyAudioClockSeek(resumeAt)
+        setPlaybackActive(state.isPlaying)
+        if (audioUrl && state.isPlaying) ensureMixerReady()
+        applyDeckMix(activeIdx, 1, 18)
+        if (audioUrl && state.isPlaying && (reuse || !resumeAt)) safePlayElement(activeEl, activeIdx)
+      }
+      if (!engineChanged) return load()
+
+      // A second switch or a track change supersedes this pending hand-off.
+      hifiEngineKeyRef.current = 'restoring'
+      let cancelled = false
+      void hifi.whenStopped().then(() => {
+        if (!cancelled) load()
+      })
+      return () => { cancelled = true }
+    }
+    setPlaybackActive(isPlaying)
 
     if (!audioUrl) {
       clearStallTimer()
@@ -432,15 +496,20 @@ export function useAudioEngine() {
     audioUrl,
     isPlaying,
     fadeOnPause,
+    isHifiEngine,
+    hifiEngineKey,
     abortCrossfade,
     applyDeckMix,
     clearPauseFadeTimer,
+    clearPendingSeek,
     clearStallTimer,
     ensureMixerReady,
     getDeck,
     reports,
     safePlayElement,
     setDeckSource,
+    setDuration,
+    hifi,
   ])
 
   useEffect(() => {
@@ -577,6 +646,7 @@ export function useAudioEngine() {
   )
 
   const handleDeckLoadedMetadata = (deckIdx: 0 | 1, audio: HTMLAudioElement) => {
+    if (hifiEngineKeyRef.current !== 'webview') return
     const state = usePlayerStore.getState()
     audio.playbackRate = state.playbackRate
     if (deckIdx !== activeDeckRef.current) return
@@ -587,14 +657,14 @@ export function useAudioEngine() {
       reports.anchor(targetTime)
       notifyAudioClockSeek(targetTime)
       clearPendingSeek()
-      if (state.isPlaying) {
+      if (state.isPlaying && audio.paused) {
         safePlayElement(audio, deckIdx)
       }
     }
   }
 
   const handleDeckTimeUpdate = (deckIdx: 0 | 1, audio: HTMLAudioElement) => {
-    if (deckIdx !== activeDeckRef.current) return
+    if (hifiEngineKeyRef.current !== 'webview' || deckIdx !== activeDeckRef.current) return
     const state = usePlayerStore.getState()
     if (loadedEpochRef.current !== state.trackEpoch || !state.audioUrl || state.pendingSeekTime !== null || state.seekTarget) return
     clearStallTimer()
@@ -679,7 +749,7 @@ export function useAudioEngine() {
   }
 
   const handleDeckEnded = (deckIdx: 0 | 1) => {
-    if (loadedEpochRef.current !== usePlayerStore.getState().trackEpoch) return
+    if (hifiEngineKeyRef.current !== 'webview' || loadedEpochRef.current !== usePlayerStore.getState().trackEpoch) return
     const session = mixSessionRef.current
     if (session && deckIdx === session.outgoingDeck) {
       clearMixTimers()
@@ -727,7 +797,7 @@ export function useAudioEngine() {
   }
 
   const handleDeckError = (deckIdx: 0 | 1, audio: HTMLAudioElement) => {
-    if (!loadedDeckUrlRef.current[deckIdx]) return
+    if (hifiEngineKeyRef.current !== 'webview' || !loadedDeckUrlRef.current[deckIdx]) return
     const session = mixSessionRef.current
     if (session && deckIdx === session.incomingDeck && !session.handedOver) {
       abortCrossfade()
@@ -739,7 +809,7 @@ export function useAudioEngine() {
   }
 
   const handleDeckStalled = (deckIdx: 0 | 1, audio: HTMLAudioElement) => {
-    if (deckIdx !== activeDeckRef.current || !loadedDeckUrlRef.current[deckIdx]) return
+    if (hifiEngineKeyRef.current !== 'webview' || deckIdx !== activeDeckRef.current || !loadedDeckUrlRef.current[deckIdx]) return
     const state = usePlayerStore.getState()
     if (!state.isPlaying || !state.currentSong) return
     if (stallTimerRef.current !== null) return

@@ -18,6 +18,7 @@ import {
   type UserProfile,
 } from '../api/netease'
 import { scheduleLookaheadPrefetch } from '../core/imageLoader'
+import { useAudioPrefsStore } from '../store/audioPrefsStore'
 import { openCopyMenu } from '../store/contextMenuStore'
 import { usePlayerStore } from '../store/playerStore'
 import { showToastMessage } from '../store/toastStore'
@@ -58,7 +59,10 @@ export function QueueDrawer({
   const isHeartbeatMode = usePlayerStore((s) => s.isHeartbeatMode)
   const automixEnabled = usePlayerStore((s) => s.automixEnabled)
   const isAutomixing = usePlayerStore((s) => s.isAutomixing)
-  const playbackRate = usePlayerStore((s) => s.playbackRate)
+  const wasapi = useAudioPrefsStore((s) => s.outputEngine !== 'webview') && Boolean(window.electronAPI?.hifiPlay)
+  const mixLabel = wasapi ? '预加载' : 'AutoMix'
+  const rate = usePlayerStore((s) => s.playbackRate)
+  const playbackRate = wasapi ? 1 : rate
   const sleepTimerMode = usePlayerStore((s) => s.sleepTimerMode)
   const sleepTimerEndAt = usePlayerStore((s) => s.sleepTimerEndAt)
   const {
@@ -286,7 +290,7 @@ export function QueueDrawer({
             <div className="flex items-center gap-1 flex-wrap">
               <button
                 onClick={() => setAutomixEnabled(!automixEnabled)}
-                title={automixEnabled ? 'AutoMix 已开启 · 点击关闭' : 'AutoMix 已关闭 · 点击开启'}
+                title={`${mixLabel} · 点击${automixEnabled ? '关闭' : '开启'}`}
                 className={`h-6 px-2 rounded-md inline-flex items-center gap-1 text-[11px] font-medium am-press cursor-pointer transition ${
                   automixEnabled
                     ? 'bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)]'
@@ -294,13 +298,14 @@ export function QueueDrawer({
                 }`}
               >
                 <AudioLines className={`w-3 h-3 ${isAutomixing ? 'animate-pulse' : ''}`} />
-                <span>AutoMix</span>
+                <span>{mixLabel}</span>
               </button>
 
               <button
                 onClick={handleCycleSpeed}
-                title="切换播放倍速"
-                className={`h-6 px-2 rounded-md inline-flex items-center text-[11px] font-medium tabular-nums am-press cursor-pointer transition ${
+                disabled={wasapi}
+                title={wasapi ? '倍速仅适用于标准输出' : '切换播放倍速'}
+                className={`h-6 px-2 rounded-md inline-flex items-center text-[11px] font-medium tabular-nums am-press cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 transition ${
                   playbackRate !== 1
                     ? 'bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)]'
                     : 'bg-[var(--am-bg-surface)] text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)]'

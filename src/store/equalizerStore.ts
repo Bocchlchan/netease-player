@@ -41,6 +41,9 @@ function saveEqState(next: PersistedEq) {
   } catch {
   }
   setEqualizerParams(next.enabled, next.gains)
+  if (typeof window !== 'undefined') {
+    void window.electronAPI?.hifiSetEq?.(next.enabled, next.gains)
+  }
 }
 
 interface EqualizerStore extends PersistedEq {

@@ -44,6 +44,96 @@ beforeEach(() => {
   }, true)
 })
 
+async function mockWasapi(t) {
+  const { createHifiSession } = await server.ssrLoadModule('/src/store/player/hifiSession.ts')
+  const { createPlayReports } = await server.ssrLoadModule('/src/store/player/playReports.ts')
+  const { useAudioPrefsStore: prefs } = await server.ssrLoadModule('/src/store/audioPrefsStore.ts')
+  const calls = { play: [], preload: [], resume: 0 }
+  const listeners = {}
+  window.setTimeout = () => 0
+  Object.assign(window.electronAPI, {
+    hifiPlay: async (req) => calls.play.push(req),
+    hifiResume: async () => calls.resume++,
+    hifiPreload: async (req) => calls.preload.push(req),
+    onHifiError: (cb) => { listeners.error = cb },
+    onHifiState: (cb) => { listeners.state = cb },
+    onHifiGapless: (cb) => { listeners.gapless = cb },
+  })
+  prefs.setState({ outputEngine: 'wasapi-exclusive', wasapiDeviceId: 'DAC', bitPerfect: true })
+  player.setState({ audioUrl: 'http://ctunes-asset.localhost/local?path=D%3A%5Ctest.flac',
+    isPlaying: true, currentTime: 15, volume: 0, automixEnabled: true, playMode: 'sequence' })
+  const session = createHifiSession(createPlayReports(async () => {}, async () => {}))
+  const unsubscribe = session.subscribe()
+  t.after(() => unsubscribe())
+  t.after(() => prefs.setState(prefs.getInitialState(), true))
+  session.sync(true)
+  return { session, calls, listeners, prefs, unsubscribe, trackId: calls.play[0].trackId }
+}
+
+test('切回标准输出等待 WASAPI 释放设备，旧进度不能覆盖续播位置', async (t) => {
+  const { session, listeners, prefs, unsubscribe, trackId } = await mockWasapi(t)
+  const released = Promise.withResolvers()
+  window.electronAPI.hifiStop = () => released.promise
+  listeners.state({ trackId, active: true, mode: 'shared', positionSec: 16, isPlaying: true })
+  prefs.getState().setOutputEngine('webview')
+  unsubscribe()
+  let ready = false
+  const restore = session.whenStopped().then(() => { ready = true })
+  listeners.state({ trackId, active: true, positionSec: 0, isPlaying: false })
+  await Promise.resolve()
+  assert.equal(ready, false)
+  released.resolve()
+  await restore
+  assert.equal(ready, true)
+  assert.equal(player.getState().currentTime, 16)
+  assert.equal(player.getState().isPlaying, true)
+})
+
+test('WASAPI 设备失效后重新打开，并忽略旧会话的错误与进度', async (t) => {
+  const { session, calls, listeners, prefs, trackId } = await mockWasapi(t)
+  assert.equal(calls.play[0].source, 'D:\\test.flac')
+  assert.equal(calls.play[0].volume, 0)
+  assert.equal(calls.play[0].deviceId, 'DAC')
+  listeners.state({ trackId, active: true, mode: 'shared', positionSec: 16, isPlaying: true })
+  assert.equal(prefs.getState().hifiStatus.mode, 'shared')
+  listeners.error({ trackId, message: '设备断开' })
+  assert.equal(player.getState().isPlaying, false)
+  player.getState().togglePlay()
+  session.sync(false)
+  assert.equal(calls.resume, 0)
+  assert.equal(calls.play[1].startSec, 16)
+  assert.notEqual(calls.play[1].trackId, trackId)
+  listeners.state({ trackId, active: true, positionSec: 25 })
+  listeners.error({ trackId, message: '旧错误' })
+  assert.equal(player.getState().currentTime, 16)
+  assert.equal(player.getState().isPlaying, true)
+})
+
+test('WASAPI 预加载遵守开关，切歌时丢弃迟到的音源', async (t) => {
+  const { session, calls, listeners, trackId } = await mockWasapi(t)
+  const tick = { trackId, active: true, isPlaying: true, positionSec: 90, durationSec: 100 }
+  const pending = Promise.withResolvers()
+  let loads = 0
+  player.setState({ automixEnabled: false, prepareSongPayload: () => { loads++; return pending.promise } })
+  listeners.state(tick)
+  assert.equal(loads, 0)
+  player.setState({ automixEnabled: true })
+  listeners.state(tick)
+  listeners.state(tick)
+  assert.equal(loads, 1)
+  session.sync(true)
+  pending.resolve({ song: songs[2], url: 'next' })
+  await pending.promise
+  assert.equal(calls.preload.length, 0)
+  const newId = calls.play[1].trackId
+  listeners.state({ ...tick, trackId: newId })
+  await pending.promise
+  assert.equal(calls.preload[0].forTrackId, newId)
+  session.clearPreload()
+  listeners.gapless({ trackId: calls.preload[0].trackId })
+  assert.equal(player.getState().currentSong.id, songs[1].id)
+})
+
 test('移动和插队保留正在播放的歌曲，重复插队不产生副本', () => {
   const { playNext, reorderQueue, removeFromQueue } = player.getState()
   for (const from of [0, 1, 2, 3]) {

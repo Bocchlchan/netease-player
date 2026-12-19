@@ -6,7 +6,11 @@ import type {
   DownloadProgressPayload,
   ExternalLyricCandidatePayload,
   GpuDecodeStatus,
+  HifiOutputDevice,
+  HifiSpectrumPayload,
+  HifiStatus,
   LocalAudioMetaPayload,
+  OutputEngineMode,
   UpdateCheckResult,
 } from '../api/types'
 
@@ -143,6 +147,40 @@ declare global {
       }) => Promise<{ shown: boolean; reason?: string }>
       onPlayerCommand?: (cb: (cmd: string) => void) => () => void
       onDesktopLyricStateChange?: (cb: (visible: boolean) => void) => () => void
+      hifiListOutputDevices?: () => Promise<HifiOutputDevice[]>
+      hifiPlay?: (request: {
+        source: string
+        isLocal: boolean
+        trackId: string
+        mode: 'exclusive' | 'shared'
+        deviceId: string
+        bitPerfect: boolean
+        volume: number
+        startSec: number
+        eqEnabled: boolean
+        eqGains: number[]
+        loudnessNormalize: boolean
+      }) => Promise<void>
+      hifiPreload?: (request: {
+        forTrackId: string
+        source: string
+        isLocal: boolean
+        trackId: string
+      }) => Promise<void>
+      hifiClearPreload?: () => Promise<void>
+      hifiPause?: () => Promise<void>
+      hifiResume?: () => Promise<void>
+      hifiStop?: () => Promise<void>
+      hifiSeek?: (positionSec: number) => Promise<void>
+      hifiSetVolume?: (volume: number) => Promise<void>
+      hifiSetEq?: (enabled: boolean, gains: number[]) => Promise<void>
+      hifiSetBitPerfect?: (bitPerfect: boolean) => Promise<void>
+      hifiSetLoudnessNormalize?: (enabled: boolean) => Promise<void>
+      onHifiState?: (cb: (status: HifiStatus) => void) => () => void
+      onHifiSpectrum?: (cb: (payload: HifiSpectrumPayload) => void) => () => void
+      onHifiEnded?: (cb: (payload: { trackId: string }) => void) => () => void
+      onHifiGapless?: (cb: (payload: { trackId: string }) => void) => () => void
+      onHifiError?: (cb: (payload: { trackId: string; message: string }) => void) => () => void
     }
   }
 }

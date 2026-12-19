@@ -8,6 +8,9 @@ import type {
   DownloadProgressPayload,
   ExternalLyricCandidatePayload,
   GpuDecodeStatus,
+  HifiOutputDevice,
+  HifiSpectrumPayload,
+  HifiStatus,
   LocalAudioMetaPayload,
   UpdateCheckResult,
 } from './api/types'
@@ -226,6 +229,24 @@ export function initTauriBridge(): void {
     onPlayerCommand: (cb) => subscribe<string>('desktop:player-command', cb),
     onDesktopLyricStateChange: (cb) => subscribe<boolean>('desktop:lyric-visible-change', cb),
     onDesktopLyricData: (cb) => subscribe<DesktopLyricData>('desktop:lyric-data', cb),
+    hifiListOutputDevices: () => invoke<HifiOutputDevice[]>('hifi_list_output_devices'),
+    hifiPlay: (request) => invoke<void>('hifi_play', { request }),
+    hifiPreload: (request) => invoke<void>('hifi_preload', { request }),
+    hifiClearPreload: () => invoke<void>('hifi_clear_preload'),
+    hifiPause: () => invoke<void>('hifi_pause'),
+    hifiResume: () => invoke<void>('hifi_resume'),
+    hifiStop: () => invoke<void>('hifi_stop'),
+    hifiSeek: (positionSec) => invoke<void>('hifi_seek', { positionSec }),
+    hifiSetVolume: (volume) => invoke<void>('hifi_set_volume', { volume }),
+    hifiSetEq: (enabled, gains) => invoke<void>('hifi_set_eq', { enabled, gains }),
+    hifiSetBitPerfect: (bitPerfect) => invoke<void>('hifi_set_bit_perfect', { bitPerfect }),
+    hifiSetLoudnessNormalize: (enabled) =>
+      invoke<void>('hifi_set_loudness_normalize', { enabled }),
+    onHifiState: (cb) => subscribe<HifiStatus>('hifi:state', cb),
+    onHifiSpectrum: (cb) => subscribe<HifiSpectrumPayload>('hifi:spectrum', cb),
+    onHifiEnded: (cb) => subscribe<{ trackId: string }>('hifi:ended', cb),
+    onHifiGapless: (cb) => subscribe<{ trackId: string }>('hifi:gapless', cb),
+    onHifiError: (cb) => subscribe<{ trackId: string; message: string }>('hifi:error', cb),
   }
 
   installDragRegionHandler()

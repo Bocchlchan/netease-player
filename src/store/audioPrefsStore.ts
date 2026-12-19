@@ -1,5 +1,7 @@
 import { create } from 'zustand'
-import { setAudioOutputDevice, setLoudnessNormalize } from '../core/audioReactive'
+import { useShallow } from 'zustand/react/shallow'
+import type { HifiStatus, OutputEngineMode } from '../api/types'
+import { setLoudnessNormalize } from '../core/audioReactive'
 
 const STORAGE_KEY = 'netease_player_audio_prefs'
 
@@ -8,19 +10,31 @@ interface AudioPrefsData {
   outputDeviceLabel: string
   fadeOnPause: boolean
   loudnessNormalize: boolean
+  outputEngine: OutputEngineMode
+  wasapiDeviceId: string
+  wasapiDeviceLabel: string
+  bitPerfect: boolean
+}
+
+const DEFAULT_PREFS: AudioPrefsData = {
+  outputDeviceId: '',
+  outputDeviceLabel: '',
+  fadeOnPause: true,
+  loudnessNormalize: false,
+  outputEngine: 'webview',
+  wasapiDeviceId: '',
+  wasapiDeviceLabel: '',
+  bitPerfect: false,
+}
+
+function normalizeEngine(raw: unknown): OutputEngineMode {
+  return raw === 'wasapi-exclusive' || raw === 'wasapi-shared' ? raw : 'webview'
 }
 
 function loadPrefs(): AudioPrefsData {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) {
-      return {
-        outputDeviceId: '',
-        outputDeviceLabel: '',
-        fadeOnPause: true,
-        loudnessNormalize: false,
-      }
-    }
+    if (!raw) return { ...DEFAULT_PREFS }
     const parsed = JSON.parse(raw) as Partial<AudioPrefsData>
     return {
       outputDeviceId: typeof parsed.outputDeviceId === 'string' ? parsed.outputDeviceId : '',
@@ -28,77 +42,101 @@ function loadPrefs(): AudioPrefsData {
         typeof parsed.outputDeviceLabel === 'string' ? parsed.outputDeviceLabel : '',
       fadeOnPause: parsed.fadeOnPause !== false,
       loudnessNormalize: Boolean(parsed.loudnessNormalize),
+      outputEngine: normalizeEngine(parsed.outputEngine),
+      wasapiDeviceId: typeof parsed.wasapiDeviceId === 'string' ? parsed.wasapiDeviceId : '',
+      wasapiDeviceLabel:
+        typeof parsed.wasapiDeviceLabel === 'string' ? parsed.wasapiDeviceLabel : '',
+      bitPerfect: parsed.bitPerfect === true,
     }
   } catch {
-    return {
-      outputDeviceId: '',
-      outputDeviceLabel: '',
-      fadeOnPause: true,
-      loudnessNormalize: false,
-    }
+    return { ...DEFAULT_PREFS }
   }
-}
-
-function savePrefs(next: AudioPrefsData) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
-  } catch {
-  }
-  setLoudnessNormalize(next.loudnessNormalize)
-  setAudioOutputDevice(next.outputDeviceId)
 }
 
 interface AudioPrefsStore extends AudioPrefsData {
+  hifiStatus: HifiStatus | null
   setOutputDevice: (id: string, label?: string) => void
   setOutputDeviceId: (id: string) => void
   setFadeOnPause: (enabled: boolean) => void
   setLoudnessNormalize: (enabled: boolean) => void
+  setOutputEngine: (mode: OutputEngineMode) => void
+  setWasapiDevice: (id: string, label?: string) => void
+  setBitPerfect: (enabled: boolean) => void
+  setHifiStatus: (status: HifiStatus | null) => void
 }
 
 const initial = loadPrefs()
 setLoudnessNormalize(initial.loudnessNormalize)
-setAudioOutputDevice(initial.outputDeviceId)
 
-export const useAudioPrefsStore = create<AudioPrefsStore>((set, get) => ({
-  ...initial,
-
-  setOutputDevice: (outputDeviceId, outputDeviceLabel = '') => {
-    const cur = get()
-    const next: AudioPrefsData = {
-      outputDeviceId,
-      outputDeviceLabel: outputDeviceId ? outputDeviceLabel : '',
-      fadeOnPause: cur.fadeOnPause,
-      loudnessNormalize: cur.loudnessNormalize,
+export const useAudioPrefsStore = create<AudioPrefsStore>((set, get) => {
+  function update(patch: Partial<AudioPrefsData>) {
+    const prev = get()
+    const outputChanged =
+      (patch.outputEngine !== undefined && patch.outputEngine !== prev.outputEngine) ||
+      (patch.wasapiDeviceId !== undefined && patch.wasapiDeviceId !== prev.wasapiDeviceId)
+    set(outputChanged ? { ...patch, hifiStatus: null } : patch)
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(get(), Object.keys(DEFAULT_PREFS)))
+    } catch {
+      // Preferences still apply to this session if storage is unavailable.
     }
-    savePrefs(next)
-    set(next)
-  },
+  }
 
-  setOutputDeviceId: (outputDeviceId) => {
-    get().setOutputDevice(outputDeviceId, outputDeviceId ? get().outputDeviceLabel : '')
-  },
+  return {
+    ...initial,
+    hifiStatus: null,
+    setOutputDevice: (id, label = '') =>
+      update({ outputDeviceId: id, outputDeviceLabel: id ? label : '' }),
+    setOutputDeviceId: (id) => get().setOutputDevice(id, get().outputDeviceLabel),
+    setFadeOnPause: (fadeOnPause) => update({ fadeOnPause }),
+    setOutputEngine: (outputEngine) => update({ outputEngine }),
+    setWasapiDevice: (id, label = '') =>
+      update({ wasapiDeviceId: id, wasapiDeviceLabel: id ? label : '' }),
+    setLoudnessNormalize: (loudnessNormalize) => {
+      if (get().loudnessNormalize === loudnessNormalize) return
+      update({ loudnessNormalize })
+      setLoudnessNormalize(loudnessNormalize)
+      if (get().outputEngine !== 'webview' && typeof window !== 'undefined') {
+        void window.electronAPI?.hifiSetLoudnessNormalize?.(loudnessNormalize)
+      }
+    },
+    setBitPerfect: (bitPerfect) => {
+      if (get().bitPerfect === bitPerfect) return
+      update({ bitPerfect })
+      if (get().outputEngine === 'wasapi-exclusive' && typeof window !== 'undefined') {
+        void window.electronAPI?.hifiSetBitPerfect?.(bitPerfect)
+      }
+    },
+    setHifiStatus: (hifiStatus) => {
+      if (get().outputEngine !== 'webview') set({ hifiStatus })
+    },
+  }
+})
 
-  setFadeOnPause: (fadeOnPause) => {
-    const cur = get()
-    const next: AudioPrefsData = {
-      outputDeviceId: cur.outputDeviceId,
-      outputDeviceLabel: cur.outputDeviceLabel,
-      fadeOnPause,
-      loudnessNormalize: cur.loudnessNormalize,
-    }
-    savePrefs(next)
-    set({ fadeOnPause })
-  },
+function formatSignal(rate: number, bits: number, format?: string) {
+  const depth = format?.endsWith('f') ? `${bits} bit 浮点` : format || (bits > 0 && `${bits} bit`)
+  return [rate > 0 && `${rate / 1000} kHz`, depth].filter(Boolean).join(' / ')
+}
 
-  setLoudnessNormalize: (loudnessNormalize) => {
-    const cur = get()
-    const next: AudioPrefsData = {
-      outputDeviceId: cur.outputDeviceId,
-      outputDeviceLabel: cur.outputDeviceLabel,
-      fadeOnPause: cur.fadeOnPause,
-      loudnessNormalize,
-    }
-    savePrefs(next)
-    set({ loudnessNormalize })
-  },
-}))
+// Keep clock ticks out of the settings, lyrics and player bar render paths.
+export function selectHifiOutput({ hifiStatus: status }: AudioPrefsStore) {
+  if (!status?.active) return null
+  const exclusive = status.mode === 'exclusive'
+  const mode = exclusive ? 'WASAPI 独占' : 'WASAPI 共享'
+  const signal = formatSignal(status.outputSampleRate, status.outputBitDepth, status.outputFormat)
+  const output = exclusive ? signal : `Windows 混音 ${signal}`
+  return {
+    mode,
+    output,
+    source: formatSignal(status.sourceSampleRate, status.sourceBitDepth),
+    summary: [mode, output, status.bitPerfect && 'Bit-Perfect'].filter(Boolean).join(' · '),
+    tag: status.bitPerfect ? '直通' : exclusive ? '独占' : '共享',
+    bitPerfect: status.bitPerfect,
+    deviceName: status.deviceName,
+    warning: status.warning,
+  }
+}
+
+export function useHifiOutput() {
+  return useAudioPrefsStore(useShallow(selectHifiOutput))
+}

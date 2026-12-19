@@ -24,6 +24,7 @@ let rollingFloor = 0.12
 let rollingSpectrumPeak = 0.78
 let scratchRawLevels = new Float32Array(64)
 let playbackActive = false
+let webAudioEnabled = true
 let stateChangeListenerBound = false
 const registeredDecks: [HTMLAudioElement | null, HTMLAudioElement | null] = [null, null]
 let activeAudioDeckIndex: 0 | 1 = 0
@@ -33,6 +34,47 @@ let clockAnchorPerf = 0
 let clockLastTickPerf = 0
 let clockEstimated = 0
 let clockInitialized = false
+let extBars: number[] | null = null
+let extBass = 0
+let extEnergy = 0
+let extUpdatedAt = 0
+let extClockActive = false
+let extClockPlaying = false
+let extClockPos = 0
+let extClockPerf = 0
+
+export function setExternalSpectrum(bars: number[], bass: number, energy: number): void {
+  extBars = bars
+  extBass = bass
+  extEnergy = energy
+  extUpdatedAt = performance.now()
+}
+
+export function clearExternalSpectrum(): void {
+  extBars = null
+  extBass = 0
+  extEnergy = 0
+  extUpdatedAt = 0
+}
+
+export function setExternalPlaybackClock(positionSec: number, playing: boolean): void {
+  const safe = Number.isFinite(positionSec) ? Math.max(0, positionSec) : 0
+  extClockActive = true
+  extClockPlaying = playing
+  extClockPos = safe
+  extClockPerf = performance.now()
+}
+
+export function clearExternalPlaybackClock(): void {
+  extClockActive = false
+  extClockPlaying = false
+  extClockPos = 0
+  extClockPerf = 0
+}
+
+function hasFreshExternalSpectrum(): boolean {
+  return Boolean(extBars && performance.now() - extUpdatedAt < 320)
+}
 
 export function registerAudioDecks(
   audio0: HTMLAudioElement | null,
@@ -59,9 +101,18 @@ export function notifyAudioClockSeek(timeSec: number): void {
   clockLastTickPerf = now
   clockEstimated = safe
   clockInitialized = true
+  if (extClockActive) {
+    extClockPos = safe
+    extClockPerf = now
+  }
 }
 
 export function getLiveAudioPlaybackTime(fallbackTime: number, now = performance.now()): number {
+  if (extClockActive) {
+    if (!extClockPlaying || !playbackActive) return extClockPos
+    return extClockPos + Math.max(0, (now - extClockPerf) / 1000)
+  }
+  if (!webAudioEnabled) return fallbackTime
   const audio = registeredDecks[activeAudioDeckIndex] ?? deckChains[activeAudioDeckIndex]?.audio ?? null
   if (!audio || !Number.isFinite(audio.currentTime) || audio.readyState === 0) {
     clockInitialized = false
@@ -104,15 +155,18 @@ export function getLiveAudioPlaybackTime(fallbackTime: number, now = performance
   return clockEstimated
 }
 
-export function setPlaybackActive(active: boolean): void {
+export function setPlaybackActive(active: boolean, useWebAudio = true): void {
   playbackActive = active
-  if (active && audioCtx && audioCtx.state === 'suspended') {
-    void audioCtx.resume().catch(() => {})
+  webAudioEnabled = useWebAudio
+  if (!useWebAudio && audioCtx?.state === 'running') {
+    void audioCtx.suspend().catch(() => {})
+  } else if (active) {
+    void resumeAudioContext()
   }
 }
 
 export async function resumeAudioContext(): Promise<boolean> {
-  if (!audioCtx) return false
+  if (!webAudioEnabled || !audioCtx) return false
   if (audioCtx.state === 'suspended') {
     try {
       await audioCtx.resume()
@@ -224,9 +278,7 @@ function ensureMixerContext(): boolean {
     if (!stateChangeListenerBound) {
       stateChangeListenerBound = true
       audioCtx.addEventListener('statechange', () => {
-        if (playbackActive && audioCtx && audioCtx.state === 'suspended') {
-          void audioCtx.resume().catch(() => {})
-        }
+        if (playbackActive) void resumeAudioContext()
       })
     }
     if (audioCtx.state === 'suspended') {
@@ -390,10 +442,8 @@ export function setDeckMixParams(
 }
 
 export function getOutputEnergy(): number {
+  if (hasFreshExternalSpectrum()) return extEnergy
   if (!analyser || !freqData || !audioCtx || audioCtx.state !== 'running') {
-    if (audioCtx && audioCtx.state === 'suspended' && playbackActive) {
-      void audioCtx.resume().catch(() => {})
-    }
     return 1
   }
   analyser.getByteFrequencyData(freqData)
@@ -414,10 +464,8 @@ export function getOutputEnergy(): number {
 }
 
 export function getBassEnergy(): number {
-  if (!analyser || !freqData || !audioCtx) return 0
-  if (audioCtx.state === 'suspended') {
-    void audioCtx.resume()
-  }
+  if (hasFreshExternalSpectrum()) return extBass
+  if (!analyser || !freqData || !audioCtx || audioCtx.state !== 'running') return 0
   analyser.getByteFrequencyData(freqData)
 
   const nyquist = (audioCtx.sampleRate || 48000) / 2
@@ -477,12 +525,22 @@ function sampleBandLevel(
 }
 
 export function fillSpectrumBars(out: Float32Array): void {
-  if (!analyser || !freqData || !audioCtx) {
-    out.fill(0)
+  if (hasFreshExternalSpectrum() && extBars) {
+    const n = out.length
+    const srcLen = extBars.length
+    if (srcLen === 0) {
+      out.fill(0)
+      return
+    }
+    for (let i = 0; i < n; i++) {
+      const idx = Math.min(srcLen - 1, Math.floor((i / n) * srcLen))
+      out[i] = extBars[idx]
+    }
     return
   }
-  if (audioCtx.state === 'suspended') {
-    void audioCtx.resume()
+  if (!analyser || !freqData || !audioCtx || audioCtx.state !== 'running') {
+    out.fill(0)
+    return
   }
   analyser.getByteFrequencyData(freqData)
 

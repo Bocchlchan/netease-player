@@ -22,6 +22,7 @@ import { getSongArtistList, getSongChorus, getSongCover, QUALITY_OPTIONS, type S
 import { formatAudioInfo } from '../core/audioInfo'
 import { notifyAudioClockSeek } from '../core/audioReactive'
 import { useAudioEngine } from '../hooks/useAudioEngine'
+import { useHifiOutput } from '../store/audioPrefsStore'
 import { openActionMenu, type ContextMenuEntry } from '../store/contextMenuStore'
 import { usePlayerStore } from '../store/playerStore'
 import { MarqueeText } from './MarqueeText'
@@ -167,6 +168,7 @@ export function PlayerBar({
   const audioInfo = usePlayerStore((s) => s.audioInfo)
   const availableQualities = usePlayerStore((s) => s.availableQualities)
   const songChorus = usePlayerStore((s) => s.songChorus)
+  const activeHifi = useHifiOutput()
   const {
     togglePlay,
     nextSong,
@@ -298,7 +300,8 @@ export function PlayerBar({
             max={1}
             step={0.02}
             value={volume}
-            title={`音量 ${Math.round(volume * 100)}%`}
+            aria-label="音量"
+            title={activeHifi?.bitPerfect ? '音量 100% · 调低即退出直通' : `音量 ${Math.round(volume * 100)}%`}
             onChange={(e) => setVolume(Number(e.target.value))}
             style={{
               background: `linear-gradient(to right, var(--am-text-muted) ${volume * 100}%, var(--am-slider-track) ${volume * 100}%)`,
@@ -314,7 +317,20 @@ export function PlayerBar({
             className="h-7 px-2.5 rounded-md text-[11px] font-medium border border-[var(--am-border)] bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-secondary)] am-press cursor-pointer inline-flex items-center gap-1 whitespace-nowrap shrink-0"
           >
             <span>{currentQualityLabel}</span>
-            {currentSong && kbpsText && (
+            {activeHifi && (
+              <span
+                className={`px-1 py-[1px] rounded text-[9px] font-semibold leading-none ${
+                  activeHifi.bitPerfect
+                    ? 'bg-[rgba(var(--am-accent-rgb),0.2)] text-[var(--am-accent)]'
+                    : activeHifi.warning
+                      ? 'bg-amber-500/20 text-amber-300'
+                      : 'bg-[var(--am-bg-surface-hover)] text-[var(--am-text-secondary)]'
+                }`}
+              >
+                {activeHifi.tag}
+              </span>
+            )}
+            {currentSong && kbpsText && !activeHifi && (
               <span className="hidden xl:inline text-[10px] text-[var(--am-text-muted)] tabular-nums">
                 {kbpsText}
               </span>
@@ -322,13 +338,38 @@ export function PlayerBar({
           </button>
 
           {showQualityMenu && (
-            <div className="am-popover-enter origin-top-left absolute left-0 top-9 w-56 rounded-xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] py-1.5 z-50">
+            <div className="am-popover-enter origin-top-left absolute left-0 top-9 w-64 rounded-xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] py-1.5 z-50">
               <div className="px-3 py-1 text-[11px] font-medium text-[var(--am-text-muted)]">
                 {isLocal ? '本地音频信息' : '音频质量'}
               </div>
               {currentSong && audioMetaLine && (
                 <div className="mx-2 mb-1.5 px-2 py-1 rounded-md bg-[var(--am-bg-surface)] text-[10px] text-[var(--am-text-secondary)] tabular-nums">
                   {audioMetaLine}
+                </div>
+              )}
+              {activeHifi && (
+                <div className="mx-2 mb-1.5 px-2.5 py-2 rounded-md bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)] space-y-1 text-[10px]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-[var(--am-text-primary)]">
+                      {activeHifi.mode}
+                    </span>
+                    {activeHifi.bitPerfect && (
+                      <span className="px-1.5 py-[1px] rounded-full border border-[rgba(var(--am-accent-rgb),0.45)] text-[9px] font-semibold text-[var(--am-accent)]">
+                        Bit-Perfect
+                      </span>
+                    )}
+                  </div>
+                  {activeHifi.deviceName && (
+                    <div className="text-[var(--am-text-muted)] truncate" title={activeHifi.deviceName}>
+                      {activeHifi.deviceName}
+                    </div>
+                  )}
+                  <div className="text-[var(--am-text-secondary)] tabular-nums">
+                    {activeHifi.source && `${activeHifi.source} → `}{activeHifi.output}
+                  </div>
+                  {activeHifi.warning && (
+                    <div className="text-amber-300/95 leading-snug">{activeHifi.warning}</div>
+                  )}
                 </div>
               )}
               {!isLocal && QUALITY_OPTIONS.map((opt) => {

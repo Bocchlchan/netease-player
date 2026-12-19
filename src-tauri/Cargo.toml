@@ -36,10 +36,13 @@ url = "2"
 percent-encoding = "2"
 encoding_rs = "0.8"
 lofty = "0.26"
+symphonia = { version = "0.5.4", default-features = false, features = ["aac", "alac", "flac", "isomp4", "mp3", "ogg", "pcm", "vorbis", "wav"] }
+rustfft = "6.4.1"
 futures-util = "0.3"
 http = "1"
 
 [target.'cfg(windows)'.dependencies]
+wasapi = "0.28.0"
 windows-sys = { version = "0.59", features = ["Win32_System_Power", "Win32_Foundation", "Win32_Storage_FileSystem"] }
 windows = { version = "0.62", features = [
     "Win32_Foundation",

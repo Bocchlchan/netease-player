@@ -2,11 +2,13 @@ import { useCallback, useEffect, useState } from 'react'
 import { getSongArtists, getSongCover } from '../api/netease'
 import { findActiveLyricIndex } from '../core/lyricParser'
 import { usePlayerStore } from '../store/playerStore'
+import { useAudioPrefsStore } from '../store/audioPrefsStore'
 import { showToastMessage } from '../store/toastStore'
 
 export function useDesktopIntegration() {
   const currentSong = usePlayerStore((s) => s.currentSong)
   const isPlaying = usePlayerStore((s) => s.isPlaying)
+  const isWasapi = useAudioPrefsStore((s) => s.outputEngine !== 'webview' && Boolean(window.electronAPI?.hifiPlay))
   const {
     togglePlay,
     prevSong,
@@ -90,7 +92,7 @@ export function useDesktopIntegration() {
       try {
         ms.setPositionState({
           duration,
-          playbackRate,
+          playbackRate: isWasapi ? 1 : playbackRate,
           position: Math.min(duration, Math.max(0, currentTime)),
         })
       } catch {
@@ -102,7 +104,7 @@ export function useDesktopIntegration() {
       if (state.currentTime !== prev.currentTime || state.duration !== prev.duration ||
           state.playbackRate !== prev.playbackRate) syncPosition(state)
     })
-  }, [])
+  }, [isWasapi])
 
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return

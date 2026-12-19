@@ -12,6 +12,7 @@ import { formatAudioInfo } from '../core/audioInfo'
 import { getLiveAudioPlaybackTime, notifyAudioClockSeek } from '../core/audioReactive'
 import { findActiveLyricIndex, normalizeLyricSpaces } from '../core/lyricParser'
 import { needsLyricTranslation } from '../core/lyricTranslator'
+import { useHifiOutput } from '../store/audioPrefsStore'
 import { copyTextWithToast, openActionMenu, openCopyMenu } from '../store/contextMenuStore'
 import { useLyricFxStore, type LyricFxMode } from '../store/lyricFxStore'
 import { usePlayerStore } from '../store/playerStore'
@@ -93,6 +94,7 @@ export function LyricDrawer({
   const showSpectrum = usePlayerStore((s) => s.showSpectrum)
   const showLyricAudioBadge = usePlayerStore((s) => s.showLyricAudioBadge)
   const showLyricMemoryBadge = usePlayerStore((s) => s.showLyricMemoryBadge)
+  const activeHifi = useHifiOutput()
   const lyricFxMode = useLyricFxStore((s) => s.mode)
   const isScrapingLyric = usePlayerStore((s) => s.isScrapingLyric)
   const isTranslatingLyric = usePlayerStore((s) => s.isTranslatingLyric)
@@ -563,7 +565,9 @@ export function LyricDrawer({
   const artistsText = songArtists.map((a) => a.name).filter(Boolean).join(' / ')
   const albumName = currentSong.al?.name ?? currentSong.album?.name ?? ''
   const albumId = currentSong.al?.id ?? currentSong.album?.id
-  const audioBadge = showLyricAudioBadge ? formatAudioInfo(audioInfo) : ''
+  const audioBadge = showLyricAudioBadge
+    ? [formatAudioInfo(audioInfo), activeHifi?.summary].filter(Boolean).join(' · ')
+    : ''
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     lastWheelTimeRef.current = performance.now()

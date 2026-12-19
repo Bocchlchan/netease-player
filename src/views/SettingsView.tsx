@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Check,
   ChevronDown,
@@ -26,6 +26,8 @@ import {
   type DesktopConfig,
   type DesktopLyricStrokeStyle,
   type GpuDecodeStatus,
+  type HifiOutputDevice,
+  type OutputEngineMode,
   type UpdateCheckResult,
   type VideoDecodeMode,
 } from '../api/netease'
@@ -33,7 +35,7 @@ import { SegmentedTabs } from '../components/SegmentedTabs'
 import { FontSettings } from '../components/FontSettings'
 import { EqualizerSettings } from '../components/EqualizerSettings'
 import { useAppearanceStore } from '../store/appearanceStore'
-import { useAudioPrefsStore } from '../store/audioPrefsStore'
+import { useAudioPrefsStore, useHifiOutput } from '../store/audioPrefsStore'
 import { FX_GROUPS, FX_PRESETS, useLyricFxStore } from '../store/lyricFxStore'
 import { usePlayerStore, type ThemeMode } from '../store/playerStore'
 import { showToastMessage } from '../store/toastStore'
@@ -109,10 +111,12 @@ function Switch({
   checked,
   label,
   onToggle,
+  disabled,
 }: {
   checked: boolean
   label: string
   onToggle: () => void
+  disabled?: boolean
 }) {
   return (
     <button
@@ -121,7 +125,8 @@ function Switch({
       aria-checked={checked}
       aria-label={label}
       onClick={onToggle}
-      className={`w-9 h-5 rounded-full p-[2px] transition-colors duration-200 cursor-pointer shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(var(--am-accent-rgb),0.55)] ${
+      disabled={disabled}
+      className={`w-9 h-5 rounded-full p-[2px] transition-colors duration-200 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(var(--am-accent-rgb),0.55)] ${
         checked ? 'bg-[var(--am-accent)]' : 'bg-[var(--am-switch-off)]'
       }`}
     >
@@ -222,7 +227,7 @@ function AudioOutputSelect({
 }: {
   value: string
   selectedLabel: string
-  devices: MediaDeviceInfo[]
+  devices: Array<{ deviceId: string; label: string }>
   onChange: (deviceId: string, label: string) => void
 }) {
   const [open, setOpen] = useState(false)
@@ -369,11 +374,6 @@ export function SettingsView({
     setAutoPlayLast(next)
     showToastMessage(next ? '已开启启动自动续播上次歌曲' : '已关闭启动自动续播')
   }
-  const onToggleAutomix = () => {
-    const next = !automixEnabled
-    setAutomixEnabled(next)
-    showToastMessage(next ? '已开启 AutoMix 智能过渡' : '已关闭 AutoMix')
-  }
   const onToggleMvMiniWindow = () => {
     const next = !mvMiniWindowEnabled
     setMvMiniWindowEnabled(next)
@@ -399,12 +399,27 @@ export function SettingsView({
   const { setAmbientIntensity, resetAppearance } = useAppearanceStore.getState()
   const outputDeviceId = useAudioPrefsStore((s) => s.outputDeviceId)
   const outputDeviceLabel = useAudioPrefsStore((s) => s.outputDeviceLabel)
+  const outputEngine = useAudioPrefsStore((s) => s.outputEngine)
+  const wasapiDeviceId = useAudioPrefsStore((s) => s.wasapiDeviceId)
+  const wasapiDeviceLabel = useAudioPrefsStore((s) => s.wasapiDeviceLabel)
+  const bitPerfect = useAudioPrefsStore((s) => s.bitPerfect)
+  const activeHifi = useHifiOutput()
+  const outputError = useAudioPrefsStore((s) => s.hifiStatus?.error)
   const fadeOnPause = useAudioPrefsStore((s) => s.fadeOnPause)
   const loudnessNormalize = useAudioPrefsStore((s) => s.loudnessNormalize)
-  const { setOutputDevice, setFadeOnPause, setLoudnessNormalize } =
-    useAudioPrefsStore.getState()
+  const {
+    setOutputDevice,
+    setOutputEngine,
+    setWasapiDevice,
+    setBitPerfect,
+    setFadeOnPause,
+    setLoudnessNormalize,
+  } = useAudioPrefsStore.getState()
 
   const hasDesktopBridge = Boolean(window.electronAPI?.getDesktopConfig)
+  const hasWasapiBridge = Boolean(window.electronAPI?.hifiPlay && window.electronAPI?.hifiListOutputDevices)
+  const isWasapiMode = hasWasapiBridge && outputEngine !== 'webview'
+  const mixLabel = isWasapiMode ? '预加载下一首' : 'AutoMix 智能过渡'
   const [section, setSection] = useState<SettingsSection>('appearance')
   const [desktopConfig, setDesktopConfig] = useState<DesktopConfig | null>(null)
   const [gpuStatus, setGpuStatus] = useState<GpuDecodeStatus | null>(null)
@@ -412,13 +427,36 @@ export function SettingsView({
   const [cacheSize, setCacheSize] = useState<number>(0)
   const [clearingCache, setClearingCache] = useState(false)
   const [audioDevices, setAudioDevices] = useState<MediaDeviceInfo[]>([])
+  const [wasapiDevices, setWasapiDevices] = useState<HifiOutputDevice[]>([])
   const [audioDeviceHint, setAudioDeviceHint] = useState<string>('')
   const autoAudioRefreshTriedRef = useRef(false)
   const [checkingUpdate, setCheckingUpdate] = useState(false)
   const [downloadingUpdate, setDownloadingUpdate] = useState(false)
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null)
 
+  const wasapiScan = useRef({ id: 0 })
+  const refreshWasapiDevices = useCallback((notify = false) => {
+    const scan = ++wasapiScan.current.id
+    return window.electronAPI?.hifiListOutputDevices?.()
+      .then((list) => {
+        if (scan !== wasapiScan.current.id) return
+        setWasapiDevices(list)
+        setAudioDeviceHint('')
+        if (notify) showToastMessage(list.length ? `已检测到 ${list.length} 个 WASAPI 输出设备` : '未检测到 WASAPI 输出设备')
+      })
+      .catch((err: unknown) => {
+        if (scan !== wasapiScan.current.id) return
+        const msg = err instanceof Error ? err.message : String(err || '读取 WASAPI 设备失败')
+        setAudioDeviceHint(msg)
+        if (notify) showToastMessage(msg)
+      })
+  }, [])
+
   const refreshAudioDevices = async (requestPermission = false) => {
+    if (isWasapiMode) {
+      await refreshWasapiDevices(requestPermission)
+      return
+    }
     const md = navigator.mediaDevices as
       | (MediaDevices & { selectAudioOutput?: () => Promise<MediaDeviceInfo> })
       | undefined
@@ -439,7 +477,6 @@ export function SettingsView({
             setAudioDeviceHint('')
             devices = (await md.enumerateDevices()).filter((d) => d.kind === 'audiooutput')
             setAudioDevices(devices)
-            showToastMessage(`音频输出已切换为：${picked.label || '已选输出设备'}`)
             return
           } catch (err) {
             const name = (err as { name?: string } | null)?.name ?? 'Error'
@@ -486,6 +523,11 @@ export function SettingsView({
 
   useEffect(() => {
     if (section !== 'playback') return
+    if (isWasapiMode) {
+      const scan = wasapiScan.current
+      void refreshWasapiDevices()
+      return () => { scan.id++ }
+    }
     const md = navigator.mediaDevices
     if (!md?.enumerateDevices) return
     let active = true
@@ -519,7 +561,7 @@ export function SettingsView({
     return () => {
       active = false
     }
-  }, [section])
+  }, [section, isWasapiMode, refreshWasapiDevices])
 
   useEffect(() => {
     let active = true
@@ -1030,64 +1072,107 @@ export function SettingsView({
                   }
                 />
                 <SettingRow
-                  title="AutoMix 智能过渡"
-                  description="切歌淡入淡出"
+                  title={mixLabel}
+                  description={isWasapiMode ? '提前缓冲下一首，减少切歌等待' : '切歌淡入淡出'}
                   control={
                     <Switch
                       checked={automixEnabled}
-                      label="AutoMix 智能过渡"
-                      onToggle={onToggleAutomix}
+                      label={mixLabel}
+                      onToggle={() => setAutomixEnabled(!automixEnabled)}
                     />
                   }
                 />
                 <SettingRow
                   title="暂停 / 恢复淡入淡出"
-                  description="暂停和恢复时渐变音量"
+                  description={isWasapiMode ? '仅适用于标准输出' : '暂停和恢复时渐变音量'}
                   control={
                     <Switch
-                      checked={fadeOnPause}
+                      checked={!isWasapiMode && fadeOnPause}
+                      disabled={isWasapiMode}
                       label="暂停/恢复淡入淡出"
-                      onToggle={() => {
-                        const next = !fadeOnPause
-                        setFadeOnPause(next)
-                        showToastMessage(next ? '已开启暂停/恢复淡入淡出' : '已关闭暂停/恢复淡入淡出')
-                      }}
+                      onToggle={() => setFadeOnPause(!fadeOnPause)}
                     />
                   }
                 />
                 <SettingRow
                   title="响度均衡"
-                  description="平衡不同歌曲音量"
+                  description={activeHifi?.bitPerfect ? '当前直通，响度均衡已暂停' : '平衡不同歌曲音量'}
                   control={
                     <Switch
-                      checked={loudnessNormalize}
+                      checked={loudnessNormalize && !activeHifi?.bitPerfect}
+                      disabled={activeHifi?.bitPerfect}
                       label="响度均衡"
-                      onToggle={() => {
-                        const next = !loudnessNormalize
-                        setLoudnessNormalize(next)
-                        showToastMessage(next ? '已开启响度均衡' : '已关闭响度均衡')
-                      }}
+                      onToggle={() => setLoudnessNormalize(!loudnessNormalize)}
                     />
                   }
                 />
+                {hasWasapiBridge && (
+                  <SettingRow
+                    title="输出模式"
+                    description={
+                      outputError ||
+                      [activeHifi?.summary, activeHifi?.warning].filter(Boolean).join(' · ') ||
+                      (isWasapiMode ? '播放时显示实际输出模式和格式' : '独占模式绕过系统混音器')
+                    }
+                    control={
+                      <SegmentedTabs<OutputEngineMode>
+                        items={[
+                          { value: 'webview', label: '标准' },
+                          { value: 'wasapi-shared', label: 'WASAPI 共享' },
+                          { value: 'wasapi-exclusive', label: 'WASAPI 独占' },
+                        ]}
+                        value={outputEngine}
+                        onChange={(mode) => {
+                          setAudioDeviceHint('')
+                          setOutputEngine(mode)
+                        }}
+                        ariaLabel="音频输出模式"
+                      />
+                    }
+                  />
+                )}
+                {isWasapiMode && outputEngine === 'wasapi-exclusive' && (
+                  <SettingRow
+                    title="Bit-Perfect 直通"
+                    description={
+                      activeHifi?.bitPerfect
+                        ? '正在直通，已绕过均衡器和响度处理。调低音量即退出直通'
+                        : '仅在独占、音量 100% 且格式匹配时生效。请先调低外接设备音量'
+                    }
+                    control={
+                      <Switch
+                        checked={bitPerfect}
+                        label="Bit-Perfect 直通"
+                        onToggle={() => setBitPerfect(!bitPerfect)}
+                      />
+                    }
+                  />
+                )}
                 <SettingRow
                   title="音频输出设备"
                   description={
                     audioDeviceHint ||
-                    (audioDevices.some((d) => d.deviceId && d.deviceId !== 'default')
-                      ? '选择扬声器、耳机或外接声卡'
-                      : '正在检测音频输出设备，或点击右侧刷新按钮重试')
+                    (activeHifi?.deviceName && `实际输出 · ${activeHifi.deviceName}`) ||
+                    (isWasapiMode
+                      ? '选择 WASAPI 输出设备'
+                      : audioDevices.some((d) => d.deviceId && d.deviceId !== 'default')
+                        ? '选择扬声器、耳机或外接声卡'
+                        : '正在检测音频输出设备，或点击右侧刷新按钮重试')
                   }
                   control={
                     <div className="flex items-center gap-2">
                       <AudioOutputSelect
-                        value={outputDeviceId}
-                        selectedLabel={outputDeviceLabel}
-                        devices={audioDevices}
-                        onChange={(id, label) => {
-                          setOutputDevice(id, label)
-                          showToastMessage(`音频输出已切换为：${label}`)
-                        }}
+                        value={isWasapiMode ? wasapiDeviceId : outputDeviceId}
+                        selectedLabel={isWasapiMode ? wasapiDeviceLabel : outputDeviceLabel}
+                        devices={
+                          isWasapiMode
+                            ? wasapiDevices.map((d) => ({
+                                deviceId: d.id,
+                                label: d.isDefault ? `${d.name}（默认）` : d.name,
+                              }))
+                            : audioDevices
+                        }
+                        onChange={isWasapiMode ? setWasapiDevice : setOutputDevice}
                       />
                       <button
                         type="button"

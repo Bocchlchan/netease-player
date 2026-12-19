@@ -51,6 +51,40 @@ export interface DownloadedFileInfo extends LocalTrackDetails {
 
 export type VideoDecodeMode = 'hardware' | 'software'
 
+export type OutputEngineMode = 'webview' | 'wasapi-shared' | 'wasapi-exclusive'
+
+export interface HifiOutputDevice {
+  id: string
+  name: string
+  isDefault: boolean
+}
+
+export interface HifiStatus {
+  active: boolean
+  mode: 'idle' | 'exclusive' | 'shared'
+  trackId: string
+  deviceName: string
+  sourceSampleRate: number
+  sourceBitDepth: number
+  outputSampleRate: number
+  outputBitDepth: number
+  outputContainerBits: number
+  outputFormat: string
+  bitPerfect: boolean
+  isPlaying: boolean
+  positionSec: number
+  durationSec: number
+  volume: number
+  warning?: string
+  error?: string
+}
+
+export interface HifiSpectrumPayload {
+  bars: number[]
+  bass: number
+  energy: number
+}
+
 export interface ExternalLyricCandidatePayload {
   source: 'kugou' | 'lrclib'
   sourceLabel: string

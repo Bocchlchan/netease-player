@@ -36,6 +36,17 @@ const {
 const { resolveMvVolume, useMvStore } = await server.ssrLoadModule('/src/store/mvStore.ts')
 const { parseLrcWithTranslation } = await server.ssrLoadModule('/src/core/lyricParser.ts')
 const { useLyricFxStore } = await server.ssrLoadModule('/src/store/lyricFxStore.ts')
+const {
+  clearExternalPlaybackClock,
+  clearExternalSpectrum,
+  fillSpectrumBars,
+  getBassEnergy,
+  getLiveAudioPlaybackTime,
+  getOutputEnergy,
+  setExternalPlaybackClock,
+  setExternalSpectrum,
+  setPlaybackActive,
+} = await server.ssrLoadModule('/src/core/audioReactive.ts')
 
 beforeEach(() => {
   storageMap.clear()
@@ -215,4 +226,111 @@ test('parseLrcWithTranslation normalizes non-breaking spaces so long English lin
   const parsedYrc = parseLrcWithTranslation('', '', '', yrc)
   assert.equal(parsedYrc[0].text, 'Poison, gunshot')
   assert.equal(parsedYrc[0].words[0].text, 'Poison, ')
+})
+
+test('audio preferences default to DSP and send only changed WASAPI parameters', async (t) => {
+  const calls = []
+  globalThis.window = { electronAPI: {
+    hifiSetLoudnessNormalize: (v) => calls.push(['loudness', v]),
+    hifiSetBitPerfect: (v) => calls.push(['direct', v]),
+  } }
+  t.after(() => { delete globalThis.window })
+  const { useAudioPrefsStore } = await server.ssrLoadModule('/src/store/audioPrefsStore.ts?defaults')
+  const prefs = useAudioPrefsStore.getState()
+  assert.equal(prefs.bitPerfect, false)
+  prefs.setLoudnessNormalize(true)
+  prefs.setOutputEngine('wasapi-exclusive')
+  prefs.setWasapiDevice('dac', 'DAC')
+  prefs.setFadeOnPause(false)
+  assert.deepEqual(calls, [])
+  prefs.setLoudnessNormalize(false)
+  prefs.setBitPerfect(true)
+  prefs.setBitPerfect(true)
+  assert.deepEqual(calls, [['loudness', false], ['direct', true]])
+  const reloaded = await server.ssrLoadModule('/src/store/audioPrefsStore.ts?explicit')
+  assert.equal(reloaded.useAudioPrefsStore.getState().bitPerfect, true)
+})
+
+test('audioPrefsStore reports actual WASAPI output and clears stale device or mode status', async () => {
+  storageMap.set(
+    'netease_player_audio_prefs',
+    JSON.stringify({
+      outputEngine: 'invalid-mode',
+      wasapiDeviceId: 'dev-1',
+      wasapiDeviceLabel: 'DAC',
+    }),
+  )
+  const mod = await server.ssrLoadModule('/src/store/audioPrefsStore.ts?t=reload')
+  const store = mod.useAudioPrefsStore
+  assert.equal(store.getState().outputEngine, 'webview')
+  assert.equal(store.getState().wasapiDeviceId, 'dev-1')
+  assert.equal(store.getState().bitPerfect, false)
+
+  store.getState().setOutputEngine('wasapi-exclusive')
+  store.getState().setBitPerfect(true)
+  store.getState().setHifiStatus({
+    active: true,
+    mode: 'exclusive',
+    trackId: 't1',
+    deviceName: 'DAC',
+    sourceSampleRate: 96000,
+    sourceBitDepth: 24,
+    outputSampleRate: 96000,
+    outputBitDepth: 24,
+    outputContainerBits: 32,
+    outputFormat: 'int24',
+    bitPerfect: true,
+    isPlaying: true,
+    positionSec: 1,
+    durationSec: 200,
+    volume: 1,
+  })
+  assert.equal(store.getState().hifiStatus?.bitPerfect, true)
+  const saved = JSON.parse(storageMap.get('netease_player_audio_prefs') || '{}')
+  assert.equal(saved.outputEngine, 'wasapi-exclusive')
+  assert.equal(saved.bitPerfect, true)
+
+  const status = store.getState().hifiStatus
+  assert.equal(mod.selectHifiOutput(store.getState()).tag, '直通')
+  store.getState().setHifiStatus({
+    ...status, mode: 'shared', bitPerfect: false, outputSampleRate: 48000,
+    outputBitDepth: 32, outputFormat: '32f', warning: '已回退到共享模式',
+  })
+  const output = mod.selectHifiOutput(store.getState())
+  assert.equal(output.tag, '共享')
+  assert.match(output.summary, /Windows 混音 48 kHz \/ 32 bit 浮点/)
+  assert.doesNotMatch(output.summary, /Bit-Perfect/)
+  assert.equal(output.warning, '已回退到共享模式')
+  store.getState().setWasapiDevice('other')
+  assert.equal(store.getState().hifiStatus, null)
+  store.getState().setHifiStatus(status)
+  store.getState().setOutputEngine('webview')
+  store.getState().setHifiStatus(status)
+  assert.equal(store.getState().hifiStatus, null)
+})
+
+test('audioReactive uses external spectrum and clock overrides and restores fallback cleanly', () => {
+  const bars = new Float32Array(64)
+  setExternalSpectrum(Array.from({ length: 64 }, (_, i) => (i === 0 ? 0.9 : 0.2)), 0.72, 0.55)
+  assert.equal(getBassEnergy(), 0.72)
+  assert.equal(getOutputEnergy(), 0.55)
+  fillSpectrumBars(bars)
+  assert.equal(Math.abs(bars[0] - 0.9) < 1e-5, true)
+  assert.equal(Math.abs(bars[1] - 0.2) < 1e-5, true)
+
+  clearExternalSpectrum()
+  fillSpectrumBars(bars)
+  assert.equal(bars[0], 0)
+
+  setPlaybackActive(true)
+  setExternalPlaybackClock(12.5, true)
+  const advanced = getLiveAudioPlaybackTime(0, performance.now() + 250)
+  assert.equal(advanced > 12.7 && advanced < 13.0, true)
+
+  setExternalPlaybackClock(12.5, false)
+  assert.equal(getLiveAudioPlaybackTime(0, performance.now() + 500), 12.5)
+
+  clearExternalPlaybackClock()
+  setPlaybackActive(false)
+  assert.equal(getLiveAudioPlaybackTime(4.2), 4.2)
 })

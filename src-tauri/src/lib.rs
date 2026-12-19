@@ -4,6 +4,8 @@ mod config;
 mod desktop;
 mod downloads;
 mod fonts;
+mod hifi_audio;
+mod hifi_dsp;
 mod library;
 mod lyrics;
 mod netease;
@@ -199,6 +201,18 @@ pub fn run() {
             desktop::window_toggle_maximize,
             desktop::window_is_maximized,
             desktop::window_close,
+            hifi_audio::hifi_list_output_devices,
+            hifi_audio::hifi_play,
+            hifi_audio::hifi_preload,
+            hifi_audio::hifi_clear_preload,
+            hifi_audio::hifi_pause,
+            hifi_audio::hifi_resume,
+            hifi_audio::hifi_stop,
+            hifi_audio::hifi_seek,
+            hifi_audio::hifi_set_volume,
+            hifi_audio::hifi_set_eq,
+            hifi_audio::hifi_set_bit_perfect,
+            hifi_audio::hifi_set_loudness_normalize,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
