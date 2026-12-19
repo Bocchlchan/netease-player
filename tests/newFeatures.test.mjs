@@ -334,3 +334,25 @@ test('audioReactive uses external spectrum and clock overrides and restores fall
   setPlaybackActive(false)
   assert.equal(getLiveAudioPlaybackTime(4.2), 4.2)
 })
+
+test('lyricScript converts Simplified to Traditional phrase-accurately and persists preference', async () => {
+  const prefsMod = await server.ssrLoadModule('/src/store/player/persistence.ts')
+  assert.equal(prefsMod.loadPreferences().traditionalLyrics, false)
+  prefsMod.savePreference('traditionalLyrics', true)
+  assert.equal(prefsMod.loadPreferences().traditionalLyrics, true)
+
+  const script = await server.ssrLoadModule('/src/core/lyricScript.ts')
+  const conv = await script.loadTraditionalConverter()
+  assert.equal(typeof conv, 'function')
+  assert.equal(script.convertLyricText('头发里为爱发声', false, conv), '头发里为爱发声')
+  assert.equal(script.convertLyricText('头发里为爱发声', true, conv), '頭髮裡為愛發聲')
+  assert.deepEqual(
+    script.convertLyricWords(
+      [{ text: '头' }, { text: '发' }, { text: '里' }],
+      '头发里',
+      true,
+      conv,
+    ),
+    ['頭', '髮', '裡'],
+  )
+})

@@ -8,6 +8,8 @@ import {
   type PosterThemeId,
 } from '../core/lyricPoster'
 import type { LyricLine } from '../core/lyricParser'
+import { convertLyricText, useTraditionalConverter } from '../core/lyricScript'
+import { usePlayerStore } from '../store/playerStore'
 import { showToastMessage } from '../store/toastStore'
 
 function buildInitialSelection(lyrics: LyricLine[], anchorIdx: number): number[] {
@@ -45,6 +47,8 @@ export function LyricPosterModal({
   const [previewUrl, setPreviewUrl] = useState<string>('')
   const [rendering, setRendering] = useState(false)
   const [copied, setCopied] = useState(false)
+  const traditionalLyrics = usePlayerStore((s) => s.traditionalLyrics)
+  const tradConverter = useTraditionalConverter(traditionalLyrics)
 
   const songId = song?.id ?? 0
   const resetKey = open ? `${songId}:${initialLineIndex}:${lyrics.length}` : ''
@@ -71,8 +75,13 @@ export function LyricPosterModal({
       .sort((a, b) => a - b)
       .map((idx) => lyrics[idx])
       .filter((item): item is LyricLine => Boolean(item && item.text.trim()))
-      .map((item) => ({ text: item.text, translation: item.translation }))
-  }, [selectedIndices, lyrics])
+      .map((item) => ({
+        text: convertLyricText(item.text, traditionalLyrics, tradConverter),
+        translation: item.translation
+          ? convertLyricText(item.translation, traditionalLyrics, tradConverter)
+          : undefined,
+      }))
+  }, [selectedIndices, lyrics, traditionalLyrics, tradConverter])
 
   const hasAnyTranslation = useMemo(
     () => lyrics.some((l) => Boolean(l.translation)),
@@ -297,10 +306,12 @@ export function LyricPosterModal({
                             : 'bg-[var(--am-bg-surface)] border-transparent hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-secondary)]'
                         }`}
                       >
-                        <div className="text-xs font-medium leading-snug">{line.text}</div>
+                        <div className="text-xs font-medium leading-snug">
+                          {convertLyricText(line.text, traditionalLyrics, tradConverter)}
+                        </div>
                         {line.translation && (
                           <div className="text-[11px] text-[var(--am-text-muted)] mt-0.5 line-clamp-1">
-                            {line.translation}
+                            {convertLyricText(line.translation, traditionalLyrics, tradConverter)}
                           </div>
                         )}
                       </button>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getSongArtists, getSongCover } from '../api/netease'
 import { findActiveLyricIndex } from '../core/lyricParser'
+import { convertLyricText, useTraditionalConverter } from '../core/lyricScript'
 import { usePlayerStore } from '../store/playerStore'
 import { useAudioPrefsStore } from '../store/audioPrefsStore'
 import { showToastMessage } from '../store/toastStore'
@@ -8,6 +9,8 @@ import { showToastMessage } from '../store/toastStore'
 export function useDesktopIntegration() {
   const currentSong = usePlayerStore((s) => s.currentSong)
   const isPlaying = usePlayerStore((s) => s.isPlaying)
+  const traditionalLyrics = usePlayerStore((s) => s.traditionalLyrics)
+  const tradConverter = useTraditionalConverter(traditionalLyrics)
   const isWasapi = useAudioPrefsStore((s) => s.outputEngine !== 'webview' && Boolean(window.electronAPI?.hifiPlay))
   const {
     togglePlay,
@@ -30,17 +33,23 @@ export function useDesktopIntegration() {
     if (!desktopLyricOpen || !send) return
     let last: { text: string; translation: string; isPlaying: boolean } | undefined
     const sync = (state: ReturnType<typeof usePlayerStore.getState>) => {
-      const { currentSong, lyrics, currentTime, lyricOffsetSec, isPlaying } = state
+      const { currentSong, lyrics, currentTime, lyricOffsetSec, isPlaying, traditionalLyrics } = state
       const line = lyrics[findActiveLyricIndex(lyrics, currentTime + lyricOffsetSec)]
-      const text = line?.text || currentSong?.name || 'cTunes · 桌面歌词'
-      const translation = line ? line.translation || '' : currentSong ? getSongArtists(currentSong) : ''
+      const text = line?.text
+        ? convertLyricText(line.text, traditionalLyrics, tradConverter)
+        : currentSong?.name || 'cTunes · 桌面歌词'
+      const translation = line
+        ? convertLyricText(line.translation || '', traditionalLyrics, tradConverter)
+        : currentSong
+          ? getSongArtists(currentSong)
+          : ''
       if (last?.text === text && last.translation === translation && last.isPlaying === isPlaying) return
       last = { text, translation, isPlaying }
       send(last)
     }
     sync(usePlayerStore.getState())
     return usePlayerStore.subscribe(sync)
-  }, [desktopLyricOpen])
+  }, [desktopLyricOpen, tradConverter])
 
   useEffect(() => {
     const offCmd = window.electronAPI?.onPlayerCommand?.((cmd) => {
