@@ -81,7 +81,7 @@ interface MusicLibraryViewProps {
 }
 
 const LIBRARY_NAV: Array<{ id: LibrarySection; label: string; icon: React.ReactNode }> = [
-  { id: 'recent', label: '最近添加', icon: <LayoutGrid className="w-3.5 h-3.5" /> },
+  { id: 'recent', label: '最近播放', icon: <LayoutGrid className="w-3.5 h-3.5" /> },
   { id: 'artists', label: '艺人', icon: <Mic2 className="w-3.5 h-3.5" /> },
   { id: 'albums', label: '专辑', icon: <Disc3 className="w-3.5 h-3.5" /> },
   { id: 'songs', label: '歌曲', icon: <Music className="w-3.5 h-3.5" /> },
@@ -106,7 +106,7 @@ function MiniLibraryMockup() {
       <div className="flex h-[250px]">
         <div className="w-[104px] border-r border-[var(--am-border-subtle)] bg-[var(--am-bg-subbar)] p-2.5 space-y-1.5">
           <div className="text-[9px] font-semibold text-[var(--am-text-faint)] px-1 pb-0.5">资料库</div>
-          {['最近添加', '艺人', '专辑', '歌曲', '类型'].map((label, i) => (
+          {['最近播放', '艺人', '专辑', '歌曲', '类型'].map((label, i) => (
             <div
               key={label}
               className={`h-5 px-2 rounded text-[10px] flex items-center ${
@@ -236,6 +236,7 @@ export function MusicLibraryView({
   const [songSort, setSongSort] = useState<LibrarySongSort>('default')
   const [selectedArtistId, setSelectedArtistId] = useState<number | null>(null)
   const [selectedGenreName, setSelectedGenreName] = useState<string | null>(null)
+  const [showAllRecent, setShowAllRecent] = useState(false)
 
   const loadLibraryData = useCallback(
     async (force = false) => {
@@ -354,6 +355,11 @@ export function MusicLibraryView({
   const librarySongs = useMemo(
     () => aggregateLibrarySongs(likedTracks, recentSongs, cloudSongs),
     [likedTracks, recentSongs, cloudSongs],
+  )
+
+  const recentAlbums = useMemo(
+    () => aggregateLibraryAlbums([], recentSongs),
+    [recentSongs],
   )
 
   const libraryAlbums = useMemo(
@@ -839,16 +845,16 @@ export function MusicLibraryView({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h1 className="text-[28px] font-bold tracking-tight text-[var(--am-text-primary)]">
-                  {section === 'recent' ? '最近添加' : section === 'albums' ? '专辑' : '歌曲'}
+                  {section === 'recent' ? '最近播放' : section === 'albums' ? '专辑' : '歌曲'}
                 </h1>
                 <p className="text-xs text-[var(--am-text-muted)] mt-0.5 tabular-nums">
-                  {loadingLibrary
+                  {loadingLibrary && section !== 'recent'
                     ? '正在同步资料库...'
                     : section === 'albums'
                       ? `${filteredAlbums.length} 张专辑`
                       : section === 'songs'
                         ? `${filteredSongs.length} 首歌曲`
-                        : `${libraryAlbums.length} 张专辑 · ${librarySongs.length} 首歌曲`}
+                        : `${recentAlbums.length} 张专辑 · ${recentSongs.length} 首歌曲`}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -909,7 +915,7 @@ export function MusicLibraryView({
 
             {section === 'recent' && (
               <>
-                {loadingLibrary && libraryAlbums.length === 0 ? (
+                {loadingLibrary && recentAlbums.length === 0 ? (
                   <div className="space-y-3">
                     <h2 className="text-[14px] font-semibold text-[var(--am-text-primary)]">
                       专辑
@@ -925,13 +931,13 @@ export function MusicLibraryView({
                     </div>
                   </div>
                 ) : (
-                  libraryAlbums.length > 0 && (
-                    <div key={`recent-albums-${libraryAlbums[0].id}`} className="space-y-3">
+                  recentAlbums.length > 0 && (
+                    <div key={`recent-albums-${recentAlbums[0].id}`} className="space-y-3">
                       <h2 className="text-[14px] font-semibold text-[var(--am-text-primary)]">
                         专辑
                       </h2>
                       <AlbumGrid
-                        items={libraryAlbums.slice(0, 14).map((a) => ({
+                        items={recentAlbums.slice(0, 14).map((a) => ({
                           id: a.id,
                           name: a.name,
                           picUrl: a.picUrl,
@@ -946,30 +952,30 @@ export function MusicLibraryView({
                   )
                 )}
                 <div
-                  key={`recent-songs-${librarySongs.length > 0 ? librarySongs[0].id : 'empty'}`}
+                  key={`recent-songs-${recentSongs.length > 0 ? recentSongs[0].id : 'empty'}`}
                   className="space-y-3 am-view-enter"
                 >
                   <div className="flex items-center justify-between">
                     <h2 className="text-[14px] font-semibold text-[var(--am-text-primary)]">
                       歌曲
                     </h2>
-                    {librarySongs.length > 30 && (
+                    {recentSongs.length > 30 && (
                       <button
                         type="button"
-                        onClick={() => handleSelectSection('songs')}
+                        onClick={() => setShowAllRecent((v) => !v)}
                         className="text-xs text-[var(--am-accent)] hover:underline cursor-pointer"
                       >
-                        查看全部 ({librarySongs.length})
+                        {showAllRecent ? '收起' : `查看全部 (${recentSongs.length})`}
                       </button>
                     )}
                   </div>
-                  {librarySongs.length > 0 ? (
-                    renderSongList(librarySongs.slice(0, 30))
+                  {recentSongs.length > 0 ? (
+                    renderSongList(showAllRecent ? recentSongs : recentSongs.slice(0, 30))
                   ) : loadingLibrary ? (
                     <SongListSkeleton rows={6} />
                   ) : (
                     <p className="py-12 text-center text-xs text-[var(--am-text-faint)]">
-                      暂时还没有歌曲记录
+                      暂时还没有播放记录
                     </p>
                   )}
                 </div>
