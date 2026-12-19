@@ -1307,6 +1307,37 @@ export function SettingsView({
 
           {section === 'system' && desktopConfig && (
             <div className="space-y-6">
+              <SettingGroup label="账号">
+                <SettingRow
+                  title="导出登录 Cookie"
+                  description="用于网页版登录，请勿泄露给他人"
+                  control={
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void (async () => {
+                          try {
+                            if (!window.electronAPI?.exportCookie) {
+                              showToastMessage('当前版本不支持导出 Cookie，请重启客户端')
+                              return
+                            }
+                            const cookie = await window.electronAPI.exportCookie()
+                            await navigator.clipboard.writeText(cookie)
+                            showToastMessage('已复制登录 Cookie，请勿泄露给他人')
+                          } catch (err) {
+                            showToastMessage(err instanceof Error ? err.message : String(err || '导出失败'))
+                          }
+                        })()
+                      }}
+                      className="h-8 px-3 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-medium text-[var(--am-text-primary)] inline-flex items-center gap-1.5 am-press cursor-pointer"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>复制 Cookie</span>
+                    </button>
+                  }
+                />
+              </SettingGroup>
+
               <SettingGroup label="窗口与启动">
                 <SettingRow
                   title="关闭主窗口时"

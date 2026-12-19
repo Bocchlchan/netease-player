@@ -95,6 +95,7 @@ export function initTauriBridge(): void {
       }),
     getCheckToken: () => invoke<string>('netease_get_check_token'),
     getCsrfToken: () => invoke<string>('netease_get_csrf'),
+    exportCookie: () => invoke<string>('netease_export_cookie'),
     clearCookies: () => invoke<boolean>('netease_clear_cookies'),
     downloadFile: (id, url, fileName, requestId, metadata) =>
       invoke<{ ok: boolean; filePath?: string; warning?: string }>('netease_download', {

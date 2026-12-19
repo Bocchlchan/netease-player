@@ -252,6 +252,25 @@ pub fn netease_get_csrf(state: State<'_, AppState>) -> String {
         .unwrap_or_default()
 }
 
+pub fn format_exported_cookie(jar: &HashMap<String, String>) -> Result<String, String> {
+    let music = jar
+        .get("MUSIC_U")
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "当前未登录，无法导出 Cookie".to_string())?;
+    let mut parts = vec![format!("MUSIC_U={music}")];
+    if let Some(csrf) = jar.get("__csrf").map(|s| s.trim()).filter(|s| !s.is_empty()) {
+        parts.push(format!("__csrf={csrf}"));
+    }
+    Ok(parts.join("; "))
+}
+
+#[tauri::command]
+pub fn netease_export_cookie(state: State<'_, AppState>) -> Result<String, String> {
+    let jar = state.cookies.lock().unwrap();
+    format_exported_cookie(&jar)
+}
+
 #[tauri::command]
 pub async fn netease_post(
     state: State<'_, AppState>,
@@ -553,6 +572,19 @@ mod tests {
         let token = generate_watchman_token();
         assert!(!token.is_empty());
         assert!(token.chars().all(|c| c.is_ascii_hexdigit()));
+    }
+
+    #[test]
+    fn formats_exported_cookie_requires_music_u() {
+        let mut jar = HashMap::new();
+        assert!(format_exported_cookie(&jar).is_err());
+        jar.insert("MUSIC_U".into(), "abc123".into());
+        assert_eq!(format_exported_cookie(&jar).unwrap(), "MUSIC_U=abc123");
+        jar.insert("__csrf".into(), "tok456".into());
+        assert_eq!(
+            format_exported_cookie(&jar).unwrap(),
+            "MUSIC_U=abc123; __csrf=tok456"
+        );
     }
 }
 

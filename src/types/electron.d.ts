@@ -44,6 +44,7 @@ declare global {
       ) => Promise<unknown>
       getCheckToken?: () => Promise<string>
       getCsrfToken: () => Promise<string>
+      exportCookie?: () => Promise<string>
       clearCookies: () => Promise<boolean>
       downloadFile: (
         id: number,
