@@ -240,7 +240,7 @@ export function FollowingView({
   }
 
   return (
-    <div className="w-full space-y-6">
+    <div className="w-full max-w-[1360px] mx-auto space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-[28px] font-bold tracking-tight text-[var(--am-text-primary)]">关注</h1>
         <SegmentedTabs<'feed' | 'artists' | 'users'>
@@ -255,14 +255,22 @@ export function FollowingView({
         />
       </div>
 
+      <div key={tab} className="am-panel-enter">
       {tab === 'feed' && (
-        <div className="space-y-4 max-w-3xl">
-          {events.length === 0 ? (
-            <p className="text-sm text-[var(--am-text-faint)] py-14 text-center rounded-xl border border-dashed border-[var(--am-border)]">
-              暂无关注动态
-            </p>
-          ) : (
-            events.map((ev) => {
+        <div
+          className={
+            subArtists.length > 0 || follows.length > 0
+              ? 'grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start'
+              : 'max-w-3xl mx-auto'
+          }
+        >
+          <div className="space-y-4 min-w-0">
+            {events.length === 0 ? (
+              <p className="text-sm text-[var(--am-text-faint)] py-14 text-center rounded-xl border border-dashed border-[var(--am-border)]">
+                暂无关注动态
+              </p>
+            ) : (
+              events.map((ev, evIdx) => {
               let parsed: {
                 msg?: string
                 song?: Song
@@ -288,7 +296,10 @@ export function FollowingView({
               return (
                 <article
                   key={ev.id}
-                  className="p-4 rounded-2xl bg-[var(--am-bg-card)] border border-[var(--am-border)] space-y-3"
+                  style={evIdx < 10 ? { animationDelay: `${evIdx * 30}ms` } : undefined}
+                  className={`p-4 rounded-2xl bg-[var(--am-bg-card)] border border-[var(--am-border)] space-y-3 ${
+                    evIdx < 10 ? 'am-grid-item-enter' : ''
+                  }`}
                 >
                   <div className="flex items-center gap-3">
                     <button
@@ -395,13 +406,21 @@ export function FollowingView({
                   )}
 
                   {ev.pics && ev.pics.length > 0 && (
-                    <div className="grid grid-cols-3 gap-2 max-w-md">
+                    <div
+                      className={
+                        ev.pics.length === 1
+                          ? 'max-w-[260px]'
+                          : ev.pics.length === 2 || ev.pics.length === 4
+                            ? 'grid grid-cols-2 gap-2 max-w-sm'
+                            : 'grid grid-cols-3 gap-2 max-w-md'
+                      }
+                    >
                       {ev.pics.slice(0, 6).map((pic, idx) => (
                         <SmoothImage
                           key={idx}
-                          src={normalizeImgUrl(pic.squareUrl ?? pic.originUrl, '240y240')}
+                          src={normalizeImgUrl(pic.squareUrl ?? pic.originUrl, ev.pics?.length === 1 ? '400y400' : '240y240')}
                           alt=""
-                          wrapperClassName="aspect-square rounded-lg overflow-hidden ring-1 ring-[var(--am-border-subtle)]"
+                          wrapperClassName="aspect-square rounded-xl overflow-hidden ring-1 ring-[var(--am-border-subtle)]"
                           className="w-full h-full object-cover"
                         />
                       ))}
@@ -445,6 +464,87 @@ export function FollowingView({
               )
             })
           )}
+          </div>
+
+          {(subArtists.length > 0 || follows.length > 0) && (
+            <aside className="space-y-4 lg:sticky lg:top-0">
+              {subArtists.length > 0 && (
+                <div className="p-4 rounded-2xl bg-[var(--am-bg-card)] border border-[var(--am-border)] space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-[13px] font-semibold text-[var(--am-text-primary)]">
+                      关注的歌手
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => setTab('artists')}
+                      className="text-[11px] text-[var(--am-text-muted)] hover:text-[var(--am-accent)] cursor-pointer transition"
+                    >
+                      查看全部 ({subArtists.length})
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-4 gap-2.5">
+                    {subArtists.slice(0, 8).map((artist) => (
+                      <button
+                        key={artist.id}
+                        type="button"
+                        onClick={() => onOpenArtist(artist.id)}
+                        className="group relative hover:z-10 text-center cursor-pointer min-w-0 focus:outline-none focus-visible:outline-none"
+                      >
+                        <div className="aspect-square rounded-full overflow-hidden bg-[var(--am-bg-surface)] mb-1.5 ring-1 ring-[var(--am-border)] group-hover:scale-110 group-hover:shadow-[0_10px_22px_rgba(0,0,0,0.42)] group-active:scale-95 group-active:shadow-[0_3px_8px_rgba(0,0,0,0.32)] group-active:duration-100 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] mx-auto">
+                          <SmoothImage
+                            src={normalizeImgUrl(artist.picUrl ?? artist.img1v1Url, '120y120')}
+                            alt={artist.name}
+                            wrapperClassName="w-full h-full rounded-full"
+                            className="w-full h-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105 group-active:scale-100 group-active:duration-100"
+                          />
+                        </div>
+                        <p className="text-[11px] text-[var(--am-text-secondary)] group-hover:text-[var(--am-text-primary)] truncate transition-colors duration-200">
+                          {artist.name}
+                        </p>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {follows.length > 0 && (
+                <div className="p-4 rounded-2xl bg-[var(--am-bg-card)] border border-[var(--am-border)] space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-[13px] font-semibold text-[var(--am-text-primary)]">
+                      关注的用户
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => setTab('users')}
+                      className="text-[11px] text-[var(--am-text-muted)] hover:text-[var(--am-accent)] cursor-pointer transition"
+                    >
+                      查看全部 ({follows.length})
+                    </button>
+                  </div>
+                  <div className="space-y-1">
+                    {follows.slice(0, 8).map((u) => (
+                      <button
+                        key={u.userId}
+                        type="button"
+                        onClick={() => onOpenUserProfile?.(u.userId)}
+                        className="w-full px-2 py-1.5 rounded-lg hover:bg-[var(--am-bg-surface)] flex items-center gap-2.5 text-left transition cursor-pointer"
+                      >
+                        <SmoothImage
+                          src={normalizeImgUrl(u.avatarUrl, '80y80')}
+                          alt={u.nickname}
+                          wrapperClassName="w-7 h-7 rounded-full shrink-0 bg-[var(--am-bg-surface)]"
+                          className="w-full h-full object-cover"
+                        />
+                        <span className="text-xs font-medium text-[var(--am-text-secondary)] truncate">
+                          {u.nickname}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </aside>
+          )}
         </div>
       )}
 
@@ -487,6 +587,7 @@ export function FollowingView({
             ))}
           </div>
         ))}
+      </div>
     </div>
   )
 }

@@ -756,7 +756,7 @@ export function SettingsView({
           })}
         </nav>
 
-        <div className="min-w-0 space-y-6">
+        <div key={section} className="min-w-0 space-y-6 am-panel-enter">
           <div className="pb-2 border-b border-[var(--am-border-subtle)]">
             <h2 className="text-[16px] font-semibold tracking-tight text-[var(--am-text-primary)]">
               {currentNav.label}
@@ -1230,7 +1230,7 @@ export function SettingsView({
                 />
                 <SettingRow
                   title="启动时续播上次歌曲"
-                  description="启动后继续上次播放"
+                  description="关闭时仅恢复歌曲和进度，不自动播放"
                   control={
                     <Switch
                       checked={autoPlayLast}

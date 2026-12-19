@@ -1,6 +1,7 @@
 import { QUALITY_OPTIONS, type AudioQualityLevel, type RecentPlayItem, type Song } from '../../api/types'
 import type { LyricScrapeSources, LyricScrapeNotifyMode } from '../../core/lyricScraper'
 import { normalizeThemeMode } from '../../core/themes'
+import type { ViewMode } from '../../types/view'
 
 // Keep the on-disk keys stable across versions.
 const keys = {
@@ -142,7 +143,57 @@ function compactSong(song: Song): Song {
   }
 }
 
+export function clearLastPosition(): void {
+  try {
+    localStorage.removeItem('netease_player_last_position')
+  } catch {
+    write('last_position', '')
+  }
+}
+
+export function saveLastPosition(songId: number, timeSec: number): void {
+  if (!Number.isFinite(songId) || songId <= 0 || !Number.isFinite(timeSec) || timeSec < 0) return
+  write('last_position', JSON.stringify({ songId, timeSec: Math.round(timeSec * 10) / 10 }))
+}
+
+export function loadLastPosition(songId: number): number {
+  if (!Number.isFinite(songId) || songId <= 0) return 0
+  try {
+    const raw = read('last_position')
+    if (!raw) return 0
+    const parsed = JSON.parse(raw) as { songId?: unknown; timeSec?: unknown }
+    if (
+      parsed?.songId === songId &&
+      typeof parsed.timeSec === 'number' &&
+      Number.isFinite(parsed.timeSec) &&
+      parsed.timeSec > 0
+    ) {
+      return parsed.timeSec
+    }
+  } catch {
+  }
+  return 0
+}
+
+export const NAV_TABS = ['library', 'new', 'featured', 'discoverPodcasts', 'fm', 'following'] as const
+export type NavTab = (typeof NAV_TABS)[number]
+
+export function isNavTab(view: ViewMode): view is NavTab {
+  return (NAV_TABS as readonly string[]).includes(view)
+}
+
+export function saveLastNavTab(tab: NavTab): void {
+  if (!isNavTab(tab)) return
+  write('last_nav_tab', tab)
+}
+
+export function loadLastNavTab(): NavTab {
+  const value = read('last_nav_tab')
+  return value && (NAV_TABS as readonly string[]).includes(value) ? (value as NavTab) : 'new'
+}
+
 export function clearLastSession(): void {
+  clearLastPosition()
   try {
     localStorage.removeItem('netease_player_last_session')
   } catch {
@@ -160,8 +211,13 @@ export function saveLastSession(song: Song, queue: Song[]): void {
     if (save(compact)) return
     // Under storage pressure retain the current track and its neighbours.
     const index = compact.findIndex((item) => item.id === song.id)
-    const start = Math.max(0, Math.min(index - 50, compact.length - 100))
-    if (!save(compact.slice(start, start + 100)) && !save([current])) clearLastSession()
+    const sliceAround = (radius: number) => {
+      const start = Math.max(0, Math.min(index - radius, compact.length - radius * 2))
+      return compact.slice(start, start + radius * 2)
+    }
+    if (save(sliceAround(50))) return
+    if (save(sliceAround(10))) return
+    save([current])
   } catch {
     // A malformed response should not prevent the track from playing.
   }

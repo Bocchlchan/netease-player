@@ -8,6 +8,7 @@ import { useEqualizerStore } from '../equalizerStore'
 import { useListenTogetherStore } from '../listenTogetherStore'
 import { usePlayerStore, type PreparedSongPayload } from '../playerStore'
 import { showToastMessage } from '../toastStore'
+import { saveLastPosition } from './persistence'
 import type { createPlayReports } from './playReports'
 import { canAutoMix } from './queue'
 
@@ -23,6 +24,7 @@ export function createHifiSession(reports: ReturnType<typeof createPlayReports>)
   let current = ''
   let released = Promise.resolve()
   let next: { id: string; payload?: PreparedSongPayload } | null = null
+  let lastSavedPos = { songId: 0, time: 0 }
   const player = usePlayerStore.getState
   const prefs = useAudioPrefsStore.getState
 
@@ -96,6 +98,12 @@ export function createHifiSession(reports: ReturnType<typeof createPlayReports>)
     if (!state.seekTarget && state.pendingSeekTime === null) {
       setExternalPlaybackClock(status.positionSec, status.isPlaying)
       state.setCurrentTime(status.positionSec)
+      if (state.currentSong && state.currentSong.id > 0) {
+        if (lastSavedPos.songId !== state.currentSong.id || Math.abs(status.positionSec - lastSavedPos.time) >= 2.5) {
+          saveLastPosition(state.currentSong.id, status.positionSec)
+          lastSavedPos = { songId: state.currentSong.id, time: status.positionSec }
+        }
+      }
       reports.sample({ currentTime: status.positionSec, playbackRate: 1, seeking: false })
     }
     const remaining = status.durationSec - status.positionSec
@@ -113,6 +121,10 @@ export function createHifiSession(reports: ReturnType<typeof createPlayReports>)
     clearExternalSpectrum()
     reports.finish()
     const state = player()
+    if (state.currentSong && state.currentSong.id > 0) {
+      saveLastPosition(state.currentSong.id, 0)
+      lastSavedPos = { songId: state.currentSong.id, time: 0 }
+    }
     const room = useListenTogetherStore.getState()
     if (state.sleepTimerMode === 'afterTrack') {
       state.clearSleepTimer()

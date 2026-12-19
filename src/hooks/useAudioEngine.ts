@@ -19,6 +19,7 @@ import { useListenTogetherStore } from '../store/listenTogetherStore'
 import { usePlayerStore, type PreparedSongPayload } from '../store/playerStore'
 import { canAutoMix } from '../store/player/queue'
 import { createPlayReports } from '../store/player/playReports'
+import { saveLastPosition } from '../store/player/persistence'
 import { showToastMessage } from '../store/toastStore'
 
 interface MixSession {
@@ -65,6 +66,7 @@ export function useAudioEngine() {
   const preparedRef = useRef<PreparedSlot>({ forEpoch: -1, payload: null, status: 'idle' })
   const hifiEngineKeyRef = useRef('')
   const lowEnergySinceRef = useRef(0)
+  const lastSavedPosRef = useRef<{ songId: number; time: number }>({ songId: 0, time: 0 })
   const [reports] = useState(createPlayReports)
   const [hifi] = useState(() => createHifiSession(reports))
 
@@ -289,6 +291,13 @@ export function useAudioEngine() {
 
   useEffect(() => {
     void window.electronAPI?.setPowerSaveBlocker?.(isPlaying)
+    if (!isPlaying) {
+      const state = usePlayerStore.getState()
+      if (state.currentSong && state.currentSong.id > 0 && state.pendingSeekTime === null && !state.seekTarget) {
+        saveLastPosition(state.currentSong.id, state.currentTime)
+        lastSavedPosRef.current = { songId: state.currentSong.id, time: state.currentTime }
+      }
+    }
   }, [isPlaying])
 
   useEffect(() => {
@@ -311,10 +320,24 @@ export function useAudioEngine() {
   }, [outputDeviceId])
 
   useEffect(() => {
+    const flushPosition = () => {
+      const state = usePlayerStore.getState()
+      if (state.currentSong && state.currentSong.id > 0 && state.pendingSeekTime === null && !state.seekTarget) {
+        saveLastPosition(state.currentSong.id, state.currentTime)
+        lastSavedPosRef.current = { songId: state.currentSong.id, time: state.currentTime }
+      }
+    }
+    const handlePageHide = () => {
+      flushPosition()
+      reports.finish()
+    }
     registerAudioDecks(deck0Ref.current, deck1Ref.current, activeDeckRef.current)
-    window.addEventListener('pagehide', reports.finish)
+    window.addEventListener('pagehide', handlePageHide)
+    window.addEventListener('beforeunload', flushPosition)
     return () => {
-      window.removeEventListener('pagehide', reports.finish)
+      flushPosition()
+      window.removeEventListener('pagehide', handlePageHide)
+      window.removeEventListener('beforeunload', flushPosition)
       reports.finish()
       registerAudioDecks(null, null, 0)
       loadedEpochRef.current = -1
@@ -671,6 +694,11 @@ export function useAudioEngine() {
     if (state.pendingSeekTime !== null && Number.isFinite(state.pendingSeekTime)) {
       const targetTime = Math.min(state.pendingSeekTime, audio.duration || state.pendingSeekTime)
       audio.currentTime = targetTime
+      setCurrentTime(targetTime)
+      if (state.currentSong && state.currentSong.id > 0) {
+        saveLastPosition(state.currentSong.id, targetTime)
+        lastSavedPosRef.current = { songId: state.currentSong.id, time: targetTime }
+      }
       reports.anchor(targetTime)
       notifyAudioClockSeek(targetTime)
       clearPendingSeek()
@@ -689,6 +717,13 @@ export function useAudioEngine() {
       audioErrorSkipsRef.current = 0
     }
     setCurrentTime(audio.currentTime)
+    if (!audio.seeking && state.currentSong && state.currentSong.id > 0) {
+      const last = lastSavedPosRef.current
+      if (last.songId !== state.currentSong.id || Math.abs(audio.currentTime - last.time) >= 2.5) {
+        saveLastPosition(state.currentSong.id, audio.currentTime)
+        lastSavedPosRef.current = { songId: state.currentSong.id, time: audio.currentTime }
+      }
+    }
     reports.sample(audio)
 
     const epochAtCall = trackEpoch
@@ -793,6 +828,11 @@ export function useAudioEngine() {
     if (deckIdx !== activeDeckRef.current) return
 
     clearStallTimer()
+    const endedSong = usePlayerStore.getState().currentSong
+    if (endedSong && endedSong.id > 0) {
+      saveLastPosition(endedSong.id, 0)
+      lastSavedPosRef.current = { songId: endedSong.id, time: 0 }
+    }
     const activeEl = getDeck(deckIdx)
     if (activeEl) reports.sample(activeEl)
     reports.finish()
