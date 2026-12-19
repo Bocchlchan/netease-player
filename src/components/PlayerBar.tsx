@@ -317,20 +317,7 @@ export function PlayerBar({
             className="h-7 px-2.5 rounded-md text-[11px] font-medium border border-[var(--am-border)] bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-secondary)] am-press cursor-pointer inline-flex items-center gap-1 whitespace-nowrap shrink-0"
           >
             <span>{currentQualityLabel}</span>
-            {activeHifi && (
-              <span
-                className={`px-1 py-[1px] rounded text-[9px] font-semibold leading-none ${
-                  activeHifi.bitPerfect
-                    ? 'bg-[rgba(var(--am-accent-rgb),0.2)] text-[var(--am-accent)]'
-                    : activeHifi.warning
-                      ? 'bg-amber-500/20 text-amber-300'
-                      : 'bg-[var(--am-bg-surface-hover)] text-[var(--am-text-secondary)]'
-                }`}
-              >
-                {activeHifi.tag}
-              </span>
-            )}
-            {currentSong && kbpsText && !activeHifi && (
+            {currentSong && kbpsText && (
               <span className="hidden xl:inline text-[10px] text-[var(--am-text-muted)] tabular-nums">
                 {kbpsText}
               </span>

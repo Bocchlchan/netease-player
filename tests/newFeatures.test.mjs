@@ -291,13 +291,13 @@ test('audioPrefsStore reports actual WASAPI output and clears stale device or mo
   assert.equal(saved.bitPerfect, true)
 
   const status = store.getState().hifiStatus
-  assert.equal(mod.selectHifiOutput(store.getState()).tag, '直通')
+  assert.match(mod.selectHifiOutput(store.getState()).summary, /WASAPI 独占.*Bit-Perfect/)
   store.getState().setHifiStatus({
     ...status, mode: 'shared', bitPerfect: false, outputSampleRate: 48000,
     outputBitDepth: 32, outputFormat: '32f', warning: '已回退到共享模式',
   })
   const output = mod.selectHifiOutput(store.getState())
-  assert.equal(output.tag, '共享')
+  assert.equal(output.mode, 'WASAPI 共享')
   assert.match(output.summary, /Windows 混音 48 kHz \/ 32 bit 浮点/)
   assert.doesNotMatch(output.summary, /Bit-Perfect/)
   assert.equal(output.warning, '已回退到共享模式')

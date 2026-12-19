@@ -130,7 +130,6 @@ export function selectHifiOutput({ hifiStatus: status }: AudioPrefsStore) {
     output,
     source: formatSignal(status.sourceSampleRate, status.sourceBitDepth),
     summary: [mode, output, status.bitPerfect && 'Bit-Perfect'].filter(Boolean).join(' · '),
-    tag: status.bitPerfect ? '直通' : exclusive ? '独占' : '共享',
     bitPerfect: status.bitPerfect,
     deviceName: status.deviceName,
     warning: status.warning,
