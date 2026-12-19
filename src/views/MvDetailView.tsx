@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Download, MessageSquare, Share2 } from 'lucide-react'
+import { Download, MessageSquare, Play, Share2 } from 'lucide-react'
 import {
   getMvDetail,
   getMvSource,
   getSimilarMvs,
+  normalizeImgUrl,
   type DownloadProgressPayload,
   type MvItem,
 } from '../api/netease'
@@ -11,6 +12,7 @@ import type { CommentTarget } from '../components/CommentDrawer'
 import { MvGrid } from '../components/MediaGrids'
 import { SegmentedTabs } from '../components/SegmentedTabs'
 import type { ShareTarget } from '../components/ShareModal'
+import { SmoothImage } from '../components/SmoothImage'
 import { resolveMvVolume, useMvStore } from '../store/mvStore'
 import { usePlayerStore } from '../store/playerStore'
 import { showToastMessage } from '../store/toastStore'
@@ -130,8 +132,15 @@ export function MvDetailView({
   }
 
   return (
-    <div className="w-full max-w-5xl space-y-6">
-      <div className="aspect-video w-full rounded-2xl overflow-hidden bg-black ring-1 ring-[var(--am-border)] flex items-center justify-center">
+    <div
+      className={`w-full mx-auto ${
+        similarMvs.length > 0
+          ? 'max-w-[1480px] grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start'
+          : 'max-w-5xl'
+      }`}
+    >
+      <div className="min-w-0 space-y-5">
+      <div className="aspect-video w-full max-h-[calc(100vh-220px)] rounded-2xl overflow-hidden bg-black ring-1 ring-[var(--am-border)] flex items-center justify-center">
         {loading ? (
           <span className="text-sm text-white/60">正在加载高清 MV...</span>
         ) : videoUrl ? (
@@ -271,12 +280,67 @@ export function MvDetailView({
       )}
 
       {similarMvs.length > 0 && (
-        <section className="space-y-4">
+        <section className="space-y-4 xl:hidden">
           <h2 className="text-lg font-bold tracking-tight text-[var(--am-text-primary)]">
             相关推荐
           </h2>
           <MvGrid items={similarMvs} onSelect={onOpenMv} />
         </section>
+      )}
+      </div>
+
+      {similarMvs.length > 0 && (
+        <aside className="hidden xl:block space-y-3 min-w-0">
+          <h2 className="text-sm font-semibold text-[var(--am-text-primary)] px-0.5">
+            相关推荐
+          </h2>
+          <div className="space-y-2.5">
+            {similarMvs.map((mv) => {
+              const cover = normalizeImgUrl(mv.cover ?? mv.imgurl16v9 ?? mv.imgurl, '320y180')
+              const artist = mv.artistName ?? mv.artists?.map((a) => a.name).join(' / ') ?? ''
+              return (
+                <button
+                  key={mv.id}
+                  type="button"
+                  onClick={() => onOpenMv(mv.id)}
+                  className="group w-full flex items-start gap-3 p-1.5 rounded-xl hover:bg-[var(--am-bg-surface-hover)] text-left transition cursor-pointer am-press"
+                >
+                  <div className="relative w-[152px] shrink-0 aspect-video rounded-lg overflow-hidden bg-[var(--am-bg-surface)] ring-1 ring-[var(--am-border)]">
+                    {cover && (
+                      <SmoothImage
+                        src={cover}
+                        alt={mv.name}
+                        thumbSize={240}
+                        wrapperClassName="w-full h-full"
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                    )}
+                    <div className="absolute inset-0 bg-black/0 group-hover:bg-black/25 transition flex items-center justify-center">
+                      <span className="w-7 h-7 rounded-full bg-[var(--am-accent)] text-[var(--am-accent-fg)] flex items-center justify-center opacity-0 group-hover:opacity-100 scale-90 group-hover:scale-100 transition shadow">
+                        <Play className="w-3 h-3 fill-current ml-0.5" />
+                      </span>
+                    </div>
+                    {mv.playCount !== undefined && (
+                      <span className="absolute top-1.5 right-1.5 px-1 py-0.5 rounded bg-black/60 text-[10px] leading-none text-white tabular-nums">
+                        {mv.playCount >= 10000 ? `${(mv.playCount / 10000).toFixed(1)}万` : mv.playCount}
+                      </span>
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1 pt-0.5 space-y-1">
+                    <div className="text-[13px] font-medium text-[var(--am-text-primary)] leading-snug line-clamp-2">
+                      {mv.name}
+                    </div>
+                    {artist && (
+                      <div className="text-xs text-[var(--am-text-muted)] truncate">
+                        {artist}
+                      </div>
+                    )}
+                  </div>
+                </button>
+              )
+            })}
+          </div>
+        </aside>
       )}
     </div>
   )
