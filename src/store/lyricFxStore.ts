@@ -63,16 +63,19 @@ function writeStoredBag(bag: string[]): void {
 interface LyricFxState {
   mode: LyricFxMode
   syncCoverColors: boolean
+  variantSeed: number
   shuffleBag: string[]
   lastRandomId: string | null
   setMode: (mode: LyricFxMode) => void
   setSyncCoverColors: (enabled: boolean) => void
+  nextVariant: () => void
   drawRandomMode: (avoidId?: string | null) => string
 }
 
 export const useLyricFxStore = create<LyricFxState>((set, get) => ({
   mode: readStoredMode(),
   syncCoverColors: readStoredSyncCover(),
+  variantSeed: 0,
   shuffleBag: readStoredBag(),
   lastRandomId: null,
   setMode: (mode) => {
@@ -82,7 +85,7 @@ export const useLyricFxStore = create<LyricFxState>((set, get) => ({
     } catch {
       // ignore storage errors
     }
-    set({ mode: normalized })
+    set({ mode: normalized, variantSeed: 0 })
   },
   setSyncCoverColors: (enabled) => {
     try {
@@ -91,6 +94,17 @@ export const useLyricFxStore = create<LyricFxState>((set, get) => ({
       // ignore storage errors
     }
     set({ syncCoverColors: enabled })
+  },
+  nextVariant: () => {
+    try {
+      localStorage.setItem(SYNC_COVER_STORAGE_KEY, 'false')
+    } catch {
+      // ignore storage errors
+    }
+    set((state) => {
+      const next = ((state.variantSeed + 0x9e3779b1) >>> 0) || 1
+      return { variantSeed: next, syncCoverColors: false }
+    })
   },
   drawRandomMode: (avoidId) => {
     const { shuffleBag, lastRandomId } = get()

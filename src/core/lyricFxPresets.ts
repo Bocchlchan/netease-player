@@ -1,19 +1,39 @@
-export type FxEngine =
-  | 'kaleidoscope'
-  | 'melt'
-  | 'plasma'
-  | 'aurora'
-  | 'tunnel'
-  | 'voronoi'
-  | 'waveform'
-  | 'caustics'
-  | 'nebula'
-  | 'matrix'
-  | 'metaball'
-  | 'marble'
-  | 'rays'
-  | 'silk'
-  | 'bokeh'
+import { FX_EXTRA_PRESETS } from './lyricFxExtra'
+import { getLabEngineSpec, LAB_ENGINE_IDS, LAB_GROUPS } from './shaderLab'
+
+export const CORE_FX_ENGINES = [
+  'kaleidoscope',
+  'melt',
+  'plasma',
+  'aurora',
+  'tunnel',
+  'voronoi',
+  'waveform',
+  'caustics',
+  'nebula',
+  'matrix',
+  'metaball',
+  'marble',
+  'rays',
+  'silk',
+  'bokeh',
+  'moire',
+  'fractal',
+  'hypergrid',
+  'ferro',
+  'warp',
+  'gyroid',
+  'singularity',
+  'prismcube',
+  'protean',
+  'truchet',
+] as const
+
+export type CoreFxEngine = (typeof CORE_FX_ENGINES)[number]
+
+export type FxEngine = CoreFxEngine | `lab_${string}`
+
+export const ALL_FX_ENGINES: readonly FxEngine[] = [...CORE_FX_ENGINES, ...LAB_ENGINE_IDS]
 
 export interface FxPreset {
   id: string
@@ -43,6 +63,17 @@ export const FX_GROUPS: readonly string[] = [
   '圣光辐射',
   '丝绸波浪',
   '光斑浮游',
+  '莫尔迷宫',
+  '曼德拉分形',
+  '超维褶皱',
+  '彩虹铁磁',
+  '迷幻漩涡',
+  '陀螺虫洞',
+  '奇点视界',
+  '无限镜塔',
+  '极幻云渊',
+  '碎镜回路',
+  ...LAB_GROUPS,
 ]
 
 export const FX_PRESETS: readonly FxPreset[] = [
@@ -145,6 +176,67 @@ export const FX_PRESETS: readonly FxPreset[] = [
   { id: 'bok_snow', label: '暖冬雪光', group: '光斑浮游', engine: 'bokeh', c0: [0.04, 0.03, 0.04], c1: [1.0, 0.85, 0.60], c2: [1.0, 0.95, 0.90], c3: [0.90, 0.55, 0.55], params: [5.5, 0.7, 0.35, 0] },
   { id: 'bok_dream', label: '梦幻泡影', group: '光斑浮游', engine: 'bokeh', c0: [0.04, 0.02, 0.08], c1: [0.70, 0.40, 1.0], c2: [0.40, 0.80, 1.0], c3: [1.0, 0.60, 0.90], params: [4.0, 1.0, 0.6, 0] },
   { id: 'bok_firefly', label: '萤火之森', group: '光斑浮游', engine: 'bokeh', c0: [0.01, 0.04, 0.02], c1: [0.70, 1.0, 0.30], c2: [0.90, 1.0, 0.60], c3: [0.40, 0.90, 0.50], params: [6.0, 0.55, 0.4, 0] },
+
+  // 16. 莫尔迷宫 (p0: freq, p1: speed, p2: angleSpread, p3: chromaShift)
+  { id: 'moi_acid', label: '酸蚀莫尔', group: '莫尔迷宫', engine: 'moire', c0: [0.50, 0.48, 0.50], c1: [0.48, 0.48, 0.48], c2: [0.00, 0.33, 0.67], c3: [1.0, 0.96, 0.85], params: [30, 0.85, 0.95, 0.22] },
+  { id: 'moi_violet', label: '紫电干涉', group: '莫尔迷宫', engine: 'moire', c0: [0.42, 0.26, 0.58], c1: [0.50, 0.42, 0.44], c2: [0.68, 0.22, 0.52], c3: [0.70, 0.95, 1.0], params: [36, 1.05, 1.25, 0.28] },
+  { id: 'moi_crimson', label: '赤焰波纹', group: '莫尔迷宫', engine: 'moire', c0: [0.58, 0.20, 0.24], c1: [0.42, 0.34, 0.28], c2: [0.02, 0.14, 0.42], c3: [1.0, 0.82, 0.45], params: [26, 0.72, 0.75, 0.20] },
+  { id: 'moi_opart', label: '赛博迷阵', group: '莫尔迷宫', engine: 'moire', c0: [0.22, 0.46, 0.56], c1: [0.52, 0.46, 0.46], c2: [0.48, 0.82, 0.16], c3: [1.0, 0.55, 0.95], params: [42, 1.15, 1.55, 0.32] },
+
+  // 17. 曼德拉分形 (p0: zoom, p1: speed, p2: orbitRadius, p3: foldSegments)
+  { id: 'frc_julia', label: '朱利亚幻境', group: '曼德拉分形', engine: 'fractal', c0: [0.50, 0.46, 0.52], c1: [0.48, 0.48, 0.46], c2: [0.05, 0.38, 0.72], c3: [1.0, 0.95, 1.0], params: [2.2, 0.48, 0.788, 0] },
+  { id: 'frc_gold', label: '黄金螺旋', group: '曼德拉分形', engine: 'fractal', c0: [0.54, 0.34, 0.18], c1: [0.46, 0.38, 0.28], c2: [0.00, 0.12, 0.30], c3: [1.0, 0.90, 0.55], params: [1.95, 0.36, 0.74, 0] },
+  { id: 'frc_toxic', label: '毒液分形', group: '曼德拉分形', engine: 'fractal', c0: [0.22, 0.52, 0.34], c1: [0.46, 0.48, 0.44], c2: [0.30, 0.62, 0.92], c3: [0.85, 1.0, 0.35], params: [2.35, 0.58, 0.77, 6] },
+  { id: 'frc_lotus', label: '涅槃莲界', group: '曼德拉分形', engine: 'fractal', c0: [0.52, 0.30, 0.48], c1: [0.48, 0.46, 0.48], c2: [0.80, 0.15, 0.48], c3: [1.0, 0.85, 0.92], params: [2.05, 0.42, 0.76, 8] },
+
+  // 18. 超维褶皱 (p0: scale, p1: foldOffset, p2: speed, p3: twistAngle)
+  { id: 'hyp_dmt', label: 'DMT超空间', group: '超维褶皱', engine: 'hypergrid', c0: [0.50, 0.46, 0.50], c1: [0.48, 0.48, 0.48], c2: [0.00, 0.33, 0.67], c3: [1.0, 0.98, 0.85], params: [1.45, 0.72, 0.62, 0.55] },
+  { id: 'hyp_temple', label: '霓虹神殿', group: '超维褶皱', engine: 'hypergrid', c0: [0.48, 0.24, 0.54], c1: [0.48, 0.42, 0.46], c2: [0.76, 0.14, 0.48], c3: [0.40, 1.0, 0.95], params: [1.65, 0.64, 0.48, 0.35] },
+  { id: 'hyp_chrome', label: '铬银棱面', group: '超维褶皱', engine: 'hypergrid', c0: [0.36, 0.42, 0.52], c1: [0.44, 0.46, 0.48], c2: [0.42, 0.58, 0.82], c3: [1.0, 1.0, 1.0], params: [1.30, 0.80, 0.52, 0.78] },
+  { id: 'hyp_hive', label: '幻紫虫巢', group: '超维褶皱', engine: 'hypergrid', c0: [0.40, 0.26, 0.56], c1: [0.50, 0.40, 0.44], c2: [0.62, 0.34, 0.08], c3: [1.0, 0.55, 0.88], params: [1.85, 0.58, 0.74, 1.05] },
+
+  // 19. 彩虹铁磁 (p0: waveFreq, p1: speed, p2: bumpHeight, p3: tintMix)
+  { id: 'fer_mercury', label: '液态汞虹', group: '彩虹铁磁', engine: 'ferro', c0: [0.03, 0.03, 0.05], c1: [0.95, 0.32, 0.85], c2: [0.22, 0.92, 1.0], c3: [1.0, 0.86, 0.35], params: [5.5, 0.75, 2.2, 0.28] },
+  { id: 'fer_oil', label: '油膜迷幻', group: '彩虹铁磁', engine: 'ferro', c0: [0.02, 0.02, 0.04], c1: [0.35, 0.95, 0.62], c2: [0.65, 0.28, 1.0], c3: [1.0, 0.42, 0.32], params: [6.8, 0.62, 2.6, 0.12] },
+  { id: 'fer_foil', label: '棱光锡箔', group: '彩虹铁磁', engine: 'ferro', c0: [0.04, 0.04, 0.06], c1: [0.75, 0.88, 1.0], c2: [1.0, 0.68, 0.92], c3: [0.62, 1.0, 0.92], params: [4.4, 0.52, 1.9, 0.45] },
+  { id: 'fer_molten', label: '炽热霓虹汞', group: '彩虹铁磁', engine: 'ferro', c0: [0.05, 0.015, 0.02], c1: [1.0, 0.22, 0.42], c2: [1.0, 0.72, 0.18], c3: [0.45, 0.95, 1.0], params: [6.0, 0.92, 2.8, 0.42] },
+
+  // 20. 迷幻漩涡 (p0: arms, p1: twist, p2: speed, p3: waveAmp)
+  { id: 'wrp_acid', label: '迷幻漩涡', group: '迷幻漩涡', engine: 'warp', c0: [0.50, 0.48, 0.50], c1: [0.48, 0.48, 0.48], c2: [0.00, 0.33, 0.67], c3: [1.0, 0.98, 0.9], params: [6, 3.2, 0.68, 1.6] },
+  { id: 'wrp_rave', label: '荧光迷途', group: '迷幻漩涡', engine: 'warp', c0: [0.28, 0.48, 0.56], c1: [0.50, 0.48, 0.46], c2: [0.45, 0.78, 0.12], c3: [1.0, 0.35, 0.85], params: [8, 4.4, 0.92, 2.2] },
+  { id: 'wrp_candy', label: '糖果旋风', group: '迷幻漩涡', engine: 'warp', c0: [0.56, 0.36, 0.54], c1: [0.44, 0.44, 0.46], c2: [0.88, 0.22, 0.58], c3: [0.65, 1.0, 0.96], params: [5, 2.6, 0.56, 1.3] },
+  { id: 'wrp_pupil', label: '黑洞幻瞳', group: '迷幻漩涡', engine: 'warp', c0: [0.42, 0.18, 0.36], c1: [0.48, 0.38, 0.32], c2: [0.02, 0.20, 0.56], c3: [1.0, 0.78, 0.32], params: [10, 5.2, 0.78, 1.9] },
+
+  // 21. 陀螺虫洞 (p0: speed, p1: gyroidScale, p2: carveRadius, p3: glow)
+  { id: 'gyr_cyber', label: '霓虹陀螺穴', group: '陀螺虫洞', engine: 'gyroid', c0: [0.46, 0.44, 0.52], c1: [0.50, 0.46, 0.48], c2: [0.00, 0.33, 0.67], c3: [0.95, 0.98, 1.0], params: [1.15, 2.35, 1.55, 0.95] },
+  { id: 'gyr_magma', label: '熔岩菌窟', group: '陀螺虫洞', engine: 'gyroid', c0: [0.55, 0.20, 0.12], c1: [0.45, 0.34, 0.18], c2: [0.00, 0.10, 0.28], c3: [1.0, 0.88, 0.42], params: [0.90, 2.65, 1.48, 1.05] },
+  { id: 'gyr_coral', label: '幽蓝珊瑚洞', group: '陀螺虫洞', engine: 'gyroid', c0: [0.18, 0.46, 0.58], c1: [0.40, 0.46, 0.44], c2: [0.46, 0.68, 0.84], c3: [0.65, 1.0, 0.98], params: [0.80, 2.15, 1.68, 0.90] },
+  { id: 'gyr_gold', label: '黄金圣骸窟', group: '陀螺虫洞', engine: 'gyroid', c0: [0.52, 0.36, 0.20], c1: [0.46, 0.38, 0.32], c2: [0.04, 0.16, 0.40], c3: [1.0, 0.94, 0.72], params: [0.75, 2.45, 1.58, 0.92] },
+
+  // 22. 奇点视界 (p0: tilt, p1: gravityMass, p2: diskSpin, p3: diskRadius)
+  { id: 'sng_gargantua', label: '卡冈图雅', group: '奇点视界', engine: 'singularity', c0: [0.02, 0.015, 0.03], c1: [1.0, 0.56, 0.18], c2: [0.92, 0.18, 0.08], c3: [1.0, 0.94, 0.74], params: [0.22, 1.38, 0.68, 3.25] },
+  { id: 'sng_neon', label: '霓虹奇点', group: '奇点视界', engine: 'singularity', c0: [0.02, 0.01, 0.05], c1: [0.98, 0.22, 0.78], c2: [0.22, 0.55, 1.0], c3: [0.62, 1.0, 0.98], params: [0.28, 1.42, 0.82, 3.40] },
+  { id: 'sng_cryo', label: '冰蓝视界', group: '奇点视界', engine: 'singularity', c0: [0.01, 0.02, 0.05], c1: [0.28, 0.78, 1.0], c2: [0.16, 0.32, 0.95], c3: [0.92, 0.98, 1.0], params: [0.19, 1.34, 0.58, 3.15] },
+  { id: 'sng_void', label: '紫曜吞星', group: '奇点视界', engine: 'singularity', c0: [0.025, 0.01, 0.04], c1: [0.76, 0.26, 1.0], c2: [0.98, 0.28, 0.45], c3: [1.0, 0.84, 0.96], params: [0.25, 1.45, 0.74, 3.50] },
+
+  // 23. 无限镜塔 (p0: speed, p1: cellSize, p2: corridorTwist, p3: glow)
+  { id: 'prc_core', label: '超维晶廊', group: '无限镜塔', engine: 'prismcube', c0: [0.46, 0.44, 0.50], c1: [0.50, 0.46, 0.48], c2: [0.00, 0.33, 0.67], c3: [1.0, 0.98, 1.0], params: [1.15, 2.35, 0.14, 0.95] },
+  { id: 'prc_cathedral', label: '赛博圣堂', group: '无限镜塔', engine: 'prismcube', c0: [0.48, 0.22, 0.52], c1: [0.48, 0.42, 0.48], c2: [0.78, 0.16, 0.50], c3: [0.42, 1.0, 0.96], params: [0.95, 2.55, 0.08, 1.00] },
+  { id: 'prc_emerald', label: '翡翠矩阵', group: '无限镜塔', engine: 'prismcube', c0: [0.18, 0.50, 0.38], c1: [0.42, 0.48, 0.42], c2: [0.28, 0.60, 0.85], c3: [0.85, 1.0, 0.72], params: [1.30, 2.20, 0.20, 0.92] },
+  { id: 'prc_reactor', label: '赤红反应堆', group: '无限镜塔', engine: 'prismcube', c0: [0.58, 0.20, 0.24], c1: [0.42, 0.36, 0.28], c2: [0.02, 0.12, 0.34], c3: [1.0, 0.86, 0.42], params: [1.45, 2.10, 0.26, 1.05] },
+
+  // 24. 极幻云渊 (p0: speed, p1: freq, p2: density, p3: lightningAmt)
+  { id: 'prt_storm', label: '雷暴云渊', group: '极幻云渊', engine: 'protean', c0: [0.02, 0.025, 0.06], c1: [0.28, 0.46, 0.98], c2: [0.82, 0.24, 0.95], c3: [0.78, 0.96, 1.0], params: [0.75, 1.05, 1.45, 0.75] },
+  { id: 'prt_ember', label: '火烧天穹', group: '极幻云渊', engine: 'protean', c0: [0.06, 0.015, 0.02], c1: [1.0, 0.28, 0.18], c2: [1.0, 0.68, 0.20], c3: [1.0, 0.95, 0.68], params: [0.62, 1.15, 1.55, 0.62] },
+  { id: 'prt_prism', label: '极光幻雾', group: '极幻云渊', engine: 'protean', c0: [0.015, 0.03, 0.05], c1: [0.18, 0.92, 0.78], c2: [0.68, 0.32, 1.0], c3: [1.0, 0.72, 0.94], params: [0.68, 0.98, 1.38, 0.55] },
+  { id: 'prt_violet', label: '幽紫星岚', group: '极幻云渊', engine: 'protean', c0: [0.03, 0.015, 0.06], c1: [0.62, 0.24, 1.0], c2: [0.98, 0.28, 0.66], c3: [0.85, 0.88, 1.0], params: [0.82, 1.12, 1.48, 0.85] },
+
+  // 25. 碎镜回路 (p0: scale, p1: speed, p2: tubeSharpness, p3: rotSpeed)
+  { id: 'tru_neon', label: '流光回路', group: '碎镜回路', engine: 'truchet', c0: [0.48, 0.46, 0.52], c1: [0.50, 0.46, 0.48], c2: [0.00, 0.33, 0.67], c3: [1.0, 0.98, 1.0], params: [3.2, 0.72, 20.0, 0.08] },
+  { id: 'tru_acid', label: '毒酸电路', group: '碎镜回路', engine: 'truchet', c0: [0.24, 0.52, 0.36], c1: [0.46, 0.48, 0.44], c2: [0.34, 0.68, 0.14], c3: [0.92, 1.0, 0.35], params: [3.8, 0.88, 22.0, 0.12] },
+  { id: 'tru_glass', label: '琉璃拼图', group: '碎镜回路', engine: 'truchet', c0: [0.32, 0.46, 0.58], c1: [0.44, 0.46, 0.48], c2: [0.48, 0.72, 0.92], c3: [1.0, 0.92, 0.98], params: [2.8, 0.58, 18.0, 0.05] },
+  { id: 'tru_rune', label: '绯金符文', group: '碎镜回路', engine: 'truchet', c0: [0.54, 0.24, 0.22], c1: [0.46, 0.38, 0.30], c2: [0.02, 0.14, 0.36], c3: [1.0, 0.88, 0.48], params: [3.5, 0.65, 21.0, 0.07] },
+  ...FX_EXTRA_PRESETS,
 ]
 
 export const FX_PRESET_MAP: ReadonlyMap<string, FxPreset> = new Map(
@@ -242,7 +334,32 @@ export function mapCoverPaletteToEngineUniforms(
   const p2 = normalizeRgb(palette[2], [35, 90, 190])
   const p3 = normalizeRgb(palette[3], [220, 80, 110])
 
-  if (engine === 'kaleidoscope' || engine === 'plasma' || engine === 'tunnel' || engine === 'voronoi') {
+  const labSpec = getLabEngineSpec(engine)
+  if (labSpec) {
+    if (labSpec.kind === 'cos') {
+      let a = liftRgb(p0, 0.38, 0.72)
+      let b = liftRgb(p1, 0.30, 0.66)
+      const spread = Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]))
+      if (spread < 0.14) {
+        a = liftRgb(p0, 0.56, 0.80)
+        b = scaleRgb(p0, 0.32, 0.42)
+      }
+      return {
+        c0: mixRgb(a, b, 0.5),
+        c1: [(a[0] - b[0]) * 0.5, (a[1] - b[1]) * 0.5, (a[2] - b[2]) * 0.5],
+        c2: [0, 0, 0],
+        c3: mixRgb(liftRgb(p2, 0.55, 0.88), [1, 1, 1], 0.35),
+      }
+    }
+    return {
+      c0: scaleRgb(p0, 0.10, 0.12),
+      c1: liftRgb(p0, 0.46, 0.88),
+      c2: liftRgb(p1, 0.44, 0.86),
+      c3: mixRgb(liftRgb(p2, 0.56, 0.92), [1, 1, 1], 0.25),
+    }
+  }
+
+  if (engine === 'kaleidoscope' || engine === 'plasma' || engine === 'tunnel' || engine === 'voronoi' || engine === 'moire' || engine === 'fractal' || engine === 'hypergrid' || engine === 'warp' || engine === 'gyroid' || engine === 'prismcube' || engine === 'truchet') {
     let a = liftRgb(p0, 0.38, 0.72)
     let b = liftRgb(p1, 0.30, 0.66)
     const spread = Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]))
@@ -296,7 +413,7 @@ export function mapCoverPaletteToEngineUniforms(
     }
   }
 
-  if (engine === 'metaball' || engine === 'marble' || engine === 'rays' || engine === 'silk' || engine === 'bokeh') {
+  if (engine === 'metaball' || engine === 'marble' || engine === 'rays' || engine === 'silk' || engine === 'bokeh' || engine === 'ferro' || engine === 'singularity' || engine === 'protean') {
     return {
       c0: scaleRgb(p0, 0.10, 0.12),
       c1: liftRgb(p0, 0.46, 0.88),

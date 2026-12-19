@@ -30,10 +30,18 @@ const { findDuplicateSongs, formatPlaylistExport } = await server.ssrLoadModule(
 const { buildSongUrlParams, getMvSource } = await server.ssrLoadModule('/src/api/catalog.ts')
 const { parseNeteaseSongId } = await server.ssrLoadModule('/src/core/cloudMatch.ts')
 const {
+  ALL_FX_ENGINES,
+  CORE_FX_ENGINES,
+  FX_GROUPS,
   FX_PRESETS,
   drawNextFromShuffleBag,
   mapCoverPaletteToEngineUniforms,
 } = await server.ssrLoadModule('/src/core/lyricFxPresets.ts')
+const {
+  LAB_ENGINE_IDS,
+  buildLabFragSource,
+  generateRandomVariant,
+} = await server.ssrLoadModule('/src/core/shaderLab.ts')
 const { resolveMvVolume, useMvStore } = await server.ssrLoadModule('/src/store/mvStore.ts')
 const { parseLrcWithTranslation } = await server.ssrLoadModule('/src/core/lyricParser.ts')
 const { useLyricFxStore } = await server.ssrLoadModule('/src/store/lyricFxStore.ts')
@@ -179,23 +187,36 @@ test('useLyricFxStore defaults to off, persists mode, and draws without repeatin
   assert.equal(useLyricFxStore.getState().syncCoverColors, false)
   assert.equal(storageMap.get('netease_player_lyric_fx_sync_cover'), 'false')
   useLyricFxStore.getState().setSyncCoverColors(true)
+  useLyricFxStore.getState().nextVariant()
+  assert.equal(useLyricFxStore.getState().variantSeed > 0, true)
+  assert.equal(useLyricFxStore.getState().syncCoverColors, false)
+  const seed1 = useLyricFxStore.getState().variantSeed
+  useLyricFxStore.getState().nextVariant()
+  assert.notEqual(useLyricFxStore.getState().variantSeed, seed1)
   useLyricFxStore.getState().setMode('off')
+  assert.equal(useLyricFxStore.getState().variantSeed, 0)
   assert.equal(storageMap.get('netease_player_lyric_fx'), 'off')
 })
 
-test('mapCoverPaletteToEngineUniforms adapts cover colors cleanly across all 15 engines', () => {
+test('mapCoverPaletteToEngineUniforms adapts cover colors cleanly across all 200 engines', () => {
+  assert.equal(CORE_FX_ENGINES.length, 25)
+  assert.equal(LAB_ENGINE_IDS.length, 175)
+  assert.equal(ALL_FX_ENGINES.length, 200)
+  assert.equal(new Set(ALL_FX_ENGINES).size, 200)
+
+  const labSources = new Set(
+    LAB_ENGINE_IDS.map((id) => buildLabFragSource(id, 'precision mediump float;', '')),
+  )
+  assert.equal(labSources.has(null), false)
+  assert.equal(labSources.size, 175)
+
   const palette = [
     [220, 48, 86],
     [40, 140, 230],
     [240, 180, 70],
     [80, 210, 175],
   ]
-  const engines = [
-    'kaleidoscope', 'melt', 'plasma', 'aurora', 'tunnel',
-    'voronoi', 'waveform', 'caustics', 'nebula', 'matrix',
-    'metaball', 'marble', 'rays', 'silk', 'bokeh',
-  ]
-  for (const engine of engines) {
+  for (const engine of ALL_FX_ENGINES) {
     const out = mapCoverPaletteToEngineUniforms(engine, palette)
     for (const key of ['c0', 'c1', 'c2', 'c3']) {
       assert.equal(out[key].length, 3)
@@ -223,15 +244,50 @@ test('mapCoverPaletteToEngineUniforms adapts cover colors cleanly across all 15 
   assert.equal(Math.max(...cau.c3) <= 0.53, true)
 })
 
-test('FX_PRESETS has 70 unique effects and shuffle bag visits all 70 before repeating', () => {
-  assert.equal(FX_PRESETS.length, 70)
-  const uniqueIds = new Set(FX_PRESETS.map((p) => p.id))
-  assert.equal(uniqueIds.size, 70)
+test('FX_PRESETS has 896 globally unique effects covering all 200 GLSL engines and shuffle bag cycles cleanly', () => {
+  assert.equal(FX_GROUPS.length, 32)
+  assert.equal(FX_PRESETS.length, 896)
+  assert.equal(new Set(FX_PRESETS.map((p) => p.id)).size, 896)
+  assert.equal(new Set(FX_PRESETS.map((p) => p.label)).size, 896)
+  assert.equal(new Set(FX_PRESETS.map((p) => p.engine)).size, 200)
+  assert.equal(
+    new Set(FX_PRESETS.map((p) => `${p.engine}|${p.params.join(',')}`)).size,
+    896,
+  )
+  assert.equal(
+    new Set(
+      FX_PRESETS.map((p) => `${p.engine}|${p.c0.join(',')}|${p.c1.join(',')}|${p.c2.join(',')}|${p.c3.join(',')}`),
+    ).size,
+    896,
+  )
+  assert.equal(
+    new Set(
+      FX_PRESETS.map((p) => `${p.engine}|${p.c0.join(',')}|${p.c1.join(',')}|${p.params.join(',')}`),
+    ).size,
+    896,
+  )
+
+  const sampleLab = FX_PRESETS.find((p) => p.engine.startsWith('lab_'))
+  const sampleMatrix = FX_PRESETS.find((p) => p.engine === 'matrix')
+  assert.ok(sampleLab && sampleMatrix)
+  const v1 = generateRandomVariant(sampleLab, 101)
+  const v2 = generateRandomVariant(sampleLab, 202)
+  assert.notDeepEqual(v1.c1, v2.c1)
+  assert.notDeepEqual(v1.params, v2.params)
+  const vm = generateRandomVariant(sampleMatrix, 303)
+  assert.equal(vm.params[0], sampleMatrix.params[0])
+  assert.equal(vm.params[1], sampleMatrix.params[1])
+  for (const v of [v1, v2, vm]) {
+    for (const k of ['c0', 'c1', 'c2', 'c3']) {
+      for (const n of v[k]) assert.equal(Number.isFinite(n) && n >= -1 && n <= 1, true)
+    }
+    for (const n of v.params) assert.equal(Number.isFinite(n), true)
+  }
 
   let bag = []
   let lastId = null
   const seen = new Set()
-  for (let i = 0; i < 70; i++) {
+  for (let i = 0; i < 896; i++) {
     const res = drawNextFromShuffleBag(bag, lastId)
     assert.equal(seen.has(res.nextId), false, `duplicate before full cycle: ${res.nextId}`)
     assert.notEqual(res.nextId, lastId)
@@ -239,7 +295,7 @@ test('FX_PRESETS has 70 unique effects and shuffle bag visits all 70 before repe
     lastId = res.nextId
     bag = res.remainingBag
   }
-  assert.equal(seen.size, 70)
+  assert.equal(seen.size, 896)
   assert.equal(bag.length, 0)
 
   const boundary = drawNextFromShuffleBag(bag, lastId)

@@ -340,6 +340,7 @@ export function SettingsView({
   const setLyricFxMode = useLyricFxStore((s) => s.setMode)
   const syncFxCoverColors = useLyricFxStore((s) => s.syncCoverColors)
   const setSyncFxCoverColors = useLyricFxStore((s) => s.setSyncCoverColors)
+  const nextFxVariant = useLyricFxStore((s) => s.nextVariant)
   const automixEnabled = usePlayerStore((s) => s.automixEnabled)
   const mvMiniWindowEnabled = usePlayerStore((s) => s.mvMiniWindowEnabled)
   const autoScrapeLyricEnabled = usePlayerStore((s) => s.autoScrapeLyricEnabled)
@@ -1121,7 +1122,7 @@ export function SettingsView({
                         歌词背景特效
                       </div>
                       <div className="text-[11.5px] text-[var(--am-text-muted)] mt-0.5">
-                        随机切歌换，10s随机定时换
+                        200 引擎 · 896 预设 · 支持随机变体
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -1136,6 +1137,14 @@ export function SettingsView({
                         }`}
                       >
                         随封面配色
+                      </button>
+                      <button
+                        type="button"
+                        disabled={lyricFxMode === 'off'}
+                        onClick={() => nextFxVariant()}
+                        className="h-7 px-3 rounded-full text-xs font-medium border cursor-pointer transition-colors bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] border-[var(--am-border-subtle)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)] disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        随机变体
                       </button>
                       <span aria-hidden className="h-4 w-px bg-[var(--am-border-subtle)] mx-0.5" />
                       <button

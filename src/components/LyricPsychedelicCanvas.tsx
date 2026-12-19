@@ -8,6 +8,11 @@ import {
   type FxEngine,
   type FxPreset,
 } from '../core/lyricFxPresets'
+import {
+  buildLabFragSource,
+  generateRandomVariant,
+  type VariantUniforms,
+} from '../core/shaderLab'
 import { useLyricFxStore, type LyricFxMode } from '../store/lyricFxStore'
 import { useWebGLCanvas } from './useWebGLCanvas'
 
@@ -50,6 +55,8 @@ interface CompiledEngine {
 interface FxSlot {
   preset: FxPreset
   compiled: CompiledEngine
+  variantSeed: number
+  variant: VariantUniforms | null
 }
 
 interface RenderTarget {
@@ -62,6 +69,7 @@ interface RenderTarget {
 const SPEC_BINS = 32
 const MAX_CANVAS_W = 1920
 const MAX_CANVAS_H = 1080
+const MAX_ENGINE_CACHE = 16
 const FX_CROSSFADE_SEC = 1.4
 const COVER_CROSSFADE_SEC = 0.85
 
@@ -705,6 +713,618 @@ void main() {
 }
 `
 
+const MOIRE_FRAG = `
+${COMMON_UNIFORMS}
+vec3 acidPal(float t) {
+  return u_c0 + u_c1 * cos(6.2831853 * (t + u_c2));
+}
+float grating(vec2 p, float freq, float ang, float phase) {
+  float ca = cos(ang), sa = sin(ang);
+  vec2 rp = vec2(p.x * ca - p.y * sa, p.x * sa + p.y * ca);
+  float radial = length(rp + vec2(sin(phase * 0.7) * 0.24, cos(phase * 0.5) * 0.18));
+  return sin(radial * freq - phase * 2.2) * 0.6 + sin(rp.x * freq * 0.55 + phase) * 0.4;
+}
+void main() {
+  float aspect = u_res.x / max(u_res.y, 1.0);
+  vec2 p = (v_uv - 0.5) * vec2(aspect, 1.0);
+  float r = length(p);
+  float spec = texture2D(u_spec, vec2(clamp(r * 1.1, 0.0, 1.0), 0.5)).r;
+  float lens = 1.0 + u_bass * 0.22 * exp(-r * 2.0) + spec * 0.08;
+  p *= lens;
+  float freq = u_p0;
+  float spd = u_p1;
+  float spread = u_p2;
+  float t = u_time * spd;
+  float shift = u_p3 * (0.5 + u_bass * 1.8 + u_midHigh * 0.8);
+
+  float a1 = t * 0.35 + sin(t * 0.22) * 0.6;
+  float a2 = -t * 0.28 + cos(t * 0.19) * 0.8 + spread;
+  float a3 = t * 0.17 + spread * 1.7 + r * 0.85;
+
+  // RGB chromatic phase offset for genuine op-art acid shimmer.
+  vec3 w1 = vec3(
+    grating(p, freq, a1, t + shift),
+    grating(p, freq, a1, t),
+    grating(p, freq, a1, t - shift)
+  );
+  vec3 w2 = vec3(
+    grating(p, freq * 1.07, a2, -t * 0.9 - shift * 0.7),
+    grating(p, freq * 1.07, a2, -t * 0.9),
+    grating(p, freq * 1.07, a2, -t * 0.9 + shift * 0.7)
+  );
+  vec3 w3 = vec3(
+    grating(p, freq * 0.78, a3, t * 0.65 + shift * 0.5),
+    grating(p, freq * 0.78, a3, t * 0.65),
+    grating(p, freq * 0.78, a3, t * 0.65 - shift * 0.5)
+  );
+
+  vec3 interference = (w1 + w2) * 0.5 + w3 * 0.35;
+  vec3 ridges = pow(max(vec3(0.0), 1.0 - abs(interference) * 0.95), vec3(2.8));
+  float hueBase = dot(interference, vec3(0.333)) * 0.45 + r * 0.5 - u_time * 0.14 + u_midHigh * 0.45;
+  vec3 pal = acidPal(hueBase);
+  vec3 col = pal * (0.28 + 0.72 * ridges);
+  col += acidPal(hueBase + 0.35) * ridges * (0.35 + u_bass * 0.55 + spec * 0.35);
+  col += mix(u_c3, acidPal(u_time * 0.25), 0.4) * pow(max(0.0, 1.0 - abs(w1.g - w2.g)), 6.0) * 0.18;
+  col *= 0.38 + 0.62 * smoothstep(1.42, 0.16, r);
+  col = col / (vec3(1.0) + col * 0.78);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`
+
+const FRACTAL_FRAG = `
+${COMMON_UNIFORMS}
+vec3 fracPal(float t) {
+  return u_c0 + u_c1 * cos(6.2831853 * (t + u_c2));
+}
+void main() {
+  float aspect = u_res.x / max(u_res.y, 1.0);
+  vec2 p = (v_uv - 0.5) * vec2(aspect, 1.0) * u_p0;
+  float r0 = length(p);
+  float spec = texture2D(u_spec, vec2(clamp(r0 * 0.55, 0.0, 1.0), 0.5)).r;
+  float rot = u_time * 0.14 + sin(u_time * 0.23) * 0.28;
+  float cr = cos(rot), sr = sin(rot);
+  p = vec2(p.x * cr - p.y * sr, p.x * sr + p.y * cr);
+  if (u_p3 > 2.5) {
+    float a = atan(p.y, p.x);
+    float seg = 6.2831853 / u_p3;
+    a = abs(mod(a, seg) - seg * 0.5);
+    p = vec2(cos(a), sin(a)) * length(p);
+  }
+  float t = u_time * u_p1;
+  // Classic drifting Julia constants that stay rich and connected.
+  vec2 c = vec2(
+    u_p2 * cos(t * 0.7) + 0.11 * sin(t * 1.13) + u_bass * 0.035,
+    u_p2 * sin(t * 0.53) + 0.09 * cos(t * 0.89) - u_midHigh * 0.03
+  );
+  vec2 z = p;
+  float trap = 100.0;
+  float trapCross = 100.0;
+  float glow = 0.0;
+  float iter = 0.0;
+  for (int i = 0; i < 28; i++) {
+    z = vec2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + c;
+    float m2 = dot(z, z);
+    trap = min(trap, abs(length(z) - 0.65));
+    trapCross = min(trapCross, min(abs(z.x), abs(z.y)));
+    glow += exp(-m2 * 0.45) * 0.055;
+    if (m2 > 24.0) {
+      iter = float(i) - log2(max(log2(max(m2, 1.001)), 0.001));
+      break;
+    }
+    iter = float(i);
+  }
+  float fi = iter / 28.0;
+  float hue = fi * 1.35 + trap * 0.9 - u_time * 0.11 + u_midHigh * 0.35;
+  float filament = exp(-trapCross * (9.0 - u_bass * 2.5)) + exp(-trap * 11.0) * 0.75;
+  vec3 col = fracPal(hue) * (0.24 + glow * (0.95 + u_bass * 0.55));
+  col += fracPal(hue + 0.32) * filament * (0.55 + u_bass * 0.55 + spec * 0.45);
+  col += mix(u_c3, fracPal(hue + 0.55), 0.5) * pow(clamp(fi, 0.0, 1.0), 1.8) * (0.45 + spec * 0.45);
+  col *= 0.42 + 0.58 * smoothstep(2.4, 0.2, r0);
+  col = col / (vec3(1.0) + col * 0.72);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`
+
+const HYPERGRID_FRAG = `
+${COMMON_UNIFORMS}
+vec3 hyperPal(float t) {
+  return u_c0 + u_c1 * cos(6.2831853 * (t + u_c2));
+}
+void main() {
+  float aspect = u_res.x / max(u_res.y, 1.0);
+  vec2 uv = (v_uv - 0.5) * vec2(aspect, 1.0);
+  float r0 = length(uv);
+  float spec = texture2D(u_spec, vec2(clamp(r0 * 1.15, 0.0, 1.0), 0.5)).r;
+  float t = u_time * u_p2;
+  vec2 p = uv * u_p0 * (1.0 - u_bass * 0.14);
+  float rot0 = t * 0.18;
+  float c0 = cos(rot0), s0 = sin(rot0);
+  p = vec2(p.x * c0 - p.y * s0, p.x * s0 + p.y * c0);
+
+  vec3 col = vec3(0.0);
+  float fold = u_p1 + sin(t * 0.45) * 0.14 + u_bass * 0.08;
+  float twist = u_p3;
+  float cs = cos(twist + sin(t * 0.31) * 0.35);
+  float sn = sin(twist + sin(t * 0.31) * 0.35);
+
+  float minDist = 10.0;
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i);
+    p = abs(p) - fold;
+    float d2 = max(dot(p, p), 0.38);
+    p = (p / d2) * 0.88;
+    p = vec2(p.x * cs - p.y * sn, p.x * sn + p.y * cs);
+    p += vec2(sin(t * 0.37 + fi * 0.9), cos(t * 0.29 + fi * 1.1)) * 0.08;
+    float lp = length(p);
+    minDist = min(minDist, abs(lp - 0.92));
+    float arch = exp(-abs(sin(p.x * 1.45 + t * 0.7) * sin(p.y * 1.45 - t * 0.55)) * 7.5);
+    float ring = exp(-abs(lp - 0.88 - 0.28 * sin(t * 0.65 + fi * 1.4)) * 9.0);
+    float hue = fi * 0.22 + lp * 0.38 - t * 0.16 + u_midHigh * 0.4;
+    col += hyperPal(hue) * arch * (0.26 + fi * 0.05 + u_bass * 0.18);
+    col += mix(hyperPal(hue + 0.36), u_c3, 0.32) * ring * (0.42 + spec * 0.52 + u_bass * 0.24);
+  }
+  col += hyperPal(minDist * 1.8 - t * 0.2 + r0 * 0.5) * exp(-minDist * 10.0) * (0.42 + u_bass * 0.45);
+  col *= 0.44 + 0.56 * smoothstep(1.38, 0.15, r0);
+  col = col / (vec3(1.0) + col * 0.78);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`
+
+const FERRO_FRAG = `
+${COMMON_UNIFORMS}
+float ferroHeight(vec2 p, float t, float freq, float rip) {
+  float h = 0.0;
+  h += sin(p.x * freq + t * 1.2) * cos(p.y * freq * 0.92 - t * 0.9);
+  h += 0.6 * sin((p.x * 0.72 + p.y * 0.69) * freq * 1.55 - t * 1.45);
+  h += 0.45 * cos((p.x * -0.58 + p.y * 0.81) * freq * 2.05 + t * 1.15);
+  float r = sqrt(dot(p, p) + 0.012);
+  h += sin(r * (freq * 3.1) - t * 2.4) * (0.38 + rip);
+  return h;
+}
+vec3 thinFilm(float phase) {
+  // Soap-bubble / liquid-chrome rainbow interference modulated by palette hues.
+  vec3 spec = 0.5 + 0.5 * cos(6.2831853 * (phase + vec3(0.0, 0.33, 0.67)));
+  vec3 tint = mix(u_c1, u_c2, 0.5 + 0.5 * sin(phase * 3.14159));
+  tint = mix(tint, u_c3, 0.5 + 0.5 * cos(phase * 2.1 + 1.1));
+  return mix(spec, tint, u_p3);
+}
+void main() {
+  float aspect = u_res.x / max(u_res.y, 1.0);
+  vec2 p = (v_uv - 0.5) * vec2(aspect, 1.0);
+  float r = length(p);
+  float spec = texture2D(u_spec, vec2(clamp(r * 1.2, 0.0, 1.0), 0.5)).r;
+  float t = u_time * u_p1;
+  float freq = u_p0;
+  float rip = u_bass * 0.55 + spec * 0.35;
+  float eps = 0.015;
+  float h0 = ferroHeight(p, t, freq, rip);
+  float hx = ferroHeight(p + vec2(eps, 0.0), t, freq, rip);
+  float hy = ferroHeight(p + vec2(0.0, eps), t, freq, rip);
+  vec3 n = normalize(vec3((h0 - hx) * u_p2, (h0 - hy) * u_p2, 1.0));
+  vec3 viewDir = normalize(vec3(-p * 0.6, 1.0));
+  vec3 refl = reflect(-viewDir, n);
+  float fresnel = pow(1.0 - max(dot(n, viewDir), 0.0), 2.6);
+  float filmPhase = dot(n, viewDir) * 2.4 + h0 * 0.28 + refl.x * 0.45 - u_time * 0.14 + u_midHigh * 0.45;
+  vec3 irid = thinFilm(filmPhase);
+
+  vec3 l1 = normalize(vec3(sin(t * 0.65), cos(t * 0.5), 0.75));
+  vec3 l2 = normalize(vec3(-cos(t * 0.48), sin(t * 0.72), 0.68));
+  float s1 = pow(max(dot(refl, l1), 0.0), 18.0);
+  float s2 = pow(max(dot(refl, l2), 0.0), 14.0);
+  vec3 col = u_c0 + irid * (0.28 + 0.92 * fresnel) * (0.80 + u_bass * 0.42);
+  col += mix(u_c1, irid, 0.65) * s1 * (1.10 + spec * 0.75);
+  col += mix(u_c2, u_c3, 0.45) * s2 * (0.95 + u_bass * 0.55);
+  col *= 0.46 + 0.54 * smoothstep(1.42, 0.14, r);
+  col = col / (vec3(1.0) + col * 0.7);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`
+
+const WARP_FRAG = `
+${COMMON_UNIFORMS}
+vec3 warpPal(float t) {
+  return u_c0 + u_c1 * cos(6.2831853 * (t + u_c2));
+}
+float spiralPattern(float lr, float a, float t, float arms, float twist, float waveAmp) {
+  float ang = a * arms + lr * twist - t * 2.0;
+  float wave = sin(lr * 5.2 - t * 2.8 + sin(ang) * waveAmp);
+  float armsBand = sin(ang + sin(lr * 3.0 - t) * 1.1);
+  return wave * 0.55 + armsBand * 0.55;
+}
+void main() {
+  float aspect = u_res.x / max(u_res.y, 1.0);
+  vec2 p = (v_uv - 0.5) * vec2(aspect, 1.0);
+  float r = length(p);
+  float lr = log(max(r, 0.015));
+  float a = atan(p.y, p.x);
+  float symA = abs(mod(a / 6.2831853 + 0.5, 1.0) - 0.5) * 2.0;
+  float spec = texture2D(u_spec, vec2(symA, 0.5)).r;
+  float t = u_time * u_p2;
+  float arms = u_p0;
+  float twist = u_p1 + sin(t * 0.38) * 1.4 + u_bass * 0.75;
+  float waveAmp = u_p3 + spec * 0.85;
+  float lag = 0.09 + u_bass * 0.12 + u_midHigh * 0.08;
+
+  // RGB time-lag spiral creates unmistakable psychedelic trail separation.
+  float vR = spiralPattern(lr, a, t + lag, arms, twist, waveAmp);
+  float vG = spiralPattern(lr, a, t, arms, twist, waveAmp);
+  float vB = spiralPattern(lr, a, t - lag, arms, twist, waveAmp);
+  vec3 v = vec3(vR, vG, vB);
+  vec3 sharp = smoothstep(-0.35, 0.65, v);
+  vec3 glowEdge = exp(-abs(v) * 4.2);
+  float hue = (vG * 0.35 + lr * 0.28 + a / 6.2831853) - u_time * 0.12 + u_midHigh * 0.38;
+  vec3 col = warpPal(hue) * (0.20 + 0.58 * sharp);
+  col += mix(warpPal(hue + 0.28), u_c3, 0.25) * glowEdge * (0.48 + u_bass * 0.48 + spec * 0.32);
+  // Dark pulsing iris at center keeps lyrics calm and adds hypnosis depth.
+  float pupil = smoothstep(0.03, 0.17, r);
+  col *= pupil;
+  col += warpPal(u_time * 0.22 + 0.2) * exp(-abs(r - (0.09 + u_bass * 0.03)) * 34.0) * (0.55 + u_bass * 0.55);
+  col *= 0.42 + 0.58 * smoothstep(1.38, 0.18, r);
+  col = col / (vec3(1.0) + col * 0.76);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`
+
+const GYROID_FRAG = `
+${COMMON_UNIFORMS}
+vec3 gyrPal(float t) {
+  return u_c0 + u_c1 * cos(6.2831853 * (t + u_c2));
+}
+vec2 gyrPath(float z) {
+  return vec2(sin(z * 0.24) * 0.85, cos(z * 0.19) * 0.65);
+}
+float gyrField(vec3 p, float scale) {
+  p *= scale;
+  return dot(sin(p), cos(p.yzx));
+}
+float gyrMap(vec3 p, float scale, float carve) {
+  vec2 tunnel = p.xy - gyrPath(p.z);
+  float cyl = carve - length(tunnel);
+  float g = gyrField(p, scale) / max(scale, 0.2);
+  float g2 = gyrField(p * 1.9 + vec3(0.0, 0.0, u_time * 0.35), scale) * 0.16;
+  return max(cyl, -abs(g) * 0.55 + 0.16 + g2);
+}
+void main() {
+  float aspect = u_res.x / max(u_res.y, 1.0);
+  vec2 uv = (v_uv - 0.5) * vec2(aspect, 1.0);
+  float spec = texture2D(u_spec, vec2(clamp(length(uv) * 1.1, 0.0, 1.0), 0.5)).r;
+  float spd = u_p0;
+  float scale = u_p1;
+  float carve = u_p2 + u_bass * 0.22;
+  float glowAmt = u_p3;
+
+  float z0 = u_time * spd;
+  vec3 ro = vec3(gyrPath(z0), z0);
+  vec3 look = vec3(gyrPath(z0 + 1.8), z0 + 1.8);
+  vec3 fwd = normalize(look - ro);
+  vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), fwd));
+  vec3 up = cross(fwd, right);
+  float roll = sin(u_time * 0.22) * 0.35;
+  float cr = cos(roll), sr = sin(roll);
+  uv = vec2(uv.x * cr - uv.y * sr, uv.x * sr + uv.y * cr);
+  vec3 rd = normalize(fwd + uv.x * right * 1.15 + uv.y * up * 1.15);
+
+  float t = 0.0;
+  vec3 acc = vec3(0.0);
+  bool hit = false;
+  for (int i = 0; i < 36; i++) {
+    vec3 p = ro + rd * t;
+    float d = gyrMap(p, scale, carve);
+    float hue = t * 0.14 + p.z * 0.06 - u_time * 0.12 + u_midHigh * 0.4;
+    acc += gyrPal(hue) * (0.014 * glowAmt / (abs(d) + 0.045));
+    if (d < 0.008) {
+      hit = true;
+      break;
+    }
+    t += clamp(d * 0.65, 0.04, 0.45);
+    if (t > 14.0) break;
+  }
+
+  vec3 col = acc * (0.72 + u_bass * 0.35 + spec * 0.28);
+  if (hit) {
+    vec3 p = ro + rd * t;
+    float e = 0.015;
+    float d0 = gyrMap(p, scale, carve);
+    vec3 n = normalize(vec3(
+      gyrMap(p + vec3(e, 0.0, 0.0), scale, carve) - d0,
+      gyrMap(p + vec3(0.0, e, 0.0), scale, carve) - d0,
+      gyrMap(p + vec3(0.0, 0.0, e), scale, carve) - d0
+    ));
+    float fres = pow(1.0 - max(dot(n, -rd), 0.0), 3.0);
+    float rim = max(dot(reflect(rd, n), normalize(vec3(0.3, 0.6, 0.7))), 0.0);
+    float hue = p.z * 0.08 + dot(n, rd) * 0.4 - u_time * 0.1;
+    vec3 surf = gyrPal(hue) * (0.18 + fres * 0.95) + u_c3 * pow(rim, 14.0) * (0.55 + spec * 0.65);
+    float fog = exp(-t * 0.17);
+    col = mix(col * 0.85, surf + col * 0.55, fog);
+  }
+  col += gyrPal(u_time * 0.15 + 0.4) * exp(-t * 0.28) * 0.16;
+  col *= 0.46 + 0.54 * smoothstep(1.38, 0.14, length(uv));
+  col = col / (vec3(1.0) + col * 0.82);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`
+
+const SINGULARITY_FRAG = `
+${COMMON_UNIFORMS}
+float hash21(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+    mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),
+    f.y
+  );
+}
+float fbm2(vec2 p) {
+  float v = 0.0, a = 0.5;
+  for (int i = 0; i < 4; i++) {
+    v += a * vnoise(p);
+    p *= 2.04;
+    a *= 0.5;
+  }
+  return v;
+}
+vec3 diskColor(float temp, float streak, float doppler) {
+  vec3 c = mix(u_c2, u_c1, smoothstep(0.0, 0.65, temp));
+  c = mix(c, u_c3, smoothstep(0.45, 1.0, temp * 0.85 + streak * 0.45));
+  return c * (0.28 + streak * 1.15) * doppler;
+}
+void main() {
+  float aspect = u_res.x / max(u_res.y, 1.0);
+  vec2 uv = (v_uv - 0.5) * vec2(aspect, 1.0);
+  float roll = -0.22 + sin(u_time * 0.14) * 0.06;
+  float cr = cos(roll), sr = sin(roll);
+  vec2 p = vec2(uv.x * cr - uv.y * sr, uv.x * sr + uv.y * cr);
+
+  float rs = 0.175 + u_bass * 0.012;
+  float spin = u_p2;
+  float diskOuter = 0.58 * (u_p3 / 3.25) + u_bass * 0.06;
+  float r = length(p);
+  float a = atan(p.y, p.x);
+  float symA = abs(mod(a / 6.2831853 + 0.5, 1.0) - 0.5) * 2.0;
+  float spec = texture2D(u_spec, vec2(symA, 0.5)).r;
+
+  // Warped background starfield lensed radially outward around the event horizon.
+  vec2 lensUv = p * (1.0 - (rs * rs * 1.15) / max(r * r + 0.02, 0.02));
+  vec2 sg = floor(lensUv * 26.0), sf = fract(lensUv * 26.0) - 0.5;
+  float starRnd = hash21(sg);
+  vec3 col = u_c0 * (0.75 + 0.35 * smoothstep(0.9, 0.2, r));
+  if (starRnd > 0.94 && r > rs * 1.08) {
+    float tw = 0.55 + 0.45 * sin(u_time * (1.6 + starRnd * 3.0) + starRnd * 30.0);
+    col += mix(u_c3, vec3(1.0), 0.65) * exp(-length(sf) * 22.0) * tw * (0.75 + u_midHigh * 0.6);
+  }
+
+  // Relativistic Doppler beaming: left/approaching side burns brighter.
+  float doppler = clamp(0.72 + 0.52 * (-p.x / max(r, 0.12)), 0.32, 1.48);
+
+  // 1) Gravitationally lensed far-side disk arching OVER the top and UNDER the bottom of the black hole.
+  float archBase = rs * 1.14;
+  float archW = 0.085 + 0.095 * abs(sin(a));
+  float archDist = max(0.0, r - archBase);
+  float archBand = smoothstep(rs * 0.96, rs * 1.08, r) * exp(-archDist / max(archW, 0.05));
+  float archSwirl = fbm2(vec2(archDist * 14.0 - u_time * spin * 0.9, a * 3.2 - u_time * spin * 1.1));
+  float archStreaks = fbm2(vec2(archDist * 28.0, a * 6.0 - u_time * spin * 1.7));
+  float archTemp = clamp(1.0 - archDist / max(archW * 2.1, 0.1), 0.0, 1.0);
+  vec3 archCol = diskColor(archTemp, archSwirl * 0.65 + archStreaks * 0.55, doppler);
+  col += archCol * archBand * (0.78 + abs(sin(a)) * 0.55) * (0.85 + u_bass * 0.35 + spec * 0.32);
+
+  // 2) Pitch-black event horizon shadow sphere (hides rear half inside rs).
+  float shadow = 1.0 - smoothstep(rs - 0.014, rs + 0.014, r);
+  col *= 1.0 - shadow;
+
+  // 3) Foreground equatorial accretion disk sweeping cleanly across the front!
+  vec2 dp = vec2(p.x, p.y * (5.6 - u_p0 * 3.0));
+  float dr = length(dp);
+  float da = atan(dp.y, dp.x);
+  float diskMask = smoothstep(rs * 1.02, rs * 1.38, dr) * (1.0 - smoothstep(diskOuter * 0.55, diskOuter, dr));
+  float frontMask = smoothstep(-0.08, 0.03, -p.y) + (1.0 - shadow) * smoothstep(-0.03, 0.08, p.y);
+  frontMask = clamp(frontMask, 0.0, 1.0);
+  float dSwirl = fbm2(vec2(dr * 9.0 - u_time * spin * 0.75, da * 2.4 + dr * 7.0 - u_time * spin * 1.35));
+  float dStreaks = fbm2(vec2(dr * 22.0 + u_time * 0.3, da * 4.0 - u_time * spin * 2.1));
+  float dTemp = clamp(1.0 - (dr - rs) / max(diskOuter - rs, 0.15), 0.0, 1.0);
+  vec3 dCol = diskColor(dTemp, dSwirl * 0.6 + dStreaks * 0.65, doppler);
+  // Thin razor edge right at the front equator creates the iconic Interstellar glow bar.
+  float equatorGlow = exp(-abs(p.y) * 32.0) * smoothstep(rs * 0.92, rs * 1.25, abs(p.x)) * (1.0 - smoothstep(diskOuter * 0.5, diskOuter * 1.05, abs(p.x)));
+  col += dCol * diskMask * frontMask * (0.95 + u_bass * 0.38 + spec * 0.45);
+  col += mix(u_c1, u_c3, 0.72) * equatorGlow * doppler * (0.65 + u_bass * 0.45);
+
+  // 4) Razor-sharp Einstein photon ring hugging the black shadow edge.
+  float photonRing = exp(-abs(r - rs * 1.015) * 48.0);
+  col += mix(u_c1, u_c3, 0.75) * photonRing * (1.1 + u_bass * 0.55);
+
+  // Soft outer corona haze.
+  col += mix(u_c2, u_c1, 0.45) * exp(-max(r - rs, 0.0) * 5.2) * (1.0 - shadow) * 0.18;
+
+  col *= 0.48 + 0.52 * smoothstep(1.38, 0.16, r);
+  col = col / (vec3(1.0) + col * 0.72);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`
+
+const PRISMCUBE_FRAG = `
+${COMMON_UNIFORMS}
+vec3 prismPal(float t) {
+  return u_c0 + u_c1 * cos(6.2831853 * (t + u_c2));
+}
+float sdOcta(vec3 p, float s) {
+  p = abs(p);
+  return (p.x + p.y + p.z - s) * 0.57735027;
+}
+float sdBoxFrame(vec3 p, float b, float e) {
+  p = abs(p) - b;
+  vec3 q = abs(p + e) - e;
+  return min(min(
+    length(max(vec3(p.x, q.y, q.z), 0.0)) + min(max(p.x, max(q.y, q.z)), 0.0),
+    length(max(vec3(q.x, p.y, q.z), 0.0)) + min(max(q.x, max(p.y, q.z)), 0.0)),
+    length(max(vec3(q.x, q.y, p.z), 0.0)) + min(max(q.x, max(q.y, p.z)), 0.0));
+}
+mat2 rot2(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
+float prismMap(vec3 p, float cell, float twist, out float matId) {
+  p.xy *= rot2(p.z * twist + u_time * 0.14);
+  vec3 q = mod(p + cell * 0.5, cell) - cell * 0.5;
+  q.xz *= rot2(u_time * 0.65);
+  q.xy *= rot2(u_time * 0.48);
+  float oct = sdOcta(q, 0.34 + u_bass * 0.11);
+  float frame = sdBoxFrame(q, 0.58 + u_midHigh * 0.06, 0.025);
+  float ring = abs(length(q.xy) - (0.72 + u_bass * 0.08)) + abs(q.z) * 0.6 - 0.018;
+  float d = min(oct, min(frame, ring));
+  matId = d == oct ? 0.0 : (d == frame ? 1.0 : 2.0);
+  return d;
+}
+void main() {
+  float aspect = u_res.x / max(u_res.y, 1.0);
+  vec2 uv = (v_uv - 0.5) * vec2(aspect, 1.0);
+  float spec = texture2D(u_spec, vec2(clamp(length(uv) * 1.15, 0.0, 1.0), 0.5)).r;
+  float spd = u_p0;
+  float cell = u_p1;
+  float twist = u_p2;
+  float glowAmt = u_p3;
+
+  vec3 ro = vec3(0.0, 0.0, u_time * spd);
+  vec3 rd = normalize(vec3(uv * 1.18, 1.0));
+  float t = 0.25;
+  vec3 col = vec3(0.0);
+  float matId = 0.0;
+
+  // Crisp dark-space volumetric neon raymarching glow.
+  for (int i = 0; i < 36; i++) {
+    vec3 p = ro + rd * t;
+    float d = prismMap(p, cell, twist, matId);
+    float hue = t * 0.095 + p.z * 0.075 + matId * 0.32 - u_time * 0.16 + u_midHigh * 0.38;
+    float pulse = 0.85 + 0.45 * u_bass + spec * 0.4;
+    float fall = exp(-t * 0.16);
+    float energy = (0.0052 * glowAmt / (abs(d) + 0.014)) * fall * pulse;
+    col += (matId < 0.5 ? mix(prismPal(hue), u_c3, 0.3) : prismPal(hue)) * energy * energy * 3.8;
+    t += max(abs(d) * 0.72, 0.06);
+    if (t > 13.0) break;
+  }
+  col = col + u_c0 * 0.05;
+  col *= 0.45 + 0.55 * smoothstep(1.35, 0.14, length(uv));
+  col = col / (vec3(1.0) + col * 0.78);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`
+
+const PROTEAN_FRAG = `
+${COMMON_UNIFORMS}
+${NOISE_GLSL}
+float cloudMap(vec3 p, float t, float freq) {
+  vec2 q = p.xy * freq;
+  float z = p.z * 0.52 - t * 0.42;
+  float a = z * 0.45;
+  float c = cos(a), s = sin(a);
+  q = vec2(q.x * c - q.y * s, q.x * s + q.y * c);
+  float w = fbm(q + vec2(sin(z), cos(z)) * 0.9);
+  float w2 = fbm(q * 1.65 - vec2(z * 0.65, w * 1.4));
+  return smoothstep(0.22, 0.88, w * 0.8 + w2 * 0.9 + 0.15);
+}
+void main() {
+  float aspect = u_res.x / max(u_res.y, 1.0);
+  vec2 uv = (v_uv - 0.5) * vec2(aspect, 1.0);
+  float r0 = length(uv);
+  float spec = texture2D(u_spec, vec2(clamp(r0 * 1.05, 0.0, 1.0), 0.5)).r;
+  float spd = u_p0;
+  float freq = u_p1;
+  float densityMul = u_p2;
+  float boltAmt = u_p3;
+  float t = u_time * spd;
+
+  vec3 ro = vec3(sin(t * 0.2) * 0.35, cos(t * 0.16) * 0.28, t * 0.85);
+  vec3 rd = normalize(vec3(uv * 1.25, 1.0));
+  vec3 col = u_c0 * (0.45 + 0.55 * (1.0 - r0));
+  float trans = 1.0;
+
+  // High-contrast volumetric storm vortex: dark voids + blazing glowing cloud edges + lightning core.
+  for (int i = 0; i < 16; i++) {
+    float fi = float(i);
+    float d = 0.75 + fi * 0.26;
+    vec3 p = ro + rd * d;
+    float dens = cloudMap(p, t, freq) * densityMul;
+    if (dens < 0.01) continue;
+    float densLit = cloudMap(p + vec3(0.0, 0.18, 0.20), t, freq) * densityMul;
+    float shadow = clamp(1.0 - (densLit - dens) * 4.5, 0.08, 1.4);
+    float depthT = fi / 15.0;
+    vec3 tint = mix(u_c1, u_c2, clamp(depthT + 0.3 * sin(p.z * 0.7 + u_midHigh * 2.0), 0.0, 1.0));
+    float core = exp(-length(p.xy - ro.xy) * 2.6);
+    float rim = smoothstep(0.01, 0.22, dens) * exp(-dens * 1.8);
+    float flash = boltAmt * pow(max(0.0, sin(t * 3.5 + fi * 1.7) * sin(t * 2.1 + p.x * 2.8)), 9.0) * (0.35 + u_bass * 1.5);
+    vec3 sampleCol = tint * (0.14 + shadow * 0.88) + mix(tint, u_c3, 0.7) * (rim * 0.42 + core * 0.45 + flash * 1.45 + spec * 0.2);
+    float alpha = clamp(dens * 0.30, 0.0, 0.52);
+    col += trans * sampleCol * alpha * (0.9 + u_bass * 0.35);
+    trans *= 1.0 - alpha * 0.92;
+    if (trans < 0.05) break;
+  }
+  col += mix(u_c1, u_c3, 0.45) * exp(-r0 * 4.8) * (0.28 + u_bass * 0.38);
+  col *= 0.44 + 0.56 * smoothstep(1.38, 0.14, r0);
+  col = col / (vec3(1.0) + col * 0.78);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`
+
+const TRUCHET_FRAG = `
+${COMMON_UNIFORMS}
+float hash21(vec2 p) {
+  p = fract(p * vec2(234.34, 435.345));
+  p += dot(p, p + 34.23);
+  return fract(p.x * p.y);
+}
+vec3 truPal(float t) {
+  return u_c0 + u_c1 * cos(6.2831853 * (t + u_c2));
+}
+vec3 truchetLayer(vec2 uv, float scale, float t, float width, float packetSpd, float spec) {
+  vec2 g = uv * scale;
+  vec2 id = floor(g);
+  vec2 f = fract(g) - 0.5;
+  float h = hash21(id);
+  if (h < 0.5) f.x = -f.x;
+  vec2 c1 = f - vec2(0.5);
+  vec2 c2 = f + vec2(0.5);
+  bool pickFirst = length(c1) < length(c2);
+  vec2 c = pickFirst ? c1 : c2;
+  float d = abs(length(c) - 0.5);
+  float ang = atan(c.y, c.x);
+  float check = mod(id.x + id.y, 2.0) * 2.0 - 1.0;
+  float flow = sin(ang * 4.0 + t * packetSpd * check + h * 12.0);
+  float packet = pow(max(0.0, flow), 5.0);
+  float tube = exp(-d * (width - u_bass * 4.0));
+  float core = smoothstep(0.055 + u_bass * 0.015, 0.0, d);
+  float hue = dot(uv, vec2(0.45, 0.35)) + length(uv) * 0.42 - t * 0.14 + u_midHigh * 0.4;
+  vec3 tint = truPal(hue);
+  vec3 col = tint * tube * (0.55 + u_bass * 0.4 + spec * 0.35);
+  col += mix(tint, u_c3, 0.55) * core * (0.35 + packet * (0.95 + u_bass * 0.55));
+  return col;
+}
+void main() {
+  float aspect = u_res.x / max(u_res.y, 1.0);
+  vec2 uv = (v_uv - 0.5) * vec2(aspect, 1.0);
+  float r = length(uv);
+  float spec = texture2D(u_spec, vec2(clamp(r * 1.1, 0.0, 1.0), 0.5)).r;
+  float scale = u_p0;
+  float spd = u_p1;
+  float width = u_p2;
+  float rotSpd = u_p3;
+  float t = u_time * spd;
+
+  float a1 = u_time * rotSpd;
+  float c1 = cos(a1), s1 = sin(a1);
+  vec2 uv1 = vec2(uv.x * c1 - uv.y * s1, uv.x * s1 + uv.y * c1) + vec2(t * 0.18, t * 0.11);
+  float a2 = -u_time * rotSpd * 0.6 + 0.7;
+  float c2 = cos(a2), s2 = sin(a2);
+  vec2 uv2 = vec2(uv.x * c2 - uv.y * s2, uv.x * s2 + uv.y * c2) + vec2(-t * 0.12, t * 0.15);
+
+  vec3 col = truchetLayer(uv1, scale, t, width, 2.2, spec);
+  col += truchetLayer(uv2, scale * 1.75, -t * 0.85, width * 1.15, 2.8, spec) * 0.52;
+  col *= 0.44 + 0.56 * smoothstep(1.38, 0.15, r);
+  col = col / (vec3(1.0) + col * 0.78);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`
+
 function getEngineFragSource(engine: FxEngine): string {
   switch (engine) {
     case 'kaleidoscope':
@@ -737,6 +1357,30 @@ function getEngineFragSource(engine: FxEngine): string {
       return SILK_FRAG
     case 'bokeh':
       return BOKEH_FRAG
+    case 'moire':
+      return MOIRE_FRAG
+    case 'fractal':
+      return FRACTAL_FRAG
+    case 'hypergrid':
+      return HYPERGRID_FRAG
+    case 'ferro':
+      return FERRO_FRAG
+    case 'warp':
+      return WARP_FRAG
+    case 'gyroid':
+      return GYROID_FRAG
+    case 'singularity':
+      return SINGULARITY_FRAG
+    case 'prismcube':
+      return PRISMCUBE_FRAG
+    case 'protean':
+      return PROTEAN_FRAG
+    case 'truchet':
+      return TRUCHET_FRAG
+    default: {
+      const labSrc = buildLabFragSource(engine, COMMON_UNIFORMS, NOISE_GLSL)
+      return labSrc ?? KALEIDOSCOPE_FRAG
+    }
   }
 }
 
@@ -876,6 +1520,8 @@ export function LyricPsychedelicCanvas({
   const isPlayingRef = useRef(isPlaying)
   const activeRef = useRef(active)
   const syncCoverColorsRef = useRef(syncCoverColors)
+  const variantSeed = useLyricFxStore((s) => s.variantSeed)
+  const variantSeedRef = useRef(variantSeed)
   const onUnavailableRef = useRef(onUnavailable)
   const glRef = useRef<WebGLRenderingContext | null>(null)
   const coverPrevTexRef = useRef<WebGLTexture | null>(null)
@@ -903,6 +1549,11 @@ export function LyricPsychedelicCanvas({
     syncCoverColorsRef.current = syncCoverColors
     wakeLoopRef.current?.()
   }, [syncCoverColors])
+
+  useEffect(() => {
+    variantSeedRef.current = variantSeed
+    wakeLoopRef.current?.()
+  }, [variantSeed])
 
   useEffect(() => {
     onUnavailableRef.current = onUnavailable
@@ -966,9 +1617,24 @@ export function LyricPsychedelicCanvas({
 
     const getCompiledEngine = (engine: FxEngine): CompiledEngine | null => {
       const cached = engineCache.get(engine)
-      if (cached) return cached
+      if (cached) {
+        engineCache.delete(engine)
+        engineCache.set(engine, cached)
+        return cached
+      }
       const created = compileEngine(gl, vert, engine)
-      if (created) engineCache.set(engine, created)
+      if (!created) return null
+      if (engineCache.size >= MAX_ENGINE_CACHE) {
+        const pinnedA = activeSlot?.compiled.engine
+        const pinnedB = prevSlot?.compiled.engine
+        for (const [key, entry] of engineCache.entries()) {
+          if (key === pinnedA || key === pinnedB) continue
+          gl.deleteProgram(entry.program)
+          engineCache.delete(key)
+          if (engineCache.size < MAX_ENGINE_CACHE) break
+        }
+      }
+      engineCache.set(engine, created)
       return created
     }
 
@@ -1067,17 +1733,24 @@ export function LyricPsychedelicCanvas({
       if (compiled.uCoverPrevAspect) gl.uniform1f(compiled.uCoverPrevAspect, coverPrevAspectRef.current)
       if (compiled.uCoverAspect) gl.uniform1f(compiled.uCoverAspect, coverAspectRef.current)
       if (compiled.uCoverMix) gl.uniform1f(compiled.uCoverMix, coverMixRef.current)
+      const vSeed = variantSeedRef.current
+      if (vSeed !== slot.variantSeed) {
+        slot.variantSeed = vSeed
+        slot.variant = vSeed > 0 ? generateRandomVariant(preset, vSeed) : null
+      }
+      const variant = slot.variant
       const colors = syncCoverColorsRef.current
         ? mapCoverPaletteToEngineUniforms(preset.engine, displayPaletteRef.current)
-        : preset
+        : (variant ?? preset)
+      const params = variant ? variant.params : preset.params
       if (compiled.uC0) gl.uniform3f(compiled.uC0, colors.c0[0], colors.c0[1], colors.c0[2])
       if (compiled.uC1) gl.uniform3f(compiled.uC1, colors.c1[0], colors.c1[1], colors.c1[2])
       if (compiled.uC2) gl.uniform3f(compiled.uC2, colors.c2[0], colors.c2[1], colors.c2[2])
       if (compiled.uC3) gl.uniform3f(compiled.uC3, colors.c3[0], colors.c3[1], colors.c3[2])
-      if (compiled.uP0) gl.uniform1f(compiled.uP0, preset.params[0])
-      if (compiled.uP1) gl.uniform1f(compiled.uP1, preset.params[1])
-      if (compiled.uP2) gl.uniform1f(compiled.uP2, preset.params[2])
-      if (compiled.uP3) gl.uniform1f(compiled.uP3, preset.params[3])
+      if (compiled.uP0) gl.uniform1f(compiled.uP0, params[0])
+      if (compiled.uP1) gl.uniform1f(compiled.uP1, params[1])
+      if (compiled.uP2) gl.uniform1f(compiled.uP2, params[2])
+      if (compiled.uP3) gl.uniform1f(compiled.uP3, params[3])
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
     }
 
@@ -1180,7 +1853,13 @@ export function LyricPsychedelicCanvas({
         onUnavailableRef.current?.()
         return
       }
-      const nextSlot: FxSlot = { preset, compiled }
+      const vSeed = variantSeedRef.current
+      const nextSlot: FxSlot = {
+        preset,
+        compiled,
+        variantSeed: vSeed,
+        variant: vSeed > 0 ? generateRandomVariant(preset, vSeed) : null,
+      }
       if (activeSlot && blendProgram) {
         prevSlot = activeSlot
         activeSlot = nextSlot
