@@ -180,6 +180,23 @@ export function initTauriBridge(): void {
     windowIsMaximized: () => invoke<boolean>('window_is_maximized'),
     windowClose: () => invoke<void>('window_close'),
     onWindowMaximizedChange: (cb) => subscribe<boolean>('window:maximized-change', cb),
+    getDisplayInfo: () =>
+      invoke<{
+        scaleFactor: number
+        width: number
+        height: number
+        availWidth: number
+        availHeight: number
+      } | null>('window_get_display_info'),
+    setWindowZoom: (factor) => invoke<number>('window_set_zoom', { factor }),
+    onDisplayChange: (cb) =>
+      subscribe<{
+        scaleFactor: number
+        width: number
+        height: number
+        availWidth: number
+        availHeight: number
+      }>('window:display-change', cb),
     setPowerSaveBlocker: (active) => invoke<boolean>('app_set_power_save', { active }),
     getDesktopConfig: () => invoke<DesktopConfig>('desktop_get_config'),
     updateDesktopConfig: (patch) =>

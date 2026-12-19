@@ -65,9 +65,9 @@ export function TopNavBar({
   return (
     <div
       onPointerDown={(e) => e.stopPropagation()}
-      className="h-9 border-b border-[var(--am-border-subtle)] bg-[var(--am-bg-subbar)] px-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center shrink-0 transition-colors duration-300 z-20 relative select-none"
+      className="h-9 border-b border-[var(--am-border-subtle)] bg-[var(--am-bg-subbar)] am-top-nav px-3 grid gap-2 items-center shrink-0 transition-colors duration-300 z-20 relative select-none"
     >
-      <div className="flex items-center gap-2">
+      <div className="am-nav-history flex items-center gap-2">
         <div className="inline-flex items-center rounded-md border border-[var(--am-border)] bg-[var(--am-bg-main)] overflow-hidden">
           <button
             onClick={onBack}
@@ -91,14 +91,14 @@ export function TopNavBar({
         <div className="relative">
           <button
             onClick={() => setOpenMenu((m) => (m === 'media' ? null : 'media'))}
-            className="h-6 px-2.5 rounded-md border border-[var(--am-border)] bg-[var(--am-bg-main)] hover:bg-[var(--am-bg-surface)] text-[12px] text-[var(--am-text-primary)] font-medium inline-flex items-center gap-1.5 cursor-pointer transition"
+            className="am-media-toggle h-6 whitespace-nowrap px-2.5 rounded-md border border-[var(--am-border)] bg-[var(--am-bg-main)] hover:bg-[var(--am-bg-surface)] text-[12px] text-[var(--am-text-primary)] font-medium inline-flex items-center gap-1.5 cursor-pointer transition"
           >
             <Music2 className="w-3.5 h-3.5 text-[var(--am-text-muted)]" />
             <span>{mediaLabel}</span>
             <ChevronDown className="w-3 h-3 text-[var(--am-text-muted)] ml-1" />
           </button>
           {openMenu === 'media' && (
-            <div className="am-popover-enter origin-top-left absolute left-0 top-7 w-40 rounded-lg bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] p-1 z-50">
+            <div className="am-popover-enter origin-top-left overflow-y-auto max-h-[calc(100cqh-var(--am-player-height)-3rem)] absolute left-0 top-7 w-40 rounded-lg bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] p-1 z-50">
               <button
                 onClick={() => {
                   setOpenMenu(null)
@@ -206,7 +206,7 @@ export function TopNavBar({
         </div>
       </div>
 
-      <nav className="flex items-center gap-1">
+      <nav className="flex overflow-x-auto no-scrollbar items-center gap-1">
         {[
           { id: 'library' as const, label: '资料库', active: view === 'library' },
           { id: 'new' as const, label: '为你推荐', active: view === 'new' || view === 'daily' },
@@ -218,7 +218,7 @@ export function TopNavBar({
           <button
             key={tab.id}
             onClick={() => onNavigate(tab.id)}
-            className={`h-6 px-3 rounded-md text-[12px] transition cursor-pointer am-press ${
+            className={`h-6 px-2 lg:px-3 rounded-md text-[12px] whitespace-nowrap shrink-0 transition cursor-pointer am-press ${
               tab.active
                 ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)] font-semibold shadow-sm'
                 : 'text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface)]'
@@ -244,7 +244,7 @@ export function TopNavBar({
                 wrapperClassName="w-4 h-4 rounded-full shrink-0"
                 className="w-full h-full object-cover"
               />
-              <span className="hidden lg:inline max-w-[84px] truncate">{user.nickname}</span>
+              <span className="am-account-name max-w-[84px] truncate">{user.nickname}</span>
               <ChevronDown className="w-3 h-3 text-[var(--am-text-muted)]" />
             </button>
             {openMenu === 'account' && (
@@ -285,10 +285,10 @@ export function TopNavBar({
         ) : (
           <button
             onClick={onOpenLogin}
-            className="h-6 px-2.5 rounded-md text-[12px] font-medium bg-[rgba(var(--am-accent-rgb),0.14)] hover:bg-[rgba(var(--am-accent-rgb),0.22)] text-[var(--am-accent)] inline-flex items-center gap-1 cursor-pointer transition am-press"
+            className="am-login-button h-6 whitespace-nowrap px-2.5 rounded-md text-[12px] font-medium bg-[rgba(var(--am-accent-rgb),0.14)] hover:bg-[rgba(var(--am-accent-rgb),0.22)] text-[var(--am-accent)] inline-flex items-center gap-1 cursor-pointer transition am-press"
           >
             <LogIn className="w-3 h-3" />
-            登录
+            <span>登录</span>
           </button>
         )}
       </div>

@@ -53,17 +53,19 @@ export function SearchBox({
   const [hotList, setHotList] = useState<HotSearchItem[]>([])
   const [suggest, setSuggest] = useState<SearchSuggestResult | null>(null)
   const wrapRef = useRef<HTMLDivElement | null>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
   const hotLoadedRef = useRef(false)
 
   useEffect(() => {
     if (!open) return
+    inputRef.current?.focus()
     const handlePointer = (e: MouseEvent) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
         setOpen(false)
       }
     }
-    window.addEventListener('mousedown', handlePointer)
-    return () => window.removeEventListener('mousedown', handlePointer)
+    window.addEventListener('pointerdown', handlePointer, true)
+    return () => window.removeEventListener('pointerdown', handlePointer, true)
   }, [open])
 
   useEffect(() => {
@@ -123,16 +125,41 @@ export function SearchBox({
       suggest.playlists.length > 0)
 
   return (
-    <div ref={wrapRef} className="relative min-w-0">
+    <div
+      ref={wrapRef}
+      className="am-search-box relative"
+      data-open={open}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && open) {
+          e.stopPropagation()
+          setOpen(false)
+          inputRef.current?.blur()
+        }
+      }}
+      onBlur={(e) => {
+        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpen(false)
+      }}
+    >
+      <button
+        type="button"
+        title="搜索"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="am-search-toggle w-7 h-7 items-center justify-center rounded-md border border-[var(--am-border)] bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)] cursor-pointer"
+      >
+        <Search className="w-3.5 h-3.5" />
+      </button>
       <form
         onSubmit={(e) => {
           e.preventDefault()
           commitSearch(value)
         }}
-        className="relative min-w-0"
+        className="am-search-form relative"
       >
         <Search className="w-3.5 h-3.5 text-[var(--am-text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         <input
+          ref={inputRef}
+          aria-label="搜索"
           type="text"
           value={value}
           onFocus={() => setOpen(true)}
@@ -141,7 +168,7 @@ export function SearchBox({
             setOpen(true)
           }}
           placeholder="搜索"
-          className="w-24 sm:w-28 xl:w-36 2xl:w-44 h-7 bg-[var(--am-bg-main)] hover:bg-[var(--am-bg-surface)] border border-[var(--am-border)] rounded-md pl-7 pr-6 text-[12px] text-[var(--am-text-primary)] placeholder:text-[var(--am-text-faint)] focus:outline-none focus:ring-1 focus:ring-[var(--am-accent)] transition select-text"
+          className="w-full h-7 bg-[var(--am-bg-main)] hover:bg-[var(--am-bg-surface)] border border-[var(--am-border)] rounded-md pl-7 pr-6 text-[12px] text-[var(--am-text-primary)] placeholder:text-[var(--am-text-faint)] focus:outline-none focus:ring-1 focus:ring-[var(--am-accent)] transition select-text"
         />
         {value && (
           <button
@@ -157,8 +184,8 @@ export function SearchBox({
         )}
       </form>
 
-      {open && (
-        <div className="absolute right-0 top-full mt-2 w-[320px] max-h-[440px] overflow-y-auto no-scrollbar rounded-2xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] p-3 z-50 am-popover-enter">
+      {open && (value.trim() || history.length > 0 || hotList.length > 0) && (
+        <div className="am-search-results absolute right-0 top-full mt-2 w-[320px] overflow-y-auto no-scrollbar rounded-2xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] p-3 z-50 am-popover-enter">
           {value.trim().length > 0 ? (
             <div className="space-y-2.5">
               <button

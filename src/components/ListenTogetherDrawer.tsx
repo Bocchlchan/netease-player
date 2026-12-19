@@ -377,7 +377,7 @@ export function ListenTogetherDrawer({
 
   return (
     <div
-      className={`fixed inset-0 top-[50px] z-40 flex justify-end transition-opacity duration-250 ease-out ${
+      className={`fixed inset-0 top-[var(--am-player-height)] z-40 flex justify-end transition-opacity duration-250 ease-out ${
         visible ? 'opacity-100' : 'opacity-0 pointer-events-none'
       }`}
     >

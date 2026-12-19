@@ -242,13 +242,20 @@ pub fn toggle_desktop_lyric_impl(app: &AppHandle, force_visible: Option<bool>) -
         let cfg = state.config.lock().unwrap();
         get_desktop_lyric_style(&cfg)
     };
+    let primary_wa_w = app
+        .primary_monitor()
+        .ok()
+        .flatten()
+        .map(|m| m.work_area().size.width as f64 / m.scale_factor())
+        .unwrap_or(1440.0);
+    let max_lyric_w = (primary_wa_w - 40.0).clamp(720.0, 1600.0).round() as u32;
     let width = saved
         .as_ref()
-        .map(|b| b.width.clamp(380, 1200))
-        .unwrap_or(720);
+        .map(|b| b.width.clamp(380, max_lyric_w))
+        .unwrap_or_else(|| (primary_wa_w * 0.56).clamp(520.0, 820.0).round() as u32);
     let height = saved
         .as_ref()
-        .map(|b| b.height.clamp(80, 320))
+        .map(|b| b.height.clamp(80, 360))
         .unwrap_or(124);
     *state.lyric_base_height.lock().unwrap() = height;
     *state.lyric_programmatic_resize.lock().unwrap() = None;
@@ -265,7 +272,7 @@ pub fn toggle_desktop_lyric_impl(app: &AppHandle, force_visible: Option<bool>) -
         .focused(false)
         .inner_size(width as f64, height as f64)
         .min_inner_size(360.0, 76.0)
-        .max_inner_size(1200.0, 320.0)
+        .max_inner_size(max_lyric_w as f64, 360.0)
         .additional_browser_args(&browser_args);
 
     if let Some(ref b) = saved {
@@ -337,6 +344,22 @@ pub fn toggle_desktop_lyric_impl(app: &AppHandle, force_visible: Option<bool>) -
                     );
                 }
             }
+        }
+        WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
+            let state = app_for_ev.state::<AppState>();
+            if let (Ok(pos), Ok(size)) = (win_for_ev.outer_position(), win_for_ev.inner_size()) {
+                let base_h = *state.lyric_base_height.lock().unwrap();
+                save_lyric_bounds(
+                    &state,
+                    &LyricBounds {
+                        x: (pos.x as f64 / scale_factor).round() as i32,
+                        y: (pos.y as f64 / scale_factor).round() as i32,
+                        width: (size.width as f64 / scale_factor).round() as u32,
+                        height: base_h,
+                    },
+                );
+            }
+            emit_desktop_lyric_data(&app_for_ev);
         }
         WindowEvent::Destroyed => {
             if let Some(main) = app_for_ev.get_webview_window(MAIN_WINDOW_LABEL) {
@@ -798,6 +821,109 @@ pub fn window_is_maximized(app: AppHandle) -> bool {
         .unwrap_or(false)
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DisplayInfo {
+    pub scale_factor: f64,
+    pub width: f64,
+    pub height: f64,
+    pub avail_width: f64,
+    pub avail_height: f64,
+}
+
+pub fn monitor_display_info(monitor: &tauri::Monitor) -> DisplayInfo {
+    let scale = monitor.scale_factor().max(0.5);
+    let size = monitor.size();
+    let wa = monitor.work_area();
+    DisplayInfo {
+        scale_factor: scale,
+        width: size.width as f64 / scale,
+        height: size.height as f64 / scale,
+        avail_width: wa.size.width as f64 / scale,
+        avail_height: wa.size.height as f64 / scale,
+    }
+}
+
+// Work area and window constraints here use logical pixels, including the taskbar inset.
+pub fn main_window_sizes(width: f64, height: f64) -> (LogicalSize<f64>, LogicalSize<f64>) {
+    let minimum = LogicalSize::new(width.floor().clamp(1.0, 840.0), height.floor().clamp(1.0, 560.0));
+    let (w, h) = if width >= 1700.0 && height >= 960.0 {
+        (1280.0, 840.0)
+    } else {
+        (1160.0, 780.0)
+    };
+    let initial = LogicalSize::new(
+        (width * 0.92).floor().clamp(minimum.width, w),
+        (height * 0.92).floor().clamp(minimum.height, h),
+    );
+    (initial, minimum)
+}
+
+pub fn sync_main_display(
+    win: &tauri::WebviewWindow,
+    previous: &std::sync::Mutex<Option<DisplayInfo>>,
+) {
+    let Some(monitor) = win.current_monitor().ok().flatten() else {
+        return;
+    };
+    let info = monitor_display_info(&monitor);
+    {
+        let mut last = previous.lock().unwrap();
+        if last.as_ref() == Some(&info) {
+            return;
+        }
+        *last = Some(info.clone());
+    }
+    // Release the lock before resizing, which can trigger another window event.
+    let (_, minimum) = main_window_sizes(info.avail_width, info.avail_height);
+    let _ = win.set_min_size(Some(minimum));
+    let _ = win.emit("window:display-change", &info);
+    if win.is_maximized().unwrap_or(true) || win.is_minimized().unwrap_or(true) {
+        return;
+    }
+    let Ok(size) = win.inner_size() else { return };
+    let area = monitor.work_area();
+    if size.width > area.size.width || size.height > area.size.height {
+        let fitted = tauri::PhysicalSize::new(
+            size.width.min(area.size.width),
+            size.height.min(area.size.height),
+        );
+        let _ = win.set_size(fitted);
+        if let Ok(mut pos) = win.outer_position() {
+            let origin = area.position;
+            pos.x = pos.x.clamp(origin.x, origin.x + (area.size.width - fitted.width) as i32);
+            pos.y = pos.y.clamp(origin.y, origin.y + (area.size.height - fitted.height) as i32);
+            let _ = win.set_position(pos);
+        }
+    }
+}
+
+#[tauri::command]
+pub fn window_get_display_info(app: AppHandle) -> Option<DisplayInfo> {
+    let win = app.get_webview_window(MAIN_WINDOW_LABEL)?;
+    let monitor = win
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| app.primary_monitor().ok().flatten())?;
+    Some(monitor_display_info(&monitor))
+}
+
+#[tauri::command]
+pub fn window_set_zoom(app: AppHandle, factor: f64) -> Result<f64, String> {
+    let clamped = if factor.is_finite() {
+        factor.clamp(0.9, 1.5)
+    } else {
+        1.0
+    };
+    let win = app
+        .get_webview_window(MAIN_WINDOW_LABEL)
+        .ok_or_else(|| "主窗口不存在".to_string())?;
+    win.set_zoom(clamped)
+        .map_err(|err| format!("设置界面缩放失败：{err}"))?;
+    Ok(clamped)
+}
+
 #[tauri::command]
 pub fn window_close(app: AppHandle) {
     if let Some(win) = app.get_webview_window(MAIN_WINDOW_LABEL) {
@@ -807,7 +933,23 @@ pub fn window_close(app: AppHandle) {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_byte_range;
+    use super::{main_window_sizes, parse_byte_range};
+
+    #[test]
+    fn startup_and_minimum_fit_the_work_area_at_fractional_dpi() {
+        for (width, height) in [
+            (1920.0, 1032.0), (1366.0, 728.0), (1097.14, 569.14),
+            (960.0, 492.0), (768.0, 384.0), (682.67, 336.0),
+        ] {
+            let (size, minimum) = main_window_sizes(width, height);
+            assert!(minimum.width <= size.width && size.width <= width);
+            assert!(minimum.height <= size.height && size.height <= height);
+            assert_eq!(minimum.width, width.floor().min(840.0));
+            assert_eq!(minimum.height, height.floor().min(560.0));
+        }
+        let (size, _) = main_window_sizes(1920.0, 1032.0);
+        assert_eq!((size.width, size.height), (1280.0, 840.0));
+    }
 
     #[test]
     fn parses_open_closed_and_suffix_byte_ranges() {

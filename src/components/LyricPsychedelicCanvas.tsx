@@ -1,7 +1,10 @@
 import { useEffect, useRef } from 'react'
 import { fillSpectrumBars, getBassEnergy } from '../core/audioReactive'
+import { DEFAULT_FLUID_PALETTE, extractFluidPalette } from '../core/colorExtractor'
+import { getClampedDpr, watchDevicePixelRatio } from '../core/dpr'
 import {
   FX_PRESET_MAP,
+  mapCoverPaletteToEngineUniforms,
   type FxEngine,
   type FxPreset,
 } from '../core/lyricFxPresets'
@@ -14,6 +17,7 @@ interface LyricPsychedelicCanvasProps {
   mode: ActiveLyricFxMode
   songKey?: number | string
   coverUrl?: string
+  syncCoverColors?: boolean
   isPlaying: boolean
   active: boolean
   onUnavailable?: () => void
@@ -694,6 +698,7 @@ export function LyricPsychedelicCanvas({
   mode,
   songKey,
   coverUrl,
+  syncCoverColors = true,
   isPlaying,
   active,
   onUnavailable,
@@ -701,6 +706,7 @@ export function LyricPsychedelicCanvas({
   const { canvasRef, contextEpoch } = useWebGLCanvas()
   const isPlayingRef = useRef(isPlaying)
   const activeRef = useRef(active)
+  const syncCoverColorsRef = useRef(syncCoverColors)
   const onUnavailableRef = useRef(onUnavailable)
   const glRef = useRef<WebGLRenderingContext | null>(null)
   const coverPrevTexRef = useRef<WebGLTexture | null>(null)
@@ -709,6 +715,12 @@ export function LyricPsychedelicCanvas({
   const coverAspectRef = useRef(1.0)
   const coverMixRef = useRef(1.0)
   const loadedCoverUrlRef = useRef('')
+  const targetPaletteRef = useRef<[number, number, number][]>(
+    DEFAULT_FLUID_PALETTE.map((c) => [...c] as [number, number, number]),
+  )
+  const displayPaletteRef = useRef<[number, number, number][]>(
+    DEFAULT_FLUID_PALETTE.map((c) => [...c] as [number, number, number]),
+  )
   const currentPresetIdRef = useRef<string | null>(null)
   const lastRandomSongKeyRef = useRef<number | string | undefined | null>(null)
   const switchToPresetRef = useRef<((presetId: string) => void) | null>(null)
@@ -717,6 +729,11 @@ export function LyricPsychedelicCanvas({
   useEffect(() => {
     isPlayingRef.current = isPlaying
   }, [isPlaying])
+
+  useEffect(() => {
+    syncCoverColorsRef.current = syncCoverColors
+    wakeLoopRef.current?.()
+  }, [syncCoverColors])
 
   useEffect(() => {
     onUnavailableRef.current = onUnavailable
@@ -811,7 +828,7 @@ export function LyricPsychedelicCanvas({
     const resize = () => {
       const parent = canvas.parentElement
       if (!parent) return
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5)
+      const dpr = getClampedDpr(1.5)
       let w = Math.max(320, Math.round(parent.clientWidth * dpr))
       let h = Math.max(180, Math.round(parent.clientHeight * dpr))
       const scale = Math.min(1, MAX_CANVAS_W / w, MAX_CANVAS_H / h)
@@ -829,6 +846,7 @@ export function LyricPsychedelicCanvas({
     const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null
     if (observer && canvas.parentElement) observer.observe(canvas.parentElement)
     window.addEventListener('resize', resize)
+    const stopDprWatch = watchDevicePixelRatio(resize)
 
     const rawSpec = new Float32Array(SPEC_BINS)
     const smoothSpec = new Float32Array(SPEC_BINS)
@@ -880,10 +898,13 @@ export function LyricPsychedelicCanvas({
       if (compiled.uCoverPrevAspect) gl.uniform1f(compiled.uCoverPrevAspect, coverPrevAspectRef.current)
       if (compiled.uCoverAspect) gl.uniform1f(compiled.uCoverAspect, coverAspectRef.current)
       if (compiled.uCoverMix) gl.uniform1f(compiled.uCoverMix, coverMixRef.current)
-      if (compiled.uC0) gl.uniform3f(compiled.uC0, preset.c0[0], preset.c0[1], preset.c0[2])
-      if (compiled.uC1) gl.uniform3f(compiled.uC1, preset.c1[0], preset.c1[1], preset.c1[2])
-      if (compiled.uC2) gl.uniform3f(compiled.uC2, preset.c2[0], preset.c2[1], preset.c2[2])
-      if (compiled.uC3) gl.uniform3f(compiled.uC3, preset.c3[0], preset.c3[1], preset.c3[2])
+      const colors = syncCoverColorsRef.current
+        ? mapCoverPaletteToEngineUniforms(preset.engine, displayPaletteRef.current)
+        : preset
+      if (compiled.uC0) gl.uniform3f(compiled.uC0, colors.c0[0], colors.c0[1], colors.c0[2])
+      if (compiled.uC1) gl.uniform3f(compiled.uC1, colors.c1[0], colors.c1[1], colors.c1[2])
+      if (compiled.uC2) gl.uniform3f(compiled.uC2, colors.c2[0], colors.c2[1], colors.c2[2])
+      if (compiled.uC3) gl.uniform3f(compiled.uC3, colors.c3[0], colors.c3[1], colors.c3[2])
       if (compiled.uP0) gl.uniform1f(compiled.uP0, preset.params[0])
       if (compiled.uP1) gl.uniform1f(compiled.uP1, preset.params[1])
       if (compiled.uP2) gl.uniform1f(compiled.uP2, preset.params[2])
@@ -920,6 +941,14 @@ export function LyricPsychedelicCanvas({
       simTime += dt * (playing ? 0.65 + smoothBass * 1.35 : 0.16)
       if (coverMixRef.current < 1) {
         coverMixRef.current = Math.min(1, coverMixRef.current + dt / COVER_CROSSFADE_SEC)
+      }
+      const paletteStep = 1 - Math.exp(-3.5 * dt)
+      const curPal = displayPaletteRef.current
+      const tgtPal = targetPaletteRef.current
+      for (let i = 0; i < 4; i++) {
+        curPal[i][0] += (tgtPal[i][0] - curPal[i][0]) * paletteStep
+        curPal[i][1] += (tgtPal[i][1] - curPal[i][1]) * paletteStep
+        curPal[i][2] += (tgtPal[i][2] - curPal[i][2]) * paletteStep
       }
 
       if (specTex) {
@@ -1009,6 +1038,7 @@ export function LyricPsychedelicCanvas({
       stopLoop()
       document.removeEventListener('visibilitychange', handleVisibilityChange)
       window.removeEventListener('resize', resize)
+      stopDprWatch()
       observer?.disconnect()
       deleteRT(rtA)
       deleteRT(rtB)
@@ -1037,9 +1067,40 @@ export function LyricPsychedelicCanvas({
       switchToPresetRef.current(nextId)
       return
     }
+    if (mode === 'random_10s') {
+      lastRandomSongKeyRef.current = null
+      const drawNext = () => {
+        const nextId = useLyricFxStore.getState().drawRandomMode(currentPresetIdRef.current)
+        switchToPresetRef.current?.(nextId)
+      }
+      drawNext()
+      const timer = window.setInterval(() => {
+        if (!document.hidden && activeRef.current) {
+          drawNext()
+        }
+      }, 10_000)
+      return () => window.clearInterval(timer)
+    }
     lastRandomSongKeyRef.current = null
     switchToPresetRef.current(mode)
   }, [mode, songKey, contextEpoch])
+
+  useEffect(() => {
+    if (!syncCoverColors || !coverUrl) {
+      targetPaletteRef.current = DEFAULT_FLUID_PALETTE.map((c) => [...c] as [number, number, number])
+      wakeLoopRef.current?.()
+      return
+    }
+    let cancelled = false
+    void extractFluidPalette(coverUrl).then((palette) => {
+      if (cancelled) return
+      targetPaletteRef.current = palette.map((c) => [...c] as [number, number, number])
+      wakeLoopRef.current?.()
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [coverUrl, syncCoverColors])
 
   useEffect(() => {
     const src = coverUrl ?? ''

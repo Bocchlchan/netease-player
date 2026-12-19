@@ -317,24 +317,20 @@ export function SongTable({
     )
   }, [shouldVirtualize, songs, startIdx, endIdx, fallbackCover])
 
-  const gridColsCls = onMatchCloud
-    ? showPlayTime
-      ? 'grid-cols-[28px_40px_minmax(0,1.4fr)_184px_48px_84px] sm:grid-cols-[28px_40px_minmax(0,1.4fr)_minmax(0,1fr)_184px_48px_84px]'
-      : 'grid-cols-[28px_40px_minmax(0,1.4fr)_184px_48px] sm:grid-cols-[28px_40px_minmax(0,1.4fr)_minmax(0,1fr)_184px_48px]'
-    : showPlayTime
-      ? 'grid-cols-[28px_40px_minmax(0,1.4fr)_124px_48px_84px] sm:grid-cols-[28px_40px_minmax(0,1.4fr)_minmax(0,1fr)_124px_48px_84px]'
-      : 'grid-cols-[28px_40px_minmax(0,1.4fr)_124px_48px] sm:grid-cols-[28px_40px_minmax(0,1.4fr)_minmax(0,1fr)_124px_48px]'
+  const actionCount = 3 + [onOpenComments, onTrashFm, onMatchCloud, onDeleteCloud].filter(Boolean).length
 
   return (
-    <div>
-      <div className={`grid ${gridColsCls} items-center gap-3.5 px-3 py-2 text-[11px] font-medium text-[var(--am-text-faint)] border-b border-[var(--am-border-subtle)] mb-1`}>
+    <div className="am-song-table" data-timed={showPlayTime} data-extra-actions={actionCount > 4}>
+      <div className="am-song-row py-2 text-[11px] font-medium text-[var(--am-text-faint)] border-b border-[var(--am-border-subtle)] mb-1">
         <span className="text-right">#</span>
-        <span />
+        <span className="am-song-cover" />
         <span>歌曲</span>
-        <span className="hidden sm:block">专辑</span>
+        <span className="am-song-album">专辑</span>
         <span />
-        <span className="text-right">时长</span>
-        {showPlayTime && <span className="text-right">{timeColumnLabel}</span>}
+        <div className="am-song-times text-right">
+          <div>时长</div>
+          {showPlayTime && <div>{timeColumnLabel}</div>}
+        </div>
       </div>
       <div
         ref={listWrapRef}
@@ -513,7 +509,7 @@ export function SongTable({
                     ? { animationDelay: `${idx * 22}ms` }
                     : undefined
                 }
-                className={`group h-[57px] grid ${gridColsCls} items-center gap-3.5 px-3 rounded-lg cursor-pointer transition-colors duration-150 ${
+                className={`group h-[57px] am-song-row rounded-lg cursor-pointer transition-colors duration-150 ${
                   !entranceSettled && idx < 18 ? 'am-song-row-enter ' : ''
                 }${
                   isSelected
@@ -552,7 +548,7 @@ export function SongTable({
                 src={thumb}
                 alt={song.name}
                 thumbSize={96}
-                wrapperClassName="w-10 h-10 rounded-md ring-1 ring-[var(--am-border)]"
+                wrapperClassName="am-song-cover w-10 h-10 rounded-md ring-1 ring-[var(--am-border)]"
                 className="w-full h-full object-cover"
               />
               <div className="min-w-0">
@@ -590,7 +586,7 @@ export function SongTable({
                   {artists.length === 0 && '未知歌手'}
                 </div>
               </div>
-              <div className="hidden sm:block min-w-0 text-xs text-[var(--am-text-muted)] truncate">
+              <div className="am-song-album min-w-0 text-xs text-[var(--am-text-muted)] truncate">
                 {albumId && albumName ? (
                   <button
                     onClick={(e) => {
@@ -607,7 +603,7 @@ export function SongTable({
               </div>
               <div
                 onClick={(e) => e.stopPropagation()}
-                className={`flex items-center justify-end ${onMatchCloud ? 'gap-0.5' : 'gap-1'}`}
+                className="am-song-actions flex items-center justify-end gap-0.5"
               >
                 <button
                   onClick={() => onToggleLike(song)}
@@ -677,14 +673,12 @@ export function SongTable({
                   <Share2 className="w-3.5 h-3.5" />
                 </button>
               </div>
-              <div className="text-xs text-[var(--am-text-faint)] text-right tabular-nums">
-                {formatDurationMs(getSongDurationMs(song))}
+              <div className="am-song-times text-xs text-[var(--am-text-faint)] text-right tabular-nums whitespace-nowrap">
+                <div>{formatDurationMs(getSongDurationMs(song))}</div>
+                {showPlayTime && (
+                  <div>{formatPlayTime(playTimeBySongId?.[song.id], nowMs, showFullDate)}</div>
+                )}
               </div>
-              {showPlayTime && (
-                <div className="text-xs text-[var(--am-text-faint)] text-right tabular-nums whitespace-nowrap">
-                  {formatPlayTime(playTimeBySongId?.[song.id], nowMs, showFullDate)}
-                </div>
-              )}
             </div>
             )
           })}

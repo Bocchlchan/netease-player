@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Check,
   Disc3,
@@ -157,6 +157,23 @@ export function PlayerBar({
 }: TopPlayerBarProps) {
   const [showQualityMenu, setShowQualityMenu] = useState(false)
   const [isMaximized, setIsMaximized] = useState(false)
+  const qualityRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!showQualityMenu) return
+    const closeOutside = (e: PointerEvent) => {
+      if (!qualityRef.current?.contains(e.target as Node)) setShowQualityMenu(false)
+    }
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowQualityMenu(false)
+    }
+    window.addEventListener('pointerdown', closeOutside, true)
+    window.addEventListener('keydown', escape)
+    return () => {
+      window.removeEventListener('pointerdown', closeOutside, true)
+      window.removeEventListener('keydown', escape)
+    }
+  }, [showQualityMenu])
 
   const currentSong = usePlayerStore((s) => s.currentSong)
   const isPlaying = usePlayerStore((s) => s.isPlaying)
@@ -232,7 +249,7 @@ export function PlayerBar({
   const audioMetaLine = formatAudioInfo(audioInfo, true)
 
   return (
-    <header className="h-[50px] px-3 grid grid-cols-[minmax(0,1fr)_minmax(260px,460px)_minmax(0,1fr)] items-center gap-3 shrink-0 z-40 app-drag relative transition-colors duration-300 select-none">
+    <header className="am-player-bar grid items-center shrink-0 z-40 app-drag relative transition-colors duration-300 select-none">
       <div
         aria-hidden
         className="absolute inset-0 bg-[var(--am-bg-topbar)] border-b border-[var(--am-border-subtle)] pointer-events-none transition-colors duration-300"
@@ -259,7 +276,7 @@ export function PlayerBar({
         onStalled={(e) => handleDeckStalled(1, e.currentTarget)}
       />
 
-      <div className="relative z-10 justify-self-start flex items-center gap-2.5 min-w-0">
+      <div className="am-player-controls relative z-20 justify-self-start flex items-center gap-2.5">
         <div className="flex items-center gap-0.5 shrink-0 app-no-drag">
           <button
             onClick={() => void prevSong()}
@@ -293,7 +310,7 @@ export function PlayerBar({
           </button>
         </div>
 
-        <div className="hidden sm:flex items-center shrink-0 app-no-drag">
+        <div className="flex items-center shrink-0 app-no-drag">
           <input
             type="range"
             min={0}
@@ -306,26 +323,27 @@ export function PlayerBar({
             style={{
               background: `linear-gradient(to right, var(--am-text-muted) ${volume * 100}%, var(--am-slider-track) ${volume * 100}%)`,
             }}
-            className="am-volume-slider w-16 md:w-20 xl:w-24 cursor-pointer"
+            className="am-volume-slider cursor-pointer"
           />
         </div>
 
-        <div className="relative shrink-0 app-no-drag">
+        <div ref={qualityRef} className="relative shrink-0 app-no-drag">
           <button
+            aria-expanded={showQualityMenu}
             onClick={() => setShowQualityMenu((v) => !v)}
             title={audioMetaLine || '切换音质'}
             className="h-7 px-2.5 rounded-md text-[11px] font-medium border border-[var(--am-border)] bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-secondary)] am-press cursor-pointer inline-flex items-center gap-1 whitespace-nowrap shrink-0"
           >
-            <span>{currentQualityLabel}</span>
+            <span className="max-w-20 truncate">{currentQualityLabel}</span>
             {currentSong && kbpsText && (
-              <span className="hidden xl:inline text-[10px] text-[var(--am-text-muted)] tabular-nums">
+              <span className="am-quality-bitrate text-[10px] text-[var(--am-text-muted)] tabular-nums">
                 {kbpsText}
               </span>
             )}
           </button>
 
           {showQualityMenu && (
-            <div className="am-popover-enter origin-top-left absolute left-0 top-9 w-64 rounded-xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] py-1.5 z-50">
+            <div className="am-popover-enter am-quality-menu origin-top-left absolute left-0 top-9 w-64 overflow-y-auto rounded-xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] py-1.5 z-50">
               <div className="px-3 py-1 text-[11px] font-medium text-[var(--am-text-muted)]">
                 {isLocal ? '本地音频信息' : '音频质量'}
               </div>
@@ -408,7 +426,7 @@ export function PlayerBar({
           if (currentSong) onToggleLyrics()
         }}
         title={currentSong ? '点击展开/收起歌词' : undefined}
-        className={`relative z-10 w-full h-9 bg-[var(--am-bg-lcd)] rounded-lg border border-[var(--am-border)] flex items-center overflow-hidden app-no-drag transition ${
+        className={`am-now-playing relative z-10 min-w-0 w-full h-9 bg-[var(--am-bg-lcd)] rounded-lg border border-[var(--am-border)] flex items-center overflow-hidden app-no-drag transition ${
           currentSong ? 'cursor-pointer hover:bg-[var(--am-bg-lcd-hover)]' : ''
         }`}
       >
@@ -427,7 +445,7 @@ export function PlayerBar({
           </div>
         )}
 
-        <div className="w-10 shrink-0 h-full pb-[2px] flex flex-col items-center justify-center gap-0.5 pl-1">
+        <div className="min-w-10 shrink-0 h-full pb-[2px] flex flex-col items-center justify-center gap-0.5 pl-1">
           <button
             onClick={(e) => {
               e.stopPropagation()
@@ -517,7 +535,7 @@ export function PlayerBar({
           )}
         </div>
 
-        <div className="w-10 shrink-0 h-full pb-[2px] flex flex-col items-center justify-center gap-0.5">
+        <div className="min-w-10 shrink-0 h-full pb-[2px] flex flex-col items-center justify-center gap-0.5">
           <button
             onClick={(e) => {
               e.stopPropagation()
@@ -563,8 +581,8 @@ export function PlayerBar({
         <PlaybackProgress handleSeek={handleSeek} onJumpChorus={jumpToChorus} />
       </div>
 
-      <div className="z-10 justify-self-end flex items-center gap-2 min-w-0 relative">
-        <div className="flex items-center gap-1.5 min-w-0 app-no-drag">
+      <div className="am-player-actions z-20 justify-self-end flex items-center gap-2 relative">
+        <div className="am-player-tools flex items-center gap-1.5 app-no-drag">
           <button
             onClick={onToggleQueue}
             title="当前播放列表"
@@ -617,7 +635,7 @@ export function PlayerBar({
         </div>
 
         {window.electronAPI && (
-          <div className="flex items-center gap-0.5 pl-1.5 border-l border-[var(--am-border)] shrink-0 app-no-drag">
+          <div className="am-window-controls flex items-center gap-0.5 pl-1.5 border-l border-[var(--am-border)] shrink-0 app-no-drag">
             <button
               onClick={() => void window.electronAPI?.windowMinimize()}
               title="最小化"

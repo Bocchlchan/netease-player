@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./window.css";
 
 @theme {
   --font-sans: var(--am-font-ui, "Microsoft YaHei", system-ui, sans-serif);

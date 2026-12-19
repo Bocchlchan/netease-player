@@ -49,7 +49,7 @@ export function DiscoveryHome({
       </div>
 
       {heroPlaylists.length > 0 && (
-        <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <section className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,330px),1fr))] gap-6">
           {heroPlaylists.map((pl, i) => {
             const rawHero = pl.picUrl ?? pl.coverImgUrl
             const heroCover = normalizeImgUrl(rawHero, '200y200')
@@ -77,7 +77,7 @@ export function DiscoveryHome({
                   src={heroCover}
                   alt={pl.name}
                   priority="high"
-                  wrapperClassName="relative z-10 w-28 h-28 sm:w-32 sm:h-32 rounded-xl shadow-[var(--am-shadow-card)] ring-1 ring-[var(--am-border)] shrink-0"
+                  wrapperClassName="relative z-10 size-[clamp(88px,18cqw,128px)] rounded-xl shadow-[var(--am-shadow-card)] ring-1 ring-[var(--am-border)] shrink-0"
                   className="w-full h-full object-cover"
                 />
                 <div className="relative z-10 min-w-0 flex-1 flex flex-col justify-between self-stretch py-0.5">

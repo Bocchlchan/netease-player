@@ -1082,7 +1082,7 @@ export default function App() {
   }
 
   return (
-    <div className="am-app-shell h-screen flex flex-col bg-[var(--am-bg-main)] text-[var(--am-text-primary)] select-none transition-colors duration-300">
+    <div className="am-app-shell h-full flex flex-col bg-[var(--am-bg-main)] text-[var(--am-text-primary)] select-none transition-colors duration-300">
       <PlayerBar
         showQueue={showQueue}
         showListenTogether={showListenTogether}
@@ -1137,7 +1137,7 @@ export default function App() {
           className={
             view === 'library'
               ? 'flex-1 h-full overflow-hidden relative z-10'
-              : 'flex-1 h-full overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable] px-7 lg:px-10 py-7 am-fade-y relative z-10'
+              : 'flex-1 h-full overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable] px-4 sm:px-7 lg:px-10 py-5 sm:py-7 am-fade-y relative z-10'
           }
         >
           <div

@@ -95,22 +95,39 @@ pub fn run() {
             });
         })
         .setup(move |app| {
-            let win_builder = WebviewWindowBuilder::new(
+            let primary = app.primary_monitor().ok().flatten();
+            let display = primary.as_ref().map(desktop::monitor_display_info);
+            let (initial, minimum) = display
+                .as_ref()
+                .map(|d| desktop::main_window_sizes(d.avail_width, d.avail_height))
+                .unwrap_or_else(|| desktop::main_window_sizes(1440.0, 900.0));
+
+            let mut win_builder = WebviewWindowBuilder::new(
                 app,
                 MAIN_WINDOW_LABEL,
                 WebviewUrl::App("index.html".into()),
             )
             .title("cTunes")
             .decorations(false)
-            .inner_size(1160.0, 780.0)
-            .min_inner_size(1040.0, 680.0)
-            .center()
+            .inner_size(initial.width, initial.height)
+            .min_inner_size(minimum.width, minimum.height)
             .additional_browser_args(&browser_args);
+
+            win_builder = if let (Some(monitor), Some(d)) = (&primary, &display) {
+                let origin = monitor.work_area().position;
+                win_builder.position(
+                    origin.x as f64 / d.scale_factor + (d.avail_width - initial.width) / 2.0,
+                    origin.y as f64 / d.scale_factor + (d.avail_height - initial.height) / 2.0,
+                )
+            } else {
+                win_builder.center()
+            };
 
             let win = win_builder.build()?;
             taskbar::setup_thumbar_buttons(app.handle(), &win);
             let app_handle = app.handle().clone();
             let win_for_ev = win.clone();
+            let last_display = Mutex::new(display);
             win.on_window_event(move |event| match event {
                 WindowEvent::CloseRequested { api, .. } => {
                     let state = app_handle.state::<AppState>();
@@ -128,9 +145,15 @@ pub fn run() {
                     }
                 }
                 WindowEvent::Resized(_) => {
+                    desktop::sync_main_display(&win_for_ev, &last_display);
                     if let Ok(max) = win_for_ev.is_maximized() {
                         let _ = win_for_ev.emit("window:maximized-change", max);
                     }
+                }
+                WindowEvent::ScaleFactorChanged { .. }
+                | WindowEvent::Moved(_)
+                | WindowEvent::Focused(true) => {
+                    desktop::sync_main_display(&win_for_ev, &last_display);
                 }
                 WindowEvent::Destroyed => {
                     set_power_save_internal(false);
@@ -193,6 +216,8 @@ pub fn run() {
             desktop::window_minimize,
             desktop::window_toggle_maximize,
             desktop::window_is_maximized,
+            desktop::window_get_display_info,
+            desktop::window_set_zoom,
             desktop::window_close,
             hifi_audio::hifi_list_output_devices,
             hifi_audio::hifi_play,

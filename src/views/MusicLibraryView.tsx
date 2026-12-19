@@ -159,7 +159,7 @@ function SearchField({
   className?: string
 }) {
   return (
-    <div className={`relative ${className}`}>
+    <div className={`relative min-w-0 max-w-full ${className}`}>
       <Search className="w-3.5 h-3.5 text-[var(--am-text-faint)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
       <input
         type="text"
@@ -426,8 +426,8 @@ export function MusicLibraryView({
   }
 
   return (
-    <div className="flex h-full overflow-hidden">
-      <aside className="w-[208px] shrink-0 border-r border-[var(--am-border-subtle)] bg-[var(--am-bg-subbar)]/75 flex flex-col overflow-hidden">
+    <div className="am-library flex h-full overflow-hidden">
+      <aside className="w-[clamp(124px,21cqw,208px)] shrink-0 border-r border-[var(--am-border-subtle)] bg-[var(--am-bg-subbar)]/75 flex flex-col overflow-hidden">
         <div className="flex-1 overflow-y-auto px-2 py-3 space-y-4 am-fade-y-tight">
           <div className="space-y-0.5">
             <div className="px-2.5 pb-1 text-[11px] font-semibold tracking-wide text-[var(--am-text-muted)]">
@@ -564,7 +564,7 @@ export function MusicLibraryView({
         </div>
       </aside>
 
-      <section className="flex-1 min-w-0 h-full overflow-hidden">
+      <section className="am-library-content flex-1 min-w-0 h-full overflow-hidden">
         {user && selectedPlaylistId !== null ? (
           <div className="h-full overflow-y-auto px-7 lg:px-10 py-7 am-fade-y">
             {loadingPlaylist && !displayedPlaylist ? (
@@ -611,7 +611,7 @@ export function MusicLibraryView({
             )}
           </div>
         ) : !user ? (
-          <div className="h-full overflow-y-auto px-10 lg:px-16 py-10 flex items-center justify-between gap-10">
+          <div className="h-full overflow-y-auto px-10 lg:px-16 py-10 flex items-center-safe justify-between gap-10">
             <div className="max-w-md space-y-4">
               <h1 className="text-[32px] font-bold tracking-tight text-[var(--am-text-primary)]">
                 音乐
@@ -648,9 +648,9 @@ export function MusicLibraryView({
             <MiniLibraryMockup />
           </div>
         ) : section === 'artists' ? (
-          <div key="artists" className="flex h-full overflow-hidden am-panel-enter">
-            <div className="w-[224px] shrink-0 border-r border-[var(--am-border-subtle)] flex flex-col overflow-hidden">
-              <div className="p-3 border-b border-[var(--am-border-subtle)]">
+          <div key="artists" className="am-library-split flex h-full overflow-hidden am-panel-enter">
+            <div className="w-[clamp(148px,21cqw,224px)] shrink-0 border-r border-[var(--am-border-subtle)] flex flex-col overflow-hidden">
+              <div className="am-artist-filter p-3 border-b border-[var(--am-border-subtle)]">
                 <SearchField value={query} placeholder="筛选艺人" onChange={setQuery} className="w-full" />
               </div>
               <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5 am-fade-y-tight">
@@ -760,8 +760,8 @@ export function MusicLibraryView({
             </div>
           </div>
         ) : section === 'genres' ? (
-          <div key="genres" className="flex h-full overflow-hidden am-panel-enter">
-            <div className="w-[200px] shrink-0 border-r border-[var(--am-border-subtle)] overflow-y-auto p-2 space-y-0.5 am-fade-y-tight">
+          <div key="genres" className="am-library-split flex h-full overflow-hidden am-panel-enter">
+            <div className="w-[clamp(130px,20cqw,200px)] shrink-0 border-r border-[var(--am-border-subtle)] overflow-y-auto p-2 space-y-0.5 am-fade-y-tight">
               <div className="px-2.5 py-1.5 text-[11px] font-semibold text-[var(--am-text-muted)]">
                 类型与分类
               </div>
@@ -794,8 +794,8 @@ export function MusicLibraryView({
             <div className="flex-1 min-w-0 h-full overflow-y-auto px-7 py-6 space-y-6 am-fade-y">
               {activeGenre ? (
                 <div key={activeGenre.name} className="space-y-6 am-panel-enter">
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0 [overflow-wrap:anywhere]">
                       <h1 className="text-[24px] font-bold tracking-tight text-[var(--am-text-primary)]">
                         {activeGenre.name}
                       </h1>
@@ -914,7 +914,7 @@ export function MusicLibraryView({
                     <h2 className="text-[14px] font-semibold text-[var(--am-text-primary)]">
                       专辑
                     </h2>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7 gap-5">
+                    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,136px),1fr))] gap-5">
                       {Array.from({ length: 14 }, (_, idx) => (
                         <div key={idx} className="space-y-2.5">
                           <div className="aspect-square rounded-xl am-shimmer border border-[var(--am-border-subtle)]" />

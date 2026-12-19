@@ -1,0 +1,207 @@
+/* Use the space left after WebView or CSS zoom, including fractional DPI. */
+#root {
+  container: app-window / size;
+}
+
+.am-app-shell {
+  --am-player-height: 50px;
+}
+
+.am-player-bar {
+  height: var(--am-player-height);
+  padding-inline: clamp(8px, 1.2cqw, 12px);
+  column-gap: clamp(8px, 1cqw, 12px);
+  grid-template-areas: "controls playing actions";
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, min(36cqw, 520px)) minmax(max-content, 1fr);
+}
+
+.am-player-controls { grid-area: controls; }
+.am-now-playing { grid-area: playing; }
+.am-player-actions { grid-area: actions; }
+
+.am-player-controls .am-volume-slider {
+  width: clamp(60px, 9cqw, 96px);
+}
+
+.am-quality-menu {
+  max-height: calc(100cqh - var(--am-player-height) - 12px);
+}
+
+.am-top-nav {
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, max-content) minmax(max-content, 1fr);
+}
+
+.am-search-toggle { display: none; }
+.am-search-form { width: clamp(112px, 11cqw, 176px); }
+.am-search-results { max-height: min(440px, 100cqh - var(--am-player-height) - 12px); }
+
+@container app-window (width < 1280px) {
+  .am-quality-bitrate { display: none; }
+}
+
+@container app-window (width < 1024px) {
+  .am-account-name { display: none; }
+  .am-top-nav nav button { padding-inline: 8px; }
+}
+
+/* Keep the search input and suggestions together below the controls. */
+@container app-window (width < 980px) {
+  .am-search-toggle { display: inline-flex; }
+  .am-search-box[data-open="false"] .am-search-form { display: none; }
+
+  .am-search-form,
+  .am-search-results {
+    position: fixed;
+    inset: auto clamp(12px, 50cqw - 160px, 112px) auto auto;
+    width: min(320px, 100cqw - 24px);
+    margin: 0;
+    z-index: 50;
+  }
+
+  .am-search-form {
+    top: calc(var(--am-player-height) + 6px);
+    padding: 8px;
+    border-radius: 12px;
+    background: var(--am-bg-popover);
+    box-shadow: var(--am-shadow-popover);
+  }
+
+  .am-search-form > svg { left: 18px; }
+  .am-search-form button { right: 14px; }
+  .am-search-results {
+    top: calc(var(--am-player-height) + 54px);
+    max-height: min(440px, 100cqh - var(--am-player-height) - 64px);
+  }
+}
+
+@container app-window (width < 840px) {
+  .am-player-controls { gap: 6px; }
+  .am-player-controls .am-volume-slider { width: 60px; }
+  .am-player-tools { gap: 4px; }
+}
+
+/* At large manual zoom give the title its own row without shrinking buttons. */
+@container app-window (width < 760px) {
+  .am-app-shell { --am-player-height: 86px; }
+
+  .am-player-bar {
+    padding-block: 5px 7px;
+    grid-template-areas: "controls actions" "playing playing";
+    grid-template-rows: 32px 36px;
+    row-gap: 6px;
+    grid-template-columns: 1fr max-content;
+  }
+
+  .am-quality-menu {
+    position: fixed;
+    top: calc(var(--am-player-height) + 4px);
+    left: clamp(8px, 100cqw - 264px, 165px);
+  }
+}
+
+@container app-window (width < 620px) {
+  .am-top-nav { padding-inline: 8px; }
+  .am-nav-history { gap: 4px; }
+  .am-top-nav nav { gap: 0; }
+  .am-top-nav nav button { padding-inline: 6px; }
+}
+
+@container app-window (width < 500px) {
+  .am-player-bar {
+    grid-template-areas: "controls window" "playing tools";
+    grid-template-columns: minmax(0, 1fr) max-content;
+  }
+
+  .am-player-actions { display: contents; }
+  .am-player-tools { grid-area: tools; z-index: 20; }
+  .am-window-controls { grid-area: window; justify-self: end; }
+  .am-media-toggle span, .am-login-button span { display: none; }
+  .am-media-toggle, .am-login-button { padding-inline: 6px; }
+  .am-top-nav nav button { padding-inline: 4px; }
+}
+
+.am-lyric-tools > *, .am-lyric-info > :not(.am-lyric-art) { flex-shrink: 0; }
+
+.am-lyric-layout {
+  container: lyric-pane / size;
+  gap: clamp(12px, 4cqw, 72px);
+}
+
+.am-lyric-info {
+  width: clamp(156px, min(32cqw, 58cqh), 460px);
+  max-width: 41%;
+}
+
+.am-lyric-art {
+  min-height: 64px;
+  margin-bottom: clamp(10px, 3.5cqh, 26px);
+}
+
+.am-lyric-lines { width: min(54cqw, clamp(320px, 38cqw, 480px)); }
+
+@container app-window (width < 580px) {
+  .am-lyric-tools > button:has(svg) > span { display: none; }
+}
+
+@container lyric-pane (height < 330px) {
+  .am-lyric-info { overflow-y: auto; scrollbar-width: none; }
+  .am-lyric-info canvas { margin-top: 4px; max-height: 20px; }
+  .am-lyric-badges { margin-top: 6px; }
+}
+
+/* Library panes and song lists can be much narrower than the window. */
+.am-library-content { container: library / inline-size; }
+
+@container library (width < 580px) {
+  .am-library-content > div:not(.am-library-split),
+  .am-library-split > div:last-child { padding: 16px; }
+  .am-library-split { flex-direction: column; }
+  .am-library-split > div:first-child {
+    width: 100%;
+    max-height: clamp(96px, 34%, 180px);
+    border-right: 0;
+    border-bottom: 1px solid var(--am-border-subtle);
+  }
+  .am-artist-filter { padding: 6px; }
+}
+
+.am-song-table {
+  container: song-table / inline-size;
+  --song-actions: 130px;
+  --song-times: 48px;
+}
+
+.am-song-table[data-extra-actions="true"] { --song-actions: 188px; }
+.am-song-table[data-timed="true"] { --song-times: 48px 84px; }
+.am-song-times { display: contents; }
+
+.am-song-row {
+  display: grid;
+  align-items: center;
+  column-gap: clamp(6px, 1.7cqw, 14px);
+  padding-inline: clamp(4px, 1.5cqw, 12px);
+  grid-template-columns: 28px 40px minmax(0, 1.4fr) minmax(0, 1fr) var(--song-actions) var(--song-times);
+}
+
+@container song-table (width < 620px) {
+  .am-song-row { grid-template-columns: 28px 40px minmax(0, 1fr) var(--song-actions) var(--song-times); }
+  .am-song-album { display: none; }
+}
+
+@container song-table (width < 510px) {
+  .am-song-row { --song-actions: 72px; --song-times: 44px; }
+  [data-extra-actions="true"] .am-song-row { --song-actions: 100px; }
+  [data-timed="true"] .am-song-row { --song-times: 84px; }
+  .am-song-times { display: block; }
+  .am-song-actions {
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-rows: repeat(2, 26px);
+    row-gap: 0;
+  }
+}
+
+@container song-table (width < 390px) {
+  .am-song-cover { display: none; }
+  .am-song-row { grid-template-columns: 28px minmax(0, 1fr) var(--song-actions) var(--song-times); }
+}

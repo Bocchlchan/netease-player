@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Disc3 } from 'lucide-react'
+import { getClampedDpr } from '../core/dpr'
 import {
   getCachedImageUrl,
   isImageMarkedFailed,
@@ -113,7 +114,8 @@ function SmoothImageInner({
 }: SmoothImageProps) {
   const wrapperRef = useRef<HTMLDivElement | null>(null)
   const shouldObserve = priority !== 'high'
-  const effectiveThumbSize = thumbSize ?? (priority === 'high' ? 480 : priority === 'low' ? 120 : 240)
+  const baseThumb = thumbSize ?? (priority === 'high' ? 480 : priority === 'low' ? 120 : 240)
+  const effectiveThumbSize = Math.min(960, Math.round(baseThumb * getClampedDpr(2)))
   const initialCached = isRemoteHttpUrl(src) ? getCachedImageUrl(src) : src || null
   const [resolvedSrc, setResolvedSrc] = useState<string | null>(() => initialCached)
   const [loaded, setLoaded] = useState(() => Boolean(initialCached))

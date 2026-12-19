@@ -97,6 +97,7 @@ export function LyricDrawer({
   const showLyricAudioBadge = usePlayerStore((s) => s.showLyricAudioBadge)
   const showLyricMemoryBadge = usePlayerStore((s) => s.showLyricMemoryBadge)
   const lyricFxMode = useLyricFxStore((s) => s.mode)
+  const syncFxCoverColors = useLyricFxStore((s) => s.syncCoverColors)
   const isScrapingLyric = usePlayerStore((s) => s.isScrapingLyric)
   const isTranslatingLyric = usePlayerStore((s) => s.isTranslatingLyric)
   const scrapedLyricSource = usePlayerStore((s) => s.scrapedLyricSource)
@@ -597,7 +598,7 @@ export function LyricDrawer({
 
   return (
     <div
-      className={`am-lyric-surface fixed inset-0 top-[50px] py-6 z-30 bg-[#121214] overflow-hidden flex flex-col transition-opacity duration-300 ease-out will-change-[opacity] ${
+      className={`am-lyric-surface fixed inset-0 top-[var(--am-player-height)] py-[clamp(6px,2cqh,16px)] z-30 bg-[#121214] overflow-hidden flex flex-col transition-opacity duration-300 ease-out will-change-[opacity] ${
         visible
           ? 'opacity-100'
           : 'opacity-0 pointer-events-none'
@@ -608,6 +609,7 @@ export function LyricDrawer({
           mode={lyricFxMode}
           songKey={currentSong.id}
           coverUrl={cover}
+          syncCoverColors={syncFxCoverColors}
           isPlaying={isPlaying}
           active={open && visible}
           onUnavailable={() => setFxFailedMode(lyricFxMode)}
@@ -626,8 +628,8 @@ export function LyricDrawer({
         <div className="absolute inset-0 bg-gradient-to-r from-black/8 via-black/28 to-black/58 pointer-events-none" />
       )}
 
-      <div className="group absolute top-3 right-5 z-20 pt-1 pb-6 pl-16 flex justify-end">
-        <div className="inline-flex items-center gap-0.5 p-1 rounded-full bg-white/[0.06] backdrop-blur-md border border-white/[0.08] opacity-0 group-hover:opacity-100 transition-opacity duration-300">
+      <div className="group relative z-20 mx-3 sm:mx-5 mb-2 flex shrink-0 justify-end">
+        <div className="am-lyric-tools inline-flex items-center gap-0.5 max-w-full overflow-x-auto no-scrollbar whitespace-nowrap p-1 rounded-full bg-white/[0.06] backdrop-blur-md border border-white/[0.08] opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-300">
           {onOpenSimilar && (
             <button
               onClick={onOpenSimilar}
@@ -759,17 +761,19 @@ export function LyricDrawer({
       </div>
 
       <div
-        className={`relative z-10 flex-1 min-h-0 max-w-[1560px] w-full mx-auto py-4 flex flex-col md:flex-row items-center justify-center md:justify-evenly gap-6 md:gap-0 overflow-hidden transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        className={`relative z-10 flex-1 min-h-0 am-lyric-layout w-[min(1760px,94cqw)] mx-auto flex items-center justify-evenly overflow-hidden transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           visible ? 'translate-y-0' : 'translate-y-4'
         }`}
       >
-        <div className="w-[clamp(210px,min(30vw,42vh),400px)] shrink-0 flex flex-col items-center md:items-start text-center md:text-left">
-          <LyricCoverStage
-            src={cover}
-            alt={currentSong.name}
-            isPlaying={isPlaying}
-            drawerVisible={visible}
-          />
+        <div className="am-lyric-info shrink-0 min-w-0 max-h-full flex flex-col items-center md:items-start text-center md:text-left">
+          <div className="am-lyric-art w-full aspect-square flex justify-center">
+            <LyricCoverStage
+              src={cover}
+              alt={currentSong.name}
+              isPlaying={isPlaying}
+              drawerVisible={visible}
+            />
+          </div>
           <div
             onContextMenu={(e) =>
               openCopyMenu(e, [
@@ -851,9 +855,9 @@ export function LyricDrawer({
           </MarqueeText>
           {(audioBadge ||
             (showLyricMemoryBadge && Boolean(lyricMemory?.firstListen) && Boolean(onOpenMemory))) && (
-            <div className="mt-3 flex flex-wrap items-center justify-center md:justify-start gap-2">
+            <div className="am-lyric-badges mt-3 flex flex-wrap items-center justify-center md:justify-start gap-2">
               {audioBadge && (
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.08] border border-white/[0.1] text-[11px] font-medium text-white/75 tracking-wide tabular-nums">
+                <div className="max-w-full [overflow-wrap:anywhere] inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.08] border border-white/[0.1] text-[11px] font-medium text-white/75 tracking-wide tabular-nums">
                   {audioBadge}
                 </div>
               )}
@@ -877,7 +881,7 @@ export function LyricDrawer({
           {showSpectrum && <AudioSpectrum isPlaying={isPlaying} />}
         </div>
 
-        <div className="relative w-[min(86vw,500px)] md:w-[clamp(280px,36vw,480px)] h-full max-h-[min(78vh,680px)] shrink-0 min-h-0">
+        <div className="am-lyric-lines relative h-full max-h-[680px] min-w-0 min-h-0">
           <div
             aria-hidden={!emptyStage.visible}
             className={`absolute inset-0 z-10 flex items-center justify-center transition-[opacity,transform,scale,filter] duration-[420ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[opacity,transform,filter] ${

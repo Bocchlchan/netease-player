@@ -7,6 +7,7 @@ import {
   type MvItem,
   type PlaylistSummary,
 } from '../api/netease'
+import { getDprCoverSize } from '../core/dpr'
 import { SmoothImage } from './SmoothImage'
 
 interface MediaCardProps {
@@ -62,12 +63,13 @@ export function PlaylistGrid({
   items: PlaylistSummary[]
   onSelect: (id: number) => void
 }) {
+  const coverSize = getDprCoverSize(196)
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7 gap-5">
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(clamp(136px,13vw,196px),1fr))] gap-4 lg:gap-5">
       {items.map((pl) => (
         <MediaCard
           key={pl.id}
-          coverUrl={normalizeImgUrl(pl.picUrl ?? pl.coverImgUrl, '200y200')}
+          coverUrl={normalizeImgUrl(pl.picUrl ?? pl.coverImgUrl, coverSize)}
           title={pl.name}
           subtitle={pl.updateFrequency ?? pl.creator?.nickname}
           twoLineTitle
@@ -87,12 +89,13 @@ export function AlbumGrid({
   onSelect: (id: number) => void
   stagger?: boolean
 }) {
+  const coverSize = getDprCoverSize(196)
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7 gap-5">
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(clamp(136px,13vw,196px),1fr))] gap-4 lg:gap-5">
       {items.map((al, index) => (
         <MediaCard
           key={al.id}
-          coverUrl={normalizeImgUrl(al.picUrl, '200y200')}
+          coverUrl={normalizeImgUrl(al.picUrl, coverSize)}
           title={al.name}
           subtitle={al.artist?.name ?? al.artists?.map((a) => a.name).join(' / ')}
           animationDelayMs={stagger ? Math.min(index, 14) * 32 : undefined}
@@ -110,12 +113,13 @@ export function RadioGrid({
   items: DjRadio[]
   onSelect: (radio: DjRadio) => void
 }) {
+  const coverSize = getDprCoverSize(196)
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7 gap-5">
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(clamp(136px,13vw,196px),1fr))] gap-4 lg:gap-5">
       {items.map((radio) => (
         <MediaCard
           key={radio.id}
-          coverUrl={normalizeImgUrl(radio.picUrl, '200y200')}
+          coverUrl={normalizeImgUrl(radio.picUrl, coverSize)}
           title={radio.name}
           subtitle={radio.dj?.nickname ?? `${radio.programCount ?? 0} 个声音`}
           twoLineTitle
@@ -133,8 +137,9 @@ export function ArtistGrid({
   items: Artist[]
   onSelect: (id: number) => void
 }) {
+  const avatarSize = getDprCoverSize(160)
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 2xl:grid-cols-8 gap-5">
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(clamp(112px,10.5vw,160px),1fr))] gap-4 lg:gap-5">
       {items.map((ar) => (
         <div
           key={ar.id}
@@ -143,7 +148,7 @@ export function ArtistGrid({
         >
           <div className="aspect-square rounded-full overflow-hidden bg-[var(--am-bg-surface)] mb-2.5 ring-1 ring-[var(--am-border)] shadow-[var(--am-shadow-card)] mx-auto">
             <SmoothImage
-              src={normalizeImgUrl(ar.img1v1Url ?? ar.picUrl, '200y200')}
+              src={normalizeImgUrl(ar.img1v1Url ?? ar.picUrl, avatarSize)}
               alt={ar.name}
               wrapperClassName="w-full h-full rounded-full"
               className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
@@ -172,10 +177,11 @@ export function MvGrid({
       </p>
     )
   }
+  const mvCoverSize = getDprCoverSize(320, 180)
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-5">
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(clamp(220px,22vw,320px),1fr))] gap-4 lg:gap-5">
       {items.map((mv) => {
-        const cover = normalizeImgUrl(mv.cover ?? mv.imgurl16v9 ?? mv.imgurl, '480y270')
+        const cover = normalizeImgUrl(mv.cover ?? mv.imgurl16v9 ?? mv.imgurl, mvCoverSize)
         return (
           <div
             key={mv.id}
