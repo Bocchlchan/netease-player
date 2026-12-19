@@ -41,7 +41,6 @@ const {
 const {
   LAB_ENGINE_IDS,
   buildLabFragSource,
-  generateRandomEngineParams,
 } = await server.ssrLoadModule('/src/core/shaderLab.ts')
 const { resolveMvVolume, useMvStore } = await server.ssrLoadModule('/src/store/mvStore.ts')
 const { parseLrcWithTranslation } = await server.ssrLoadModule('/src/core/lyricParser.ts')
@@ -167,9 +166,8 @@ test('parseNeteaseSongId parses numeric IDs and song URLs cleanly', () => {
   assert.equal(parseNeteaseSongId('not-an-id'), null)
 })
 
-test('useLyricFxStore defaults to off, migrates legacy preset IDs, and tracks unseen engines across draws', () => {
+test('useLyricFxStore defaults to off, migrates legacy preset IDs, and tracks unseen engines silently', () => {
   assert.equal(useLyricFxStore.getState().mode, 'off')
-  useLyricFxStore.getState().resetSeenHistory()
 
   assert.equal(resolveLegacyFxMode('cau_ocean'), 'caustics')
   assert.equal(resolveLegacyFxMode('x_kal_acid_1'), 'kaleidoscope')
@@ -193,36 +191,26 @@ test('useLyricFxStore defaults to off, migrates legacy preset IDs, and tracks un
   assert.equal(persistedSeen.includes(drawn1), true)
   assert.equal(persistedSeen.includes('caustics'), true)
   assert.equal(persistedSeen.includes('melt'), true)
-  assert.equal(useLyricFxStore.getState().paramSeed > 0, true)
-
-  const seed1 = useLyricFxStore.getState().paramSeed
-  useLyricFxStore.getState().randomizeParams()
-  assert.notEqual(useLyricFxStore.getState().paramSeed, seed1)
 
   useLyricFxStore.getState().setMode('random_10s')
   assert.equal(useLyricFxStore.getState().mode, 'random_10s')
   assert.equal(storageMap.get('netease_player_lyric_fx'), 'random_10s')
-  assert.equal(useLyricFxStore.getState().paramSeed, 0)
-
-  useLyricFxStore.getState().resetSeenHistory()
-  assert.equal(useLyricFxStore.getState().seenHistory.length, 0)
-  assert.equal(storageMap.has('netease_player_lyric_fx_seen'), false)
 
   useLyricFxStore.getState().setMode('off')
   assert.equal(storageMap.get('netease_player_lyric_fx'), 'off')
 })
 
-test('mapCoverPaletteToEngineUniforms adapts cover colors cleanly across all 200 engines', () => {
+test('mapCoverPaletteToEngineUniforms adapts cover colors cleanly across all 625 engines', () => {
   assert.equal(CORE_FX_ENGINES.length, 25)
-  assert.equal(LAB_ENGINE_IDS.length, 175)
-  assert.equal(ALL_FX_ENGINES.length, 200)
-  assert.equal(new Set(ALL_FX_ENGINES).size, 200)
+  assert.equal(LAB_ENGINE_IDS.length, 600)
+  assert.equal(ALL_FX_ENGINES.length, 625)
+  assert.equal(new Set(ALL_FX_ENGINES).size, 625)
 
   const labSources = new Set(
     LAB_ENGINE_IDS.map((id) => buildLabFragSource(id, 'precision mediump float;', '')),
   )
   assert.equal(labSources.has(null), false)
-  assert.equal(labSources.size, 175)
+  assert.equal(labSources.size, 600)
 
   const palette = [
     [220, 48, 86],
@@ -258,43 +246,30 @@ test('mapCoverPaletteToEngineUniforms adapts cover colors cleanly across all 200
   assert.equal(Math.max(...cau.c3) <= 0.53, true)
 })
 
-test('drawNextUnseenEngine visits all 200 distinct engines without repeat and blocks the last 100 on rollover', () => {
-  assert.equal(FX_GROUPS.length, 8)
-  assert.equal(FX_ENGINE_LIST.length, 200)
-  assert.equal(new Set(FX_ENGINE_LIST.map((e) => e.id)).size, 200)
-  assert.equal(new Set(FX_ENGINE_LIST.map((e) => e.label)).size, 200)
-
-  const sampleLab = FX_ENGINE_LIST.find((e) => e.id.startsWith('lab_'))
-  const sampleMatrix = FX_ENGINE_LIST.find((e) => e.id === 'matrix')
-  assert.ok(sampleLab && sampleMatrix)
-  const p1 = generateRandomEngineParams(sampleLab.id, sampleLab.params, 101)
-  const p2 = generateRandomEngineParams(sampleLab.id, sampleLab.params, 202)
-  assert.notDeepEqual(p1, p2)
-  const pm = generateRandomEngineParams(sampleMatrix.id, sampleMatrix.params, 303)
-  assert.equal(pm[0], sampleMatrix.params[0])
-  assert.equal(pm[1], sampleMatrix.params[1])
-  for (const params of [p1, p2, pm]) {
-    for (const n of params) assert.equal(Number.isFinite(n), true)
-  }
+test('drawNextUnseenEngine visits all 625 distinct engines without repeat and blocks the last 312 on rollover', () => {
+  assert.equal(FX_GROUPS.length, 11)
+  assert.equal(FX_ENGINE_LIST.length, 625)
+  assert.equal(new Set(FX_ENGINE_LIST.map((e) => e.id)).size, 625)
+  assert.equal(new Set(FX_ENGINE_LIST.map((e) => `${e.group}|${e.label}`)).size, 625)
 
   let history = []
   let lastId = null
   const firstCycle = []
-  for (let i = 0; i < 200; i++) {
+  for (let i = 0; i < 625; i++) {
     const res = drawNextUnseenEngine(history, lastId)
-    assert.equal(firstCycle.includes(res.nextId), false, `duplicate before full 200 cycle: ${res.nextId}`)
+    assert.equal(firstCycle.includes(res.nextId), false, `duplicate before full 625 cycle: ${res.nextId}`)
     assert.notEqual(res.nextId, lastId)
     firstCycle.push(res.nextId)
     lastId = res.nextId
     history = res.seenHistory
   }
-  assert.equal(new Set(firstCycle).size, 200)
+  assert.equal(new Set(firstCycle).size, 625)
 
-  // Rollover: the most recent 100 engines must NOT repeat in the next 100 draws.
-  const recent100 = new Set(firstCycle.slice(-100))
-  for (let i = 0; i < 100; i++) {
+  // Rollover: the most recent 312 engines must NOT repeat in the next 312 draws.
+  const recent312 = new Set(firstCycle.slice(-312))
+  for (let i = 0; i < 312; i++) {
     const res = drawNextUnseenEngine(history, lastId)
-    assert.equal(recent100.has(res.nextId), false, `repeated recent engine on rollover: ${res.nextId}`)
+    assert.equal(recent312.has(res.nextId), false, `repeated recent engine on rollover: ${res.nextId}`)
     assert.notEqual(res.nextId, lastId)
     lastId = res.nextId
     history = res.seenHistory

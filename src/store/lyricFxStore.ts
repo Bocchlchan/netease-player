@@ -51,18 +51,14 @@ function writeStoredSeenHistory(history: FxEngine[]): void {
 interface LyricFxState {
   mode: LyricFxMode
   seenHistory: FxEngine[]
-  paramSeed: number
   lastRandomId: FxEngine | null
   setMode: (mode: string) => void
   drawRandomMode: (avoidId?: FxEngine | null) => FxEngine
-  randomizeParams: () => void
-  resetSeenHistory: () => void
 }
 
 export const useLyricFxStore = create<LyricFxState>((set, get) => ({
   mode: readStoredMode(),
   seenHistory: readStoredSeenHistory(),
-  paramSeed: 0,
   lastRandomId: null,
   setMode: (mode) => {
     const normalized = resolveLegacyFxMode(mode)
@@ -74,31 +70,19 @@ export const useLyricFxStore = create<LyricFxState>((set, get) => ({
     if (isConcreteFxId(normalized)) {
       const nextHistory = markEngineSeen(get().seenHistory, normalized)
       writeStoredSeenHistory(nextHistory)
-      set({ mode: normalized, seenHistory: nextHistory, paramSeed: 0 })
+      set({ mode: normalized, seenHistory: nextHistory })
     } else {
-      set({ mode: normalized, paramSeed: 0 })
+      set({ mode: normalized })
     }
   },
   drawRandomMode: (avoidId) => {
-    const { seenHistory, lastRandomId, paramSeed } = get()
+    const { seenHistory, lastRandomId } = get()
     const { nextId, seenHistory: nextHistory } = drawNextUnseenEngine(
       seenHistory,
       avoidId ?? lastRandomId,
     )
     writeStoredSeenHistory(nextHistory)
-    const nextSeed = ((paramSeed + 0x9e3779b1) >>> 0) || 1
-    set({ seenHistory: nextHistory, lastRandomId: nextId, paramSeed: nextSeed })
+    set({ seenHistory: nextHistory, lastRandomId: nextId })
     return nextId
-  },
-  randomizeParams: () => {
-    set((state) => ({ paramSeed: ((state.paramSeed + 0x9e3779b1) >>> 0) || 1 }))
-  },
-  resetSeenHistory: () => {
-    try {
-      localStorage.removeItem(SEEN_STORAGE_KEY)
-    } catch {
-      // ignore storage errors
-    }
-    set({ seenHistory: [], lastRandomId: null })
   },
 }))

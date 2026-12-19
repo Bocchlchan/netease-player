@@ -1,6 +1,14 @@
-import type { FxEngine } from './lyricFxPresets'
-
-export type LabWarp = 'polar' | 'kaleido' | 'invert' | 'tile' | 'hyper' | 'ribbon' | 'escher'
+export type LabWarp =
+  | 'polar'
+  | 'kaleido'
+  | 'invert'
+  | 'tile'
+  | 'hyper'
+  | 'ribbon'
+  | 'escher'
+  | 'twirl'
+  | 'diamond'
+  | 'ripple'
 export type LabPattern =
   | 'interference'
   | 'sdf_rings'
@@ -9,7 +17,16 @@ export type LabPattern =
   | 'truchet_arc'
   | 'star_mandala'
   | 'hex_grid'
-export type LabPipe = 'neon_cosine' | 'thin_film' | 'rgb_split' | 'solar_rim' | 'duotone_glow'
+  | 'plasma_grid'
+  | 'laser_beams'
+  | 'reaction'
+export type LabPipe =
+  | 'neon_cosine'
+  | 'thin_film'
+  | 'rgb_split'
+  | 'solar_rim'
+  | 'duotone_glow'
+  | 'chrome_acid'
 
 export interface LabEngineSpec {
   readonly id: `lab_${string}`
@@ -24,63 +41,61 @@ export interface LabEngineSpec {
   readonly pipeIndex: number
 }
 
-const LAB_WARPS: readonly { id: LabWarp; group: string; code: string; char: string }[] = [
-  { id: 'polar',   group: '空间实验室·极旋', code: 'pol', char: '旋' },
-  { id: 'kaleido', group: '空间实验室·折镜', code: 'kal', char: '镜' },
-  { id: 'invert',  group: '空间实验室·反演', code: 'inv', char: '演' },
-  { id: 'tile',    group: '空间实验室·平铺', code: 'til', char: '叠' },
-  { id: 'hyper',   group: '空间实验室·双曲', code: 'hyp', char: '曲' },
-  { id: 'ribbon',  group: '空间实验室·流波', code: 'rib', char: '波' },
-  { id: 'escher',  group: '空间实验室·艾舍尔', code: 'esc', char: '螺' },
+const LAB_WARPS: readonly { id: LabWarp; group: string; code: string }[] = [
+  { id: 'polar',   group: '极旋',   code: 'pol' },
+  { id: 'kaleido', group: '折镜',   code: 'kal' },
+  { id: 'invert',  group: '反演',   code: 'inv' },
+  { id: 'tile',    group: '平铺',   code: 'til' },
+  { id: 'hyper',   group: '双曲',   code: 'hyp' },
+  { id: 'ribbon',  group: '流波',   code: 'rib' },
+  { id: 'escher',  group: '艾舍尔', code: 'esc' },
+  { id: 'twirl',   group: '漩涡',   code: 'twr' },
+  { id: 'diamond', group: '菱镜',   code: 'dmd' },
+  { id: 'ripple',  group: '漪澜',   code: 'rpl' },
 ]
 
-const LAB_PATTERNS: readonly { id: LabPattern; code: string; char: string }[] = [
-  { id: 'interference', code: 'int', char: '澜' },
-  { id: 'sdf_rings',    code: 'rng', char: '环' },
-  { id: 'voronoi_edge', code: 'vor', char: '膜' },
-  { id: 'fbm_marble',   code: 'mrb', char: '理' },
-  { id: 'truchet_arc',  code: 'tru', char: '弧' },
-  { id: 'star_mandala', code: 'mnd', char: '莲' },
-  { id: 'hex_grid',     code: 'hex', char: '巢' },
+const LAB_PATTERNS: readonly { id: LabPattern; code: string; name: string }[] = [
+  { id: 'interference', code: 'int', name: '干涉' },
+  { id: 'sdf_rings',    code: 'rng', name: '光环' },
+  { id: 'voronoi_edge', code: 'vor', name: '晶膜' },
+  { id: 'fbm_marble',   code: 'mrb', name: '云纹' },
+  { id: 'truchet_arc',  code: 'tru', name: '弧路' },
+  { id: 'star_mandala', code: 'mnd', name: '曼陀' },
+  { id: 'hex_grid',     code: 'hex', name: '蜂巢' },
+  { id: 'plasma_grid',  code: 'pls', name: '电浆' },
+  { id: 'laser_beams',  code: 'lsr', name: '激光' },
+  { id: 'reaction',     code: 'rxn', name: '斑纹' },
 ]
 
-const LAB_PIPES: readonly { id: LabPipe; code: string; char: string; kind: 'cos' | 'dark' }[] = [
-  { id: 'neon_cosine',  code: 'cos', char: '霓', kind: 'cos' },
-  { id: 'thin_film',    code: 'flm', char: '虹', kind: 'dark' },
-  { id: 'rgb_split',    code: 'rgb', char: '散', kind: 'cos' },
-  { id: 'solar_rim',    code: 'rim', char: '曜', kind: 'dark' },
-  { id: 'duotone_glow', code: 'duo', char: '影', kind: 'dark' },
+const LAB_PIPES: readonly { id: LabPipe; code: string; name: string; kind: 'cos' | 'dark' }[] = [
+  { id: 'neon_cosine',  code: 'cos', name: '霓虹', kind: 'cos' },
+  { id: 'thin_film',    code: 'flm', name: '虹膜', kind: 'dark' },
+  { id: 'rgb_split',    code: 'rgb', name: '色散', kind: 'cos' },
+  { id: 'solar_rim',    code: 'rim', name: '日冕', kind: 'dark' },
+  { id: 'duotone_glow', code: 'duo', name: '双色', kind: 'dark' },
+  { id: 'chrome_acid',  code: 'chr', name: '液铬', kind: 'dark' },
 ]
 
 export const LAB_GROUPS: readonly string[] = LAB_WARPS.map((w) => w.group)
 
-// Balanced Latin selection: 7 warps * 25 engines = EXACTLY 175 unique WebGL1 GLSL engines.
-// Every pattern appears exactly 25 times; every lighting pipeline appears exactly 35 times.
-export const LAB_ENGINE_SPECS: readonly LabEngineSpec[] = LAB_WARPS.flatMap((warp, wi) => {
-  const list: LabEngineSpec[] = []
-  const totalCombos = LAB_PATTERNS.length * LAB_PIPES.length // 35
-  const start = (wi * 5) % totalCombos
-  for (let offset = 0; offset < 25; offset++) {
-    const combo = (start + offset) % totalCombos
-    const pi = Math.floor(combo / LAB_PIPES.length)
-    const li = combo % LAB_PIPES.length
-    const pattern = LAB_PATTERNS[pi]
-    const pipe = LAB_PIPES[li]
-    list.push({
+// Complete Cartesian product: 10 warps * 10 patterns * 6 pipes = 600 unique WebGL1 GLSL engines.
+// All 175 prior lab_* IDs are strictly preserved.
+export const LAB_ENGINE_SPECS: readonly LabEngineSpec[] = LAB_WARPS.flatMap((warp, wi) =>
+  LAB_PATTERNS.flatMap((pattern, pi) =>
+    LAB_PIPES.map((pipe, li): LabEngineSpec => ({
       id: `lab_${warp.code}_${pattern.code}_${pipe.code}`,
       warp: warp.id,
       pattern: pattern.id,
       pipe: pipe.id,
       group: warp.group,
       kind: pipe.kind,
-      code: `${warp.char}${pattern.char}${pipe.char}`,
+      code: `${pattern.name}·${pipe.name}`,
       warpIndex: wi,
       patternIndex: pi,
       pipeIndex: li,
-    })
-  }
-  return list
-})
+    })),
+  ),
+)
 
 export const LAB_ENGINE_IDS: readonly `lab_${string}`[] = LAB_ENGINE_SPECS.map((s) => s.id)
 
@@ -181,6 +196,46 @@ vec2 warpUv(vec2 uv, float t, float bass, float mid, float p0) {
   float fa = abs(mod(spiral + 3.1415926 - t * 0.22, seg) - seg * 0.5);
   float rad = lr * (1.05 + bass * 0.16) - t * 0.32 + sin(fa * 3.0) * (0.12 + mid * 0.08);
   return vec2(cos(fa * 2.2) * 0.9 + sin(rad * 1.8) * 0.45, rad * 0.85 + fa * 0.9);
+}`
+    case 'twirl':
+      return `
+vec2 warpUv(vec2 uv, float t, float bass, float mid, float p0) {
+  float r = length(uv);
+  float swirl = exp(-r * 1.15) * (2.6 + p0 * 1.2 + bass * 0.9) * sin(t * 0.28 + r * 0.8);
+  float counter = -r * (0.9 + mid * 0.45) + t * 0.16;
+  float ang = swirl + counter;
+  float cs = cos(ang);
+  float sn = sin(ang);
+  vec2 q = vec2(uv.x * cs - uv.y * sn, uv.x * sn + uv.y * cs);
+  return q * (1.28 + 0.18 * sin(r * 3.0 - t * 0.45));
+}`
+    case 'diamond':
+      return `
+vec2 warpUv(vec2 uv, float t, float bass, float mid, float p0) {
+  float ang = 0.7853982 + t * 0.10;
+  float cs = cos(ang);
+  float sn = sin(ang);
+  vec2 p = vec2(uv.x * cs - uv.y * sn, uv.x * sn + uv.y * cs);
+  p = abs(p) * (1.22 + p0 * 0.18 + bass * 0.12);
+  p = abs(fract(p * 0.72 + vec2(t * 0.08, -t * 0.06)) - 0.5) * 2.0;
+  float pinch = 0.85 + 0.25 * (p.x + p.y) * (0.6 + mid * 0.4);
+  return (p - 0.45) * pinch * 1.5;
+}`
+    case 'ripple':
+      return `
+vec2 warpUv(vec2 uv, float t, float bass, float mid, float p0) {
+  vec2 c1 = vec2(sin(t * 0.37) * 0.42, cos(t * 0.29) * 0.34);
+  vec2 c2 = vec2(cos(t * 0.31) * 0.46, sin(t * 0.41) * 0.32);
+  vec2 v1 = uv - c1;
+  vec2 v2 = uv - c2;
+  float d1 = length(v1);
+  float d2 = length(v2);
+  float w1 = sin(d1 * (9.5 + p0 * 2.2) - t * 2.1) / (d1 + 0.42);
+  float w2 = sin(d2 * (8.8 + p0 * 1.8) - t * 1.85) / (d2 + 0.46);
+  vec2 dir1 = v1 / max(d1, 0.02);
+  vec2 dir2 = v2 / max(d2, 0.02);
+  float amp = 0.10 + bass * 0.08 + mid * 0.05;
+  return uv * 1.2 + (dir1 * w1 + dir2 * w2) * amp;
 }`
   }
 }
@@ -359,6 +414,60 @@ vec3 evalField(vec2 p, vec2 rawUv, float t, float bass, float mid, float spec, f
   float hue = dot(rawUv, vec2(0.35, 0.48)) + length(rawUv) * 0.36 + sweep * 0.2 + t * 0.07 + mid * 0.12;
   return vec3(structure, glow, hue);
 }`
+    case 'plasma_grid':
+      return `
+vec3 evalField(vec2 p, vec2 rawUv, float t, float bass, float mid, float spec, float p1, float p2) {
+  float sc = 2.0 + p1 * 0.65;
+  vec2 q = p * sc;
+  float spd = t * (0.72 + p2 * 0.65);
+  float gx = abs(sin(q.x * 2.1 + sin(q.y * 1.4 + spd * 0.8) * 0.72));
+  float gy = abs(sin(q.y * 2.1 + cos(q.x * 1.4 - spd * 0.7) * 0.72));
+  float wire = 0.055 / (gx + 0.05) + 0.055 / (gy + 0.05);
+  float node = exp(-(gx * gx + gy * gy) * (10.0 - bass * 2.4)) * (0.65 + spec * 0.85);
+  float glow = clamp(wire * 0.44 + node * 0.92, 0.0, 1.6);
+  float structure = clamp((1.0 - min(gx, gy)) * 0.78 + node * 0.35, 0.0, 1.0);
+  float hue = (q.x - q.y) * 0.14 + length(rawUv) * 0.38 + t * 0.08 + mid * 0.16;
+  return vec3(structure, glow, hue);
+}`
+    case 'laser_beams':
+      return `
+vec3 evalField(vec2 p, vec2 rawUv, float t, float bass, float mid, float spec, float p1, float p2) {
+  float sc = 1.15 + p1 * 0.28;
+  vec2 q = p * sc;
+  float spd = t * (0.55 + p2 * 0.55);
+  float acc = 0.0;
+  float width = 0.055 + bass * 0.036 + spec * 0.025;
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i);
+    float a = spd * (0.36 + fi * 0.17) + fi * 0.7853982;
+    vec2 n = vec2(cos(a), sin(a));
+    float off = sin(spd * (0.48 + fi * 0.13) + fi * 1.9) * 1.35;
+    float d = abs(sin(dot(q, n) * 1.95 - off));
+    acc += width / (d + width * 0.88);
+  }
+  float core = pow(clamp(acc * 0.36, 0.0, 1.4), 1.9);
+  float glow = clamp(acc * 0.38 + core * 0.32, 0.0, 1.6);
+  float structure = clamp(acc * 0.24, 0.0, 1.0);
+  float hue = dot(rawUv, vec2(0.45, -0.35)) + acc * 0.16 + t * 0.09 + mid * 0.18;
+  return vec3(structure, glow, hue);
+}`
+    case 'reaction':
+      return `
+vec3 evalField(vec2 p, vec2 rawUv, float t, float bass, float mid, float spec, float p1, float p2) {
+  float sc = 1.65 + p1 * 0.55;
+  vec2 q = p * sc;
+  float spd = t * (0.38 + p2 * 0.42);
+  vec2 r1 = q + vec2(sin(q.y * 1.7 + spd), cos(q.x * 1.6 - spd * 0.85)) * 0.65;
+  vec2 r2 = r1 + vec2(cos(r1.y * 2.1 - spd * 0.7), sin(r1.x * 2.0 + spd * 0.9)) * 0.48;
+  float field = sin(r2.x * 2.4) * cos(r2.y * 2.4) + 0.5 * sin((r2.x + r2.y) * 1.9 + spd * 0.6);
+  float edge = 1.0 - smoothstep(0.0, 0.46, abs(field));
+  float ridge = pow(max(0.0, edge), 2.0);
+  float body = smoothstep(-0.25, 0.45, field);
+  float glow = clamp(ridge * (1.12 + bass * 0.65 + spec * 0.5) + body * 0.30, 0.0, 1.6);
+  float structure = clamp(body * 0.68 + ridge * 0.52, 0.0, 1.0);
+  float hue = field * 0.42 + length(rawUv) * 0.4 + t * 0.07 + mid * 0.14;
+  return vec3(structure, glow, hue);
+}`
   }
 }
 
@@ -469,6 +578,25 @@ void main() {
   col = col / (vec3(1.0) + max(col, vec3(0.0)) * 0.68);
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }`
+    case 'chrome_acid':
+      return `
+void main() {
+  vec2 rawUv = (v_uv - 0.5) * vec2(u_res.x / max(u_res.y, 1.0), 1.0);
+  float spec = texture2D(u_spec, vec2(clamp(length(rawUv) * 1.25, 0.0, 1.0), 0.5)).r;
+  vec2 p = warpUv(rawUv, u_time, u_bass, u_midHigh, u_p0);
+  vec3 f = evalField(p, rawUv, u_time, u_bass, u_midHigh, spec, u_p1, u_p2);
+  float liquid = 0.5 + 0.5 * sin(f.z * 6.2831853 + f.x * 3.6);
+  float glint = pow(max(0.0, abs(sin(f.z * 9.424778 - f.x * 2.8 + u_time * 0.45))), 4.0);
+  vec3 metal = mix(u_c1, u_c2, liquid);
+  vec3 rimCol = mix(u_c2, u_c3, glint);
+  float energy = pow(clamp(f.y, 0.0, 1.6), 1.15) * (0.95 + u_p3 * 0.48);
+  vec3 col = u_c0 * 1.05 + metal * (f.x * 0.42 + energy * 0.72);
+  col += mix(rimCol, vec3(1.0), 0.36) * (glint * energy * 0.62 + pow(clamp(f.y, 0.0, 1.6), 2.8) * 0.46);
+  float vig = smoothstep(1.36, 0.14, length(rawUv));
+  col *= (0.28 + 0.72 * vig);
+  col = col / (vec3(1.0) + max(col, vec3(0.0)) * 0.70);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}`
   }
 }
 
@@ -487,57 +615,4 @@ ${getWarpGlsl(spec.warp)}
 ${getPatternGlsl(spec.pattern)}
 ${getPipeMainGlsl(spec.pipe)}
 `
-}
-
-// ---------- Deterministic engine parameter randomization (colors always from cover) ----------
-
-function hashString(str: string): number {
-  let h = 2166136261
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i)
-    h = Math.imul(h, 16777619)
-  }
-  return h >>> 0
-}
-
-function mulberry32(seed: number): () => number {
-  let s = seed >>> 0
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0
-    let t = Math.imul(s ^ (s >>> 15), 1 | s)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
-
-// Map engine -> indices in params[0..3] that are discrete/mode switches and must remain integer/safe
-const DISCRETE_SLOTS: Readonly<Record<string, readonly number[]>> = {
-  kaleidoscope: [0],
-  tunnel: [0],
-  voronoi: [2],
-  waveform: [0],
-  matrix: [0, 1],
-  metaball: [0],
-  rays: [0],
-  silk: [0],
-  fractal: [3],
-  warp: [0],
-}
-
-const r3 = (n: number): number => Math.round(n * 1000) / 1000
-
-export function generateRandomEngineParams(
-  engine: FxEngine,
-  baseParams: readonly [number, number, number, number],
-  seed: number,
-): [number, number, number, number] {
-  const rand = mulberry32((seed >>> 0) ^ hashString(engine))
-  const discrete = DISCRETE_SLOTS[engine] ?? []
-  return baseParams.map((base, idx) => {
-    if (discrete.includes(idx)) return base
-    if (base === 0) return 0
-    const factor = 0.72 + rand() * 0.56
-    const next = base * factor
-    return r3(Math.max(base > 0 ? 0.0004 : -10, Math.min(base > 0 ? 80 : 0, next)))
-  }) as [number, number, number, number]
 }

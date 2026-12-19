@@ -34,7 +34,7 @@ import { FontSettings } from '../components/FontSettings'
 import { EqualizerSettings } from '../components/EqualizerSettings'
 import { useAppearanceStore } from '../store/appearanceStore'
 import { useAudioPrefsStore, useHifiOutput } from '../store/audioPrefsStore'
-import { ALL_FX_ENGINES, FX_ENGINE_LIST, FX_GROUPS, useLyricFxStore } from '../store/lyricFxStore'
+import { FX_ENGINE_LIST, FX_GROUPS, useLyricFxStore } from '../store/lyricFxStore'
 import { THEME_PRESETS, getThemeLabel } from '../core/themes'
 import { UI_SCALE_PRESETS } from '../core/dpr'
 import { usePlayerStore, type ThemeMode } from '../store/playerStore'
@@ -338,9 +338,6 @@ export function SettingsView({
   const showLyricMemoryBadge = usePlayerStore((s) => s.showLyricMemoryBadge)
   const lyricFxMode = useLyricFxStore((s) => s.mode)
   const setLyricFxMode = useLyricFxStore((s) => s.setMode)
-  const seenFxCount = useLyricFxStore((s) => s.seenHistory.length)
-  const randomizeFxParams = useLyricFxStore((s) => s.randomizeParams)
-  const resetSeenFxHistory = useLyricFxStore((s) => s.resetSeenHistory)
   const automixEnabled = usePlayerStore((s) => s.automixEnabled)
   const mvMiniWindowEnabled = usePlayerStore((s) => s.mvMiniWindowEnabled)
   const autoScrapeLyricEnabled = usePlayerStore((s) => s.autoScrapeLyricEnabled)
@@ -1121,31 +1118,11 @@ export function SettingsView({
                       <div className="text-[13px] font-medium text-[var(--am-text-primary)]">
                         歌词背景特效
                       </div>
-                      <div className="text-[11.5px] text-[var(--am-text-muted)] mt-0.5 flex items-center gap-2">
-                        <span>
-                          {ALL_FX_ENGINES.length} 引擎 · 封面取色 · 已播 {seenFxCount}/{ALL_FX_ENGINES.length}
-                        </span>
-                        {seenFxCount > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => resetSeenFxHistory()}
-                            className="text-[var(--am-accent)] hover:underline cursor-pointer"
-                          >
-                            重置记录
-                          </button>
-                        )}
+                      <div className="text-[11.5px] text-[var(--am-text-muted)] mt-0.5">
+                        随机切歌换，10s随机定时换 · 跟随封面取色
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        disabled={lyricFxMode === 'off'}
-                        onClick={() => randomizeFxParams()}
-                        className="h-7 px-3 rounded-full text-xs font-medium border cursor-pointer transition-colors bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] border-[var(--am-border-subtle)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)] disabled:opacity-40 disabled:cursor-not-allowed"
-                      >
-                        随机参数
-                      </button>
-                      <span aria-hidden className="h-4 w-px bg-[var(--am-border-subtle)] mx-0.5" />
                       <button
                         type="button"
                         onClick={() => setLyricFxMode('off')}
