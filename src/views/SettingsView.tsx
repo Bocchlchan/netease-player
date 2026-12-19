@@ -34,7 +34,7 @@ import { FontSettings } from '../components/FontSettings'
 import { EqualizerSettings } from '../components/EqualizerSettings'
 import { useAppearanceStore } from '../store/appearanceStore'
 import { useAudioPrefsStore, useHifiOutput } from '../store/audioPrefsStore'
-import { FX_GROUPS, FX_PRESETS, useLyricFxStore } from '../store/lyricFxStore'
+import { ALL_FX_ENGINES, FX_ENGINE_LIST, FX_GROUPS, useLyricFxStore } from '../store/lyricFxStore'
 import { THEME_PRESETS, getThemeLabel } from '../core/themes'
 import { UI_SCALE_PRESETS } from '../core/dpr'
 import { usePlayerStore, type ThemeMode } from '../store/playerStore'
@@ -338,9 +338,9 @@ export function SettingsView({
   const showLyricMemoryBadge = usePlayerStore((s) => s.showLyricMemoryBadge)
   const lyricFxMode = useLyricFxStore((s) => s.mode)
   const setLyricFxMode = useLyricFxStore((s) => s.setMode)
-  const syncFxCoverColors = useLyricFxStore((s) => s.syncCoverColors)
-  const setSyncFxCoverColors = useLyricFxStore((s) => s.setSyncCoverColors)
-  const nextFxVariant = useLyricFxStore((s) => s.nextVariant)
+  const seenFxCount = useLyricFxStore((s) => s.seenHistory.length)
+  const randomizeFxParams = useLyricFxStore((s) => s.randomizeParams)
+  const resetSeenFxHistory = useLyricFxStore((s) => s.resetSeenHistory)
   const automixEnabled = usePlayerStore((s) => s.automixEnabled)
   const mvMiniWindowEnabled = usePlayerStore((s) => s.mvMiniWindowEnabled)
   const autoScrapeLyricEnabled = usePlayerStore((s) => s.autoScrapeLyricEnabled)
@@ -1121,30 +1121,29 @@ export function SettingsView({
                       <div className="text-[13px] font-medium text-[var(--am-text-primary)]">
                         歌词背景特效
                       </div>
-                      <div className="text-[11.5px] text-[var(--am-text-muted)] mt-0.5">
-                        200 引擎 · 896 预设 · 支持随机变体
+                      <div className="text-[11.5px] text-[var(--am-text-muted)] mt-0.5 flex items-center gap-2">
+                        <span>
+                          {ALL_FX_ENGINES.length} 引擎 · 封面取色 · 已播 {seenFxCount}/{ALL_FX_ENGINES.length}
+                        </span>
+                        {seenFxCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => resetSeenFxHistory()}
+                            className="text-[var(--am-accent)] hover:underline cursor-pointer"
+                          >
+                            重置记录
+                          </button>
+                        )}
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                       <button
                         type="button"
-                        aria-pressed={syncFxCoverColors}
-                        onClick={() => setSyncFxCoverColors(!syncFxCoverColors)}
-                        className={`h-7 px-3 rounded-full text-xs font-medium border cursor-pointer transition-colors ${
-                          syncFxCoverColors
-                            ? 'border-[rgba(var(--am-accent-rgb),0.45)] bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)]'
-                            : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] border-[var(--am-border-subtle)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
-                        }`}
-                      >
-                        随封面配色
-                      </button>
-                      <button
-                        type="button"
                         disabled={lyricFxMode === 'off'}
-                        onClick={() => nextFxVariant()}
+                        onClick={() => randomizeFxParams()}
                         className="h-7 px-3 rounded-full text-xs font-medium border cursor-pointer transition-colors bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] border-[var(--am-border-subtle)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)] disabled:opacity-40 disabled:cursor-not-allowed"
                       >
-                        随机变体
+                        随机参数
                       </button>
                       <span aria-hidden className="h-4 w-px bg-[var(--am-border-subtle)] mx-0.5" />
                       <button
@@ -1186,7 +1185,7 @@ export function SettingsView({
                     <div
                       className="max-h-56 overflow-y-auto pr-1 pt-5 pb-8 space-y-2.5 am-fade-y"
                       role="group"
-                      aria-label="歌词页迷幻视觉特效列表"
+                      aria-label="歌词页 GLSL 渲染引擎列表"
                     >
                     {FX_GROUPS.map((group) => (
                       <div key={group} className="space-y-1.5">
@@ -1194,20 +1193,20 @@ export function SettingsView({
                           {group}
                         </div>
                         <div className="flex flex-wrap gap-1.5">
-                          {FX_PRESETS.filter((p) => p.group === group).map((preset) => {
-                            const active = lyricFxMode === preset.id
+                          {FX_ENGINE_LIST.filter((e) => e.group === group).map((engine) => {
+                            const active = lyricFxMode === engine.id
                             return (
                               <button
-                                key={preset.id}
+                                key={engine.id}
                                 type="button"
-                                onClick={() => setLyricFxMode(preset.id)}
+                                onClick={() => setLyricFxMode(engine.id)}
                                 className={`h-6 px-2.5 rounded-full text-[11.5px] font-medium border cursor-pointer transition-colors ${
                                   active
                                     ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)] border-transparent'
                                     : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] border-[var(--am-border-subtle)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
                                 }`}
                               >
-                                {preset.label}
+                                {engine.label}
                               </button>
                             )
                           })}

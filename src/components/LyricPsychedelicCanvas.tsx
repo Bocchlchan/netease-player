@@ -3,15 +3,14 @@ import { fillSpectrumBars, getBassEnergy } from '../core/audioReactive'
 import { DEFAULT_FLUID_PALETTE, extractFluidPalette } from '../core/colorExtractor'
 import { getClampedDpr, watchDevicePixelRatio } from '../core/dpr'
 import {
-  FX_PRESET_MAP,
+  FX_ENGINE_MAP,
   mapCoverPaletteToEngineUniforms,
   type FxEngine,
-  type FxPreset,
+  type FxEngineInfo,
 } from '../core/lyricFxPresets'
 import {
   buildLabFragSource,
-  generateRandomVariant,
-  type VariantUniforms,
+  generateRandomEngineParams,
 } from '../core/shaderLab'
 import { useLyricFxStore, type LyricFxMode } from '../store/lyricFxStore'
 import { useWebGLCanvas } from './useWebGLCanvas'
@@ -22,7 +21,6 @@ interface LyricPsychedelicCanvasProps {
   mode: ActiveLyricFxMode
   songKey?: number | string
   coverUrl?: string
-  syncCoverColors?: boolean
   isPlaying: boolean
   active: boolean
   onUnavailable?: () => void
@@ -53,10 +51,10 @@ interface CompiledEngine {
 }
 
 interface FxSlot {
-  preset: FxPreset
+  info: FxEngineInfo
   compiled: CompiledEngine
-  variantSeed: number
-  variant: VariantUniforms | null
+  paramSeed: number
+  params: readonly [number, number, number, number]
 }
 
 interface RenderTarget {
@@ -1511,7 +1509,6 @@ export function LyricPsychedelicCanvas({
   mode,
   songKey,
   coverUrl,
-  syncCoverColors = true,
   isPlaying,
   active,
   onUnavailable,
@@ -1519,9 +1516,8 @@ export function LyricPsychedelicCanvas({
   const { canvasRef, contextEpoch } = useWebGLCanvas()
   const isPlayingRef = useRef(isPlaying)
   const activeRef = useRef(active)
-  const syncCoverColorsRef = useRef(syncCoverColors)
-  const variantSeed = useLyricFxStore((s) => s.variantSeed)
-  const variantSeedRef = useRef(variantSeed)
+  const paramSeed = useLyricFxStore((s) => s.paramSeed)
+  const paramSeedRef = useRef(paramSeed)
   const onUnavailableRef = useRef(onUnavailable)
   const glRef = useRef<WebGLRenderingContext | null>(null)
   const coverPrevTexRef = useRef<WebGLTexture | null>(null)
@@ -1536,9 +1532,9 @@ export function LyricPsychedelicCanvas({
   const displayPaletteRef = useRef<[number, number, number][]>(
     DEFAULT_FLUID_PALETTE.map((c) => [...c] as [number, number, number]),
   )
-  const currentPresetIdRef = useRef<string | null>(null)
+  const currentEngineRef = useRef<FxEngine | null>(null)
   const lastRandomSongKeyRef = useRef<number | string | undefined | null>(null)
-  const switchToPresetRef = useRef<((presetId: string) => void) | null>(null)
+  const switchToEngineRef = useRef<((engine: FxEngine) => void) | null>(null)
   const wakeLoopRef = useRef<(() => void) | null>(null)
 
   useEffect(() => {
@@ -1546,14 +1542,9 @@ export function LyricPsychedelicCanvas({
   }, [isPlaying])
 
   useEffect(() => {
-    syncCoverColorsRef.current = syncCoverColors
+    paramSeedRef.current = paramSeed
     wakeLoopRef.current?.()
-  }, [syncCoverColors])
-
-  useEffect(() => {
-    variantSeedRef.current = variantSeed
-    wakeLoopRef.current?.()
-  }, [variantSeed])
+  }, [paramSeed])
 
   useEffect(() => {
     onUnavailableRef.current = onUnavailable
@@ -1702,7 +1693,7 @@ export function LyricPsychedelicCanvas({
     }
 
     const drawFxSlot = (slot: FxSlot, targetFbo: WebGLFramebuffer | null) => {
-      const { compiled, preset } = slot
+      const { compiled, info } = slot
       gl.bindFramebuffer(gl.FRAMEBUFFER, targetFbo)
       gl.viewport(0, 0, canvas.width, canvas.height)
       gl.useProgram(compiled.program)
@@ -1733,16 +1724,13 @@ export function LyricPsychedelicCanvas({
       if (compiled.uCoverPrevAspect) gl.uniform1f(compiled.uCoverPrevAspect, coverPrevAspectRef.current)
       if (compiled.uCoverAspect) gl.uniform1f(compiled.uCoverAspect, coverAspectRef.current)
       if (compiled.uCoverMix) gl.uniform1f(compiled.uCoverMix, coverMixRef.current)
-      const vSeed = variantSeedRef.current
-      if (vSeed !== slot.variantSeed) {
-        slot.variantSeed = vSeed
-        slot.variant = vSeed > 0 ? generateRandomVariant(preset, vSeed) : null
+      const pSeed = paramSeedRef.current
+      if (pSeed !== slot.paramSeed) {
+        slot.paramSeed = pSeed
+        slot.params = pSeed > 0 ? generateRandomEngineParams(info.id, info.params, pSeed) : info.params
       }
-      const variant = slot.variant
-      const colors = syncCoverColorsRef.current
-        ? mapCoverPaletteToEngineUniforms(preset.engine, displayPaletteRef.current)
-        : (variant ?? preset)
-      const params = variant ? variant.params : preset.params
+      const colors = mapCoverPaletteToEngineUniforms(info.id, displayPaletteRef.current)
+      const params = slot.params
       if (compiled.uC0) gl.uniform3f(compiled.uC0, colors.c0[0], colors.c0[1], colors.c0[2])
       if (compiled.uC1) gl.uniform3f(compiled.uC1, colors.c1[0], colors.c1[1], colors.c1[2])
       if (compiled.uC2) gl.uniform3f(compiled.uC2, colors.c2[0], colors.c2[1], colors.c2[2])
@@ -1843,22 +1831,22 @@ export function LyricPsychedelicCanvas({
     }
     wakeLoopRef.current = startLoop
 
-    switchToPresetRef.current = (presetId: string) => {
+    switchToEngineRef.current = (engine: FxEngine) => {
       if (disposed) return
-      if (activeSlot?.preset.id === presetId) return
-      const preset = FX_PRESET_MAP.get(presetId)
-      if (!preset) return
-      const compiled = getCompiledEngine(preset.engine)
+      if (activeSlot?.info.id === engine) return
+      const info = FX_ENGINE_MAP.get(engine)
+      if (!info) return
+      const compiled = getCompiledEngine(info.id)
       if (!compiled) {
         onUnavailableRef.current?.()
         return
       }
-      const vSeed = variantSeedRef.current
+      const pSeed = paramSeedRef.current
       const nextSlot: FxSlot = {
-        preset,
+        info,
         compiled,
-        variantSeed: vSeed,
-        variant: vSeed > 0 ? generateRandomVariant(preset, vSeed) : null,
+        paramSeed: pSeed,
+        params: pSeed > 0 ? generateRandomEngineParams(info.id, info.params, pSeed) : info.params,
       }
       if (activeSlot && blendProgram) {
         prevSlot = activeSlot
@@ -1868,7 +1856,7 @@ export function LyricPsychedelicCanvas({
         activeSlot = nextSlot
         fxMix = 1
       }
-      currentPresetIdRef.current = presetId
+      currentEngineRef.current = engine
       startLoop()
     }
 
@@ -1882,7 +1870,7 @@ export function LyricPsychedelicCanvas({
     return () => {
       disposed = true
       wakeLoopRef.current = null
-      switchToPresetRef.current = null
+      switchToEngineRef.current = null
       stopLoop()
       document.removeEventListener('visibilitychange', handleVisibilityChange)
       window.removeEventListener('resize', resize)
@@ -1905,21 +1893,23 @@ export function LyricPsychedelicCanvas({
   }, [canvasRef, contextEpoch])
 
   useEffect(() => {
-    if (contextEpoch === null || !switchToPresetRef.current) return
+    if (contextEpoch === null || !switchToEngineRef.current) return
     if (mode === 'random') {
-      const current = currentPresetIdRef.current
+      const current = currentEngineRef.current
       const nextId = current && lastRandomSongKeyRef.current === songKey
         ? current
         : useLyricFxStore.getState().drawRandomMode(current)
+      paramSeedRef.current = useLyricFxStore.getState().paramSeed
       lastRandomSongKeyRef.current = songKey
-      switchToPresetRef.current(nextId)
+      switchToEngineRef.current(nextId)
       return
     }
     if (mode === 'random_10s') {
       lastRandomSongKeyRef.current = null
       const drawNext = () => {
-        const nextId = useLyricFxStore.getState().drawRandomMode(currentPresetIdRef.current)
-        switchToPresetRef.current?.(nextId)
+        const nextId = useLyricFxStore.getState().drawRandomMode(currentEngineRef.current)
+        paramSeedRef.current = useLyricFxStore.getState().paramSeed
+        switchToEngineRef.current?.(nextId)
       }
       drawNext()
       const timer = window.setInterval(() => {
@@ -1930,11 +1920,12 @@ export function LyricPsychedelicCanvas({
       return () => window.clearInterval(timer)
     }
     lastRandomSongKeyRef.current = null
-    switchToPresetRef.current(mode)
+    paramSeedRef.current = useLyricFxStore.getState().paramSeed
+    switchToEngineRef.current(mode)
   }, [mode, songKey, contextEpoch])
 
   useEffect(() => {
-    if (!syncCoverColors || !coverUrl) {
+    if (!coverUrl) {
       targetPaletteRef.current = DEFAULT_FLUID_PALETTE.map((c) => [...c] as [number, number, number])
       wakeLoopRef.current?.()
       return
@@ -1948,7 +1939,7 @@ export function LyricPsychedelicCanvas({
     return () => {
       cancelled = true
     }
-  }, [coverUrl, syncCoverColors])
+  }, [coverUrl])
 
   useEffect(() => {
     const src = coverUrl ?? ''

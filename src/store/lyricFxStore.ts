@@ -1,50 +1,38 @@
 import { create } from 'zustand'
 import {
-  drawNextFromShuffleBag,
+  ALL_FX_ENGINES,
+  drawNextUnseenEngine,
+  FX_ENGINE_LIST,
   FX_GROUPS,
-  FX_PRESETS,
   isConcreteFxId,
+  markEngineSeen,
+  normalizeSeenHistory,
+  resolveLegacyFxMode,
+  type FxEngine,
 } from '../core/lyricFxPresets'
 
-export type LyricFxMode = string
+export type LyricFxMode = 'off' | 'random' | 'random_10s' | FxEngine
 
-export { FX_GROUPS, FX_PRESETS }
+export { ALL_FX_ENGINES, FX_ENGINE_LIST, FX_GROUPS }
 
 const STORAGE_KEY = 'netease_player_lyric_fx'
-const BAG_STORAGE_KEY = 'netease_player_lyric_fx_bag'
-const SYNC_COVER_STORAGE_KEY = 'netease_player_lyric_fx_sync_cover'
-
-function isValidMode(raw: string | null): raw is LyricFxMode {
-  return raw === 'off' || raw === 'random' || raw === 'random_10s' || Boolean(raw && isConcreteFxId(raw))
-}
+const SEEN_STORAGE_KEY = 'netease_player_lyric_fx_seen'
 
 function readStoredMode(): LyricFxMode {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (isValidMode(raw)) {
-      return raw
-    }
+    return resolveLegacyFxMode(localStorage.getItem(STORAGE_KEY))
   } catch {
-    // ignore storage errors
-  }
-  return 'off'
-}
-
-function readStoredSyncCover(): boolean {
-  try {
-    return localStorage.getItem(SYNC_COVER_STORAGE_KEY) !== 'false'
-  } catch {
-    return true
+    return 'off'
   }
 }
 
-function readStoredBag(): string[] {
+function readStoredSeenHistory(): FxEngine[] {
   try {
-    const raw = localStorage.getItem(BAG_STORAGE_KEY)
+    const raw = localStorage.getItem(SEEN_STORAGE_KEY)
     if (!raw) return []
     const parsed: unknown = JSON.parse(raw)
     if (Array.isArray(parsed)) {
-      return parsed.filter((id): id is string => typeof id === 'string' && isConcreteFxId(id))
+      return normalizeSeenHistory(parsed)
     }
   } catch {
     // ignore storage errors
@@ -52,9 +40,9 @@ function readStoredBag(): string[] {
   return []
 }
 
-function writeStoredBag(bag: string[]): void {
+function writeStoredSeenHistory(history: FxEngine[]): void {
   try {
-    localStorage.setItem(BAG_STORAGE_KEY, JSON.stringify(bag))
+    localStorage.setItem(SEEN_STORAGE_KEY, JSON.stringify(history))
   } catch {
     // ignore storage errors
   }
@@ -62,58 +50,55 @@ function writeStoredBag(bag: string[]): void {
 
 interface LyricFxState {
   mode: LyricFxMode
-  syncCoverColors: boolean
-  variantSeed: number
-  shuffleBag: string[]
-  lastRandomId: string | null
-  setMode: (mode: LyricFxMode) => void
-  setSyncCoverColors: (enabled: boolean) => void
-  nextVariant: () => void
-  drawRandomMode: (avoidId?: string | null) => string
+  seenHistory: FxEngine[]
+  paramSeed: number
+  lastRandomId: FxEngine | null
+  setMode: (mode: string) => void
+  drawRandomMode: (avoidId?: FxEngine | null) => FxEngine
+  randomizeParams: () => void
+  resetSeenHistory: () => void
 }
 
 export const useLyricFxStore = create<LyricFxState>((set, get) => ({
   mode: readStoredMode(),
-  syncCoverColors: readStoredSyncCover(),
-  variantSeed: 0,
-  shuffleBag: readStoredBag(),
+  seenHistory: readStoredSeenHistory(),
+  paramSeed: 0,
   lastRandomId: null,
   setMode: (mode) => {
-    const normalized = isValidMode(mode) ? mode : 'off'
+    const normalized = resolveLegacyFxMode(mode)
     try {
       localStorage.setItem(STORAGE_KEY, normalized)
     } catch {
       // ignore storage errors
     }
-    set({ mode: normalized, variantSeed: 0 })
-  },
-  setSyncCoverColors: (enabled) => {
-    try {
-      localStorage.setItem(SYNC_COVER_STORAGE_KEY, String(enabled))
-    } catch {
-      // ignore storage errors
+    if (isConcreteFxId(normalized)) {
+      const nextHistory = markEngineSeen(get().seenHistory, normalized)
+      writeStoredSeenHistory(nextHistory)
+      set({ mode: normalized, seenHistory: nextHistory, paramSeed: 0 })
+    } else {
+      set({ mode: normalized, paramSeed: 0 })
     }
-    set({ syncCoverColors: enabled })
-  },
-  nextVariant: () => {
-    try {
-      localStorage.setItem(SYNC_COVER_STORAGE_KEY, 'false')
-    } catch {
-      // ignore storage errors
-    }
-    set((state) => {
-      const next = ((state.variantSeed + 0x9e3779b1) >>> 0) || 1
-      return { variantSeed: next, syncCoverColors: false }
-    })
   },
   drawRandomMode: (avoidId) => {
-    const { shuffleBag, lastRandomId } = get()
-    const { nextId, remainingBag } = drawNextFromShuffleBag(
-      shuffleBag,
+    const { seenHistory, lastRandomId, paramSeed } = get()
+    const { nextId, seenHistory: nextHistory } = drawNextUnseenEngine(
+      seenHistory,
       avoidId ?? lastRandomId,
     )
-    writeStoredBag(remainingBag)
-    set({ shuffleBag: remainingBag, lastRandomId: nextId })
+    writeStoredSeenHistory(nextHistory)
+    const nextSeed = ((paramSeed + 0x9e3779b1) >>> 0) || 1
+    set({ seenHistory: nextHistory, lastRandomId: nextId, paramSeed: nextSeed })
     return nextId
+  },
+  randomizeParams: () => {
+    set((state) => ({ paramSeed: ((state.paramSeed + 0x9e3779b1) >>> 0) || 1 }))
+  },
+  resetSeenHistory: () => {
+    try {
+      localStorage.removeItem(SEEN_STORAGE_KEY)
+    } catch {
+      // ignore storage errors
+    }
+    set({ seenHistory: [], lastRandomId: null })
   },
 }))

@@ -97,7 +97,6 @@ export function LyricDrawer({
   const showLyricAudioBadge = usePlayerStore((s) => s.showLyricAudioBadge)
   const showLyricMemoryBadge = usePlayerStore((s) => s.showLyricMemoryBadge)
   const lyricFxMode = useLyricFxStore((s) => s.mode)
-  const syncFxCoverColors = useLyricFxStore((s) => s.syncCoverColors)
   const isScrapingLyric = usePlayerStore((s) => s.isScrapingLyric)
   const isTranslatingLyric = usePlayerStore((s) => s.isTranslatingLyric)
   const scrapedLyricSource = usePlayerStore((s) => s.scrapedLyricSource)
@@ -609,7 +608,6 @@ export function LyricDrawer({
           mode={lyricFxMode}
           songKey={currentSong.id}
           coverUrl={cover}
-          syncCoverColors={syncFxCoverColors}
           isPlaying={isPlaying}
           active={open && visible}
           onUnavailable={() => setFxFailedMode(lyricFxMode)}

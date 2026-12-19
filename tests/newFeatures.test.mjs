@@ -32,15 +32,16 @@ const { parseNeteaseSongId } = await server.ssrLoadModule('/src/core/cloudMatch.
 const {
   ALL_FX_ENGINES,
   CORE_FX_ENGINES,
+  FX_ENGINE_LIST,
   FX_GROUPS,
-  FX_PRESETS,
-  drawNextFromShuffleBag,
+  drawNextUnseenEngine,
   mapCoverPaletteToEngineUniforms,
+  resolveLegacyFxMode,
 } = await server.ssrLoadModule('/src/core/lyricFxPresets.ts')
 const {
   LAB_ENGINE_IDS,
   buildLabFragSource,
-  generateRandomVariant,
+  generateRandomEngineParams,
 } = await server.ssrLoadModule('/src/core/shaderLab.ts')
 const { resolveMvVolume, useMvStore } = await server.ssrLoadModule('/src/store/mvStore.ts')
 const { parseLrcWithTranslation } = await server.ssrLoadModule('/src/core/lyricParser.ts')
@@ -166,35 +167,48 @@ test('parseNeteaseSongId parses numeric IDs and song URLs cleanly', () => {
   assert.equal(parseNeteaseSongId('not-an-id'), null)
 })
 
-test('useLyricFxStore defaults to off, persists mode, and draws without repeating from shuffle bag', () => {
+test('useLyricFxStore defaults to off, migrates legacy preset IDs, and tracks unseen engines across draws', () => {
   assert.equal(useLyricFxStore.getState().mode, 'off')
+  useLyricFxStore.getState().resetSeenHistory()
+
+  assert.equal(resolveLegacyFxMode('cau_ocean'), 'caustics')
+  assert.equal(resolveLegacyFxMode('x_kal_acid_1'), 'kaleidoscope')
+  assert.equal(resolveLegacyFxMode('l_pol_int_cos_acid_1'), 'lab_pol_int_cos')
+  assert.equal(resolveLegacyFxMode('unknown_garbage'), 'off')
+
   useLyricFxStore.getState().setMode('melt')
   assert.equal(useLyricFxStore.getState().mode, 'melt')
   assert.equal(storageMap.get('netease_player_lyric_fx'), 'melt')
+  assert.equal(useLyricFxStore.getState().seenHistory.includes('melt'), true)
+
   useLyricFxStore.getState().setMode('random')
   assert.equal(storageMap.get('netease_player_lyric_fx'), 'random')
   useLyricFxStore.getState().setMode('cau_ocean')
-  assert.equal(useLyricFxStore.getState().mode, 'cau_ocean')
-  const drawn1 = useLyricFxStore.getState().drawRandomMode('cau_ocean')
-  assert.notEqual(drawn1, 'cau_ocean')
-  const persistedBag = JSON.parse(storageMap.get('netease_player_lyric_fx_bag') || '[]')
-  assert.equal(persistedBag.includes(drawn1), false)
+  assert.equal(useLyricFxStore.getState().mode, 'caustics')
+
+  const drawn1 = useLyricFxStore.getState().drawRandomMode('caustics')
+  assert.notEqual(drawn1, 'caustics')
+  assert.notEqual(drawn1, 'melt')
+  const persistedSeen = JSON.parse(storageMap.get('netease_player_lyric_fx_seen') || '[]')
+  assert.equal(persistedSeen.includes(drawn1), true)
+  assert.equal(persistedSeen.includes('caustics'), true)
+  assert.equal(persistedSeen.includes('melt'), true)
+  assert.equal(useLyricFxStore.getState().paramSeed > 0, true)
+
+  const seed1 = useLyricFxStore.getState().paramSeed
+  useLyricFxStore.getState().randomizeParams()
+  assert.notEqual(useLyricFxStore.getState().paramSeed, seed1)
+
   useLyricFxStore.getState().setMode('random_10s')
   assert.equal(useLyricFxStore.getState().mode, 'random_10s')
   assert.equal(storageMap.get('netease_player_lyric_fx'), 'random_10s')
-  assert.equal(useLyricFxStore.getState().syncCoverColors, true)
-  useLyricFxStore.getState().setSyncCoverColors(false)
-  assert.equal(useLyricFxStore.getState().syncCoverColors, false)
-  assert.equal(storageMap.get('netease_player_lyric_fx_sync_cover'), 'false')
-  useLyricFxStore.getState().setSyncCoverColors(true)
-  useLyricFxStore.getState().nextVariant()
-  assert.equal(useLyricFxStore.getState().variantSeed > 0, true)
-  assert.equal(useLyricFxStore.getState().syncCoverColors, false)
-  const seed1 = useLyricFxStore.getState().variantSeed
-  useLyricFxStore.getState().nextVariant()
-  assert.notEqual(useLyricFxStore.getState().variantSeed, seed1)
+  assert.equal(useLyricFxStore.getState().paramSeed, 0)
+
+  useLyricFxStore.getState().resetSeenHistory()
+  assert.equal(useLyricFxStore.getState().seenHistory.length, 0)
+  assert.equal(storageMap.has('netease_player_lyric_fx_seen'), false)
+
   useLyricFxStore.getState().setMode('off')
-  assert.equal(useLyricFxStore.getState().variantSeed, 0)
   assert.equal(storageMap.get('netease_player_lyric_fx'), 'off')
 })
 
@@ -244,62 +258,47 @@ test('mapCoverPaletteToEngineUniforms adapts cover colors cleanly across all 200
   assert.equal(Math.max(...cau.c3) <= 0.53, true)
 })
 
-test('FX_PRESETS has 896 globally unique effects covering all 200 GLSL engines and shuffle bag cycles cleanly', () => {
-  assert.equal(FX_GROUPS.length, 32)
-  assert.equal(FX_PRESETS.length, 896)
-  assert.equal(new Set(FX_PRESETS.map((p) => p.id)).size, 896)
-  assert.equal(new Set(FX_PRESETS.map((p) => p.label)).size, 896)
-  assert.equal(new Set(FX_PRESETS.map((p) => p.engine)).size, 200)
-  assert.equal(
-    new Set(FX_PRESETS.map((p) => `${p.engine}|${p.params.join(',')}`)).size,
-    896,
-  )
-  assert.equal(
-    new Set(
-      FX_PRESETS.map((p) => `${p.engine}|${p.c0.join(',')}|${p.c1.join(',')}|${p.c2.join(',')}|${p.c3.join(',')}`),
-    ).size,
-    896,
-  )
-  assert.equal(
-    new Set(
-      FX_PRESETS.map((p) => `${p.engine}|${p.c0.join(',')}|${p.c1.join(',')}|${p.params.join(',')}`),
-    ).size,
-    896,
-  )
+test('drawNextUnseenEngine visits all 200 distinct engines without repeat and blocks the last 100 on rollover', () => {
+  assert.equal(FX_GROUPS.length, 8)
+  assert.equal(FX_ENGINE_LIST.length, 200)
+  assert.equal(new Set(FX_ENGINE_LIST.map((e) => e.id)).size, 200)
+  assert.equal(new Set(FX_ENGINE_LIST.map((e) => e.label)).size, 200)
 
-  const sampleLab = FX_PRESETS.find((p) => p.engine.startsWith('lab_'))
-  const sampleMatrix = FX_PRESETS.find((p) => p.engine === 'matrix')
+  const sampleLab = FX_ENGINE_LIST.find((e) => e.id.startsWith('lab_'))
+  const sampleMatrix = FX_ENGINE_LIST.find((e) => e.id === 'matrix')
   assert.ok(sampleLab && sampleMatrix)
-  const v1 = generateRandomVariant(sampleLab, 101)
-  const v2 = generateRandomVariant(sampleLab, 202)
-  assert.notDeepEqual(v1.c1, v2.c1)
-  assert.notDeepEqual(v1.params, v2.params)
-  const vm = generateRandomVariant(sampleMatrix, 303)
-  assert.equal(vm.params[0], sampleMatrix.params[0])
-  assert.equal(vm.params[1], sampleMatrix.params[1])
-  for (const v of [v1, v2, vm]) {
-    for (const k of ['c0', 'c1', 'c2', 'c3']) {
-      for (const n of v[k]) assert.equal(Number.isFinite(n) && n >= -1 && n <= 1, true)
-    }
-    for (const n of v.params) assert.equal(Number.isFinite(n), true)
+  const p1 = generateRandomEngineParams(sampleLab.id, sampleLab.params, 101)
+  const p2 = generateRandomEngineParams(sampleLab.id, sampleLab.params, 202)
+  assert.notDeepEqual(p1, p2)
+  const pm = generateRandomEngineParams(sampleMatrix.id, sampleMatrix.params, 303)
+  assert.equal(pm[0], sampleMatrix.params[0])
+  assert.equal(pm[1], sampleMatrix.params[1])
+  for (const params of [p1, p2, pm]) {
+    for (const n of params) assert.equal(Number.isFinite(n), true)
   }
 
-  let bag = []
+  let history = []
   let lastId = null
-  const seen = new Set()
-  for (let i = 0; i < 896; i++) {
-    const res = drawNextFromShuffleBag(bag, lastId)
-    assert.equal(seen.has(res.nextId), false, `duplicate before full cycle: ${res.nextId}`)
+  const firstCycle = []
+  for (let i = 0; i < 200; i++) {
+    const res = drawNextUnseenEngine(history, lastId)
+    assert.equal(firstCycle.includes(res.nextId), false, `duplicate before full 200 cycle: ${res.nextId}`)
     assert.notEqual(res.nextId, lastId)
-    seen.add(res.nextId)
+    firstCycle.push(res.nextId)
     lastId = res.nextId
-    bag = res.remainingBag
+    history = res.seenHistory
   }
-  assert.equal(seen.size, 896)
-  assert.equal(bag.length, 0)
+  assert.equal(new Set(firstCycle).size, 200)
 
-  const boundary = drawNextFromShuffleBag(bag, lastId)
-  assert.notEqual(boundary.nextId, lastId)
+  // Rollover: the most recent 100 engines must NOT repeat in the next 100 draws.
+  const recent100 = new Set(firstCycle.slice(-100))
+  for (let i = 0; i < 100; i++) {
+    const res = drawNextUnseenEngine(history, lastId)
+    assert.equal(recent100.has(res.nextId), false, `repeated recent engine on rollover: ${res.nextId}`)
+    assert.notEqual(res.nextId, lastId)
+    lastId = res.nextId
+    history = res.seenHistory
+  }
 })
 
 test('mvStore preserves volume and muted across mini-window session changes', () => {

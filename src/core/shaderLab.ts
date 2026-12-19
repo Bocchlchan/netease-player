@@ -1,4 +1,4 @@
-import type { FxEngine, FxPreset } from './lyricFxPresets'
+import type { FxEngine } from './lyricFxPresets'
 
 export type LabWarp = 'polar' | 'kaleido' | 'invert' | 'tile' | 'hyper' | 'ribbon' | 'escher'
 export type LabPattern =
@@ -489,7 +489,7 @@ ${getPipeMainGlsl(spec.pipe)}
 `
 }
 
-// ---------- Deterministic infinite color + parameter variants ----------
+// ---------- Deterministic engine parameter randomization (colors always from cover) ----------
 
 function hashString(str: string): number {
   let h = 2166136261
@@ -510,47 +510,6 @@ function mulberry32(seed: number): () => number {
   }
 }
 
-function hslToRgb(h: number, s: number, l: number): [number, number, number] {
-  const hh = ((h % 1) + 1) % 1
-  const c = (1 - Math.abs(2 * l - 1)) * s
-  const x = c * (1 - Math.abs(((hh * 6) % 2) - 1))
-  const m = l - c * 0.5
-  let r = 0
-  let g = 0
-  let b = 0
-  if (hh < 1 / 6) {
-    r = c; g = x
-  } else if (hh < 2 / 6) {
-    r = x; g = c
-  } else if (hh < 3 / 6) {
-    g = c; b = x
-  } else if (hh < 4 / 6) {
-    g = x; b = c
-  } else if (hh < 5 / 6) {
-    r = x; b = c
-  } else {
-    r = c; b = x
-  }
-  const r3 = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 1000) / 1000
-  return [r3(r + m), r3(g + m), r3(b + m)]
-}
-
-const COSINE_FLAGSHIP_ENGINES = new Set<string>([
-  'kaleidoscope',
-  'plasma',
-  'tunnel',
-  'voronoi',
-  'moire',
-  'fractal',
-  'hypergrid',
-  'warp',
-  'gyroid',
-  'prismcube',
-  'truchet',
-])
-
-const AURORA_FLAGSHIP_ENGINES = new Set<string>(['aurora', 'waveform'])
-
 // Map engine -> indices in params[0..3] that are discrete/mode switches and must remain integer/safe
 const DISCRETE_SLOTS: Readonly<Record<string, readonly number[]>> = {
   kaleidoscope: [0],
@@ -565,79 +524,20 @@ const DISCRETE_SLOTS: Readonly<Record<string, readonly number[]>> = {
   warp: [0],
 }
 
-export interface VariantUniforms {
-  c0: [number, number, number]
-  c1: [number, number, number]
-  c2: [number, number, number]
-  c3: [number, number, number]
-  params: [number, number, number, number]
-}
-
 const r3 = (n: number): number => Math.round(n * 1000) / 1000
-const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v))
 
-function getEnginePaletteKind(engine: FxEngine): 'cos' | 'aur' | 'melt' | 'dark' {
-  const lab = LAB_ENGINE_MAP.get(engine)
-  if (lab) return lab.kind
-  if (COSINE_FLAGSHIP_ENGINES.has(engine)) return 'cos'
-  if (AURORA_FLAGSHIP_ENGINES.has(engine)) return 'aur'
-  if (engine === 'melt') return 'melt'
-  return 'dark'
-}
-
-export function generateRandomVariant(preset: FxPreset, seed: number): VariantUniforms {
-  const rand = mulberry32((seed >>> 0) ^ hashString(preset.id))
-  const golden = 0.618033988749895
-  const h0 = rand()
-  const h1 = (h0 + golden * (0.65 + rand() * 0.7)) % 1
-  const h2 = (h0 + golden * (1.7 + rand() * 0.7)) % 1
-  const sat = 0.76 + rand() * 0.22
-  const kind = getEnginePaletteKind(preset.engine)
-
-  let c0: [number, number, number]
-  let c1: [number, number, number]
-  let c2: [number, number, number]
-  let c3: [number, number, number]
-
-  if (kind === 'cos') {
-    const a = hslToRgb(h0, sat, 0.56 + rand() * 0.14)
-    const b = hslToRgb(h1, sat, 0.42 + rand() * 0.18)
-    c0 = [
-      r3(clamp((a[0] + b[0]) * 0.5, 0.28, 0.62)),
-      r3(clamp((a[1] + b[1]) * 0.5, 0.28, 0.62)),
-      r3(clamp((a[2] + b[2]) * 0.5, 0.28, 0.62)),
-    ]
-    c1 = [0, 1, 2].map((k) => {
-      const h = (a[k] - b[k]) * 0.5
-      return r3(Math.abs(h) < 0.22 ? (h >= 0 ? 0.34 : -0.34) : clamp(h, -0.5, 0.5))
-    }) as [number, number, number]
-    c2 = [r3(rand() * 0.9), r3(rand() * 0.9), r3(rand() * 0.9)]
-    c3 = preset.engine === 'kaleidoscope' ? [1, 1, 1] : hslToRgb(h2, 0.72 + rand() * 0.25, 0.72 + rand() * 0.18)
-  } else if (kind === 'aur') {
-    c0 = hslToRgb(h0, sat, 0.54 + rand() * 0.16)
-    c1 = hslToRgb(h1, sat, 0.50 + rand() * 0.18)
-    c2 = hslToRgb(h2, sat, 0.56 + rand() * 0.18)
-    c3 = hslToRgb(h0, 0.55, 0.045 + rand() * 0.03)
-  } else if (kind === 'melt') {
-    c0 = hslToRgb(h0, sat, 0.54 + rand() * 0.18)
-    c1 = hslToRgb(h1, sat, 0.52 + rand() * 0.18)
-    c2 = hslToRgb(h2, sat, 0.58 + rand() * 0.16)
-    c3 = hslToRgb((h0 + h2) * 0.5, sat * 0.9, 0.56 + rand() * 0.14)
-  } else {
-    c0 = hslToRgb(h0, 0.52 + rand() * 0.25, 0.04 + rand() * 0.03)
-    c1 = hslToRgb(h0, sat, 0.56 + rand() * 0.16)
-    c2 = hslToRgb(h1, sat, 0.52 + rand() * 0.18)
-    c3 = hslToRgb(h2, 0.78 + rand() * 0.2, 0.70 + rand() * 0.18)
-  }
-
-  const discrete = DISCRETE_SLOTS[preset.engine] ?? []
-  const params = preset.params.map((base, idx) => {
+export function generateRandomEngineParams(
+  engine: FxEngine,
+  baseParams: readonly [number, number, number, number],
+  seed: number,
+): [number, number, number, number] {
+  const rand = mulberry32((seed >>> 0) ^ hashString(engine))
+  const discrete = DISCRETE_SLOTS[engine] ?? []
+  return baseParams.map((base, idx) => {
     if (discrete.includes(idx)) return base
     if (base === 0) return 0
-    const factor = 0.78 + rand() * 0.44
+    const factor = 0.72 + rand() * 0.56
     const next = base * factor
     return r3(Math.max(base > 0 ? 0.0004 : -10, Math.min(base > 0 ? 80 : 0, next)))
   }) as [number, number, number, number]
-
-  return { c0, c1, c2, c3, params }
 }
