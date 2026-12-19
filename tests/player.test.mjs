@@ -202,6 +202,22 @@ test('长队列续播保留当前歌曲和前后顺序，清空后不再恢复',
   assert.deepEqual(player.getState().queue, [])
 })
 
+test('关闭自动续播时仍恢复上次歌曲、队列和进度并保持暂停', async () => {
+  const { playSong, seekTo, restoreLastSession } = player.getState()
+  await playSong(songs[1], songs)
+  seekTo(53.4)
+  player.setState({
+    currentSong: null, queue: [], currentIndex: -1,
+    currentTime: 0, pendingSeekTime: null, isPlaying: false, autoPlayLast: false,
+  })
+  restoreLastSession()
+  assert.equal(player.getState().currentSong?.id, songs[1].id)
+  assert.equal(player.getState().currentIndex, 1)
+  assert.equal(player.getState().pendingSeekTime, 53.4)
+  assert.equal(player.getState().currentTime, 53.4)
+  assert.equal(player.getState().isPlaying, false)
+})
+
 test('兼容老版本漏掉当前歌曲的队列，保存空间不足时保留相邻曲目', async () => {
   const { saveLastSession, loadLastSession } = await server.ssrLoadModule('/src/store/player/persistence.ts')
   const key = 'netease_player_last_session'

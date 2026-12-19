@@ -64,24 +64,29 @@ export function useAccount(view: ViewMode, runLoader: ViewLoader) {
     clearCloudRecent()
   }, [replaceLikes, clearCloudRecent])
 
-  const loadUserSession = useCallback(async () => {
+  const loadUserSession = useCallback(async (): Promise<UserProfile | null> => {
     const request = ++session.current
     try {
       const profile = await getAccountInfo()
-      if (session.current !== request) return
-      if (!profile?.userId) return clearAccount()
+      if (session.current !== request) return null
+      if (!profile?.userId) {
+        clearAccount()
+        return null
+      }
       const [list, likes, recent] = await Promise.all([
         getUserPlaylists(profile.userId),
         getLikedSongIds(profile.userId).catch(() => [] as number[]),
         getRecentPlayedSongs(100).catch(() => [] as RecentPlayItem[]),
       ])
-      if (session.current !== request) return
+      if (session.current !== request) return null
       setUser(profile)
       setUserPlaylists(list)
       replaceLikes(likes)
       applyCloudRecent(recent)
+      return profile
     } catch {
       if (session.current === request) clearAccount()
+      return null
     }
   }, [applyCloudRecent, clearAccount, replaceLikes])
 
@@ -97,10 +102,11 @@ export function useAccount(view: ViewMode, runLoader: ViewLoader) {
     clearAccount()
   }
 
-  async function loadFollowing() {
-    if (!user) return
+  async function loadFollowing(userId?: number) {
+    const uid = userId ?? user?.userId
+    if (!uid) return
     const [users, feed] = await Promise.all([
-      getUserFollows(user.userId).catch(() => [] as UserProfile[]),
+      getUserFollows(uid).catch(() => [] as UserProfile[]),
       getFollowingEvents(25).catch(() => ({ events: [] as DynamicEventItem[] })),
     ])
     return () => {

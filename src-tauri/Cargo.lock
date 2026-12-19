@@ -736,7 +736,7 @@ dependencies = [
 
 [[package]]
 name = "ctunes"
-version = "1.0.11"
+version = "2.0.0"
 dependencies = [
  "aes",
  "base64 0.22.1",

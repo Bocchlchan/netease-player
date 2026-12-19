@@ -14,6 +14,7 @@ import {
   trashFmSong,
   type PersonalFmModeId,
   type Song,
+  type UserProfile,
 } from './api/netease'
 import { X } from 'lucide-react'
 import type { CommentTarget } from './components/CommentDrawer'
@@ -71,6 +72,7 @@ import { useCatalog } from './hooks/useCatalog'
 import { useDiscover } from './hooks/useDiscover'
 import { usePlaylists } from './hooks/usePlaylists'
 import { usePlayerStore } from './store/playerStore'
+import { isNavTab, loadLastNavTab, saveLastNavTab } from './store/player/persistence'
 import { showToastMessage } from './store/toastStore'
 import type { ViewMode } from './types/view'
 import { DiscoveryHome } from './views/DiscoveryHome'
@@ -88,9 +90,11 @@ function LoadingView() {
 }
 
 export default function App() {
+  const [initialNavTab] = useState(() => loadLastNavTab())
   const {
     view, mainRef, loading, loadFailed, retry, runLoader, canGoBack, canGoForward, setView, goBack, goForward,
-  } = useNavigation('new')
+  } = useNavigation(initialNavTab)
+  const currentViewRef = useRef<ViewMode>(initialNavTab)
   const [initializing, setInitializing] = useState(true)
   const [activeMvId, setActiveMvId] = useState<number | null>(null)
   const [localVideoFile, setLocalVideoFile] = useState<LocalVideoTarget | null>(null)
@@ -215,30 +219,20 @@ export default function App() {
   }, [currentSong])
 
   useEffect(() => {
-    let active = true
-    restoreLastSession()
-    void Promise.all([loadDiscover(), loadUserSession(), refreshDownloads()])
-      .catch(console.error)
-      .finally(() => {
-        if (active) setInitializing(false)
-      })
-    if (window.electronAPI?.getDesktopConfig && window.electronAPI?.checkForUpdate) {
-      void window.electronAPI
-        .getDesktopConfig()
-        .then((cfg) => {
-          if (!active || cfg.autoCheckUpdate === false) return null
-          return window.electronAPI?.checkForUpdate?.() ?? null
-        })
-        .then((res) => {
-          if (!active || !res || !res.ok || !res.hasUpdate || !res.latestVersion) return
-          showToastMessage(`发现新版本 v${res.latestVersion}，可在「设置 → 关于」下载更新`)
-        })
-        .catch(() => {})
-    }
-    return () => {
-      active = false
-    }
-  }, [loadDiscover, loadUserSession, refreshDownloads, restoreLastSession])
+    currentViewRef.current = view
+    if (isNavTab(view)) saveLastNavTab(view)
+  }, [view])
+
+  const startupTabRef = useRef({
+    openFeatured: () => {},
+    loadHotRadios: async (): Promise<void | (() => void)> => {},
+    loadFollowing: async (_uid?: number): Promise<void | (() => void)> => {},
+    loadFollowedArtists: async (): Promise<void | (() => void)> => {},
+    loadFm: async (_mode: PersonalFmModeId, _autoPlay?: boolean): Promise<void | (() => void)> => {},
+    fmMode: 'DEFAULT' as PersonalFmModeId,
+    runLoader,
+    setView,
+  })
 
   const handlePlayLocalVideo = useCallback((file: LocalVideoTarget) => {
     if (usePlayerStore.getState().isPlaying) {
@@ -317,16 +311,94 @@ export default function App() {
     }
   }
 
-  const loadFm = async (nextMode: PersonalFmModeId) => {
+  const loadFm = async (nextMode: PersonalFmModeId, autoPlay = true) => {
     const request = ++fmRequest.current
     const songs = await getPersonalFm(nextMode, 3)
     return () => {
       if (request !== fmRequest.current) return
       setFmMode(nextMode)
       setFmSongs(songs)
-      if (songs.length > 0) void playSong(songs[0], songs, { fmMode: nextMode })
+      if (autoPlay && songs.length > 0) void playSong(songs[0], songs, { fmMode: nextMode })
     }
   }
+
+  useEffect(() => {
+    startupTabRef.current = {
+      openFeatured,
+      loadHotRadios,
+      loadFollowing,
+      loadFollowedArtists,
+      loadFm,
+      fmMode,
+      runLoader,
+      setView,
+    }
+  })
+
+  useEffect(() => {
+    let active = true
+    restoreLastSession()
+    const restorePublicTab = async () => {
+      const h = startupTabRef.current
+      if (initialNavTab === 'featured') {
+        h.openFeatured()
+      } else if (initialNavTab === 'discoverPodcasts') {
+        await h.runLoader('discoverPodcasts', h.loadHotRadios)
+      } else if (initialNavTab === 'fm') {
+        await h.runLoader('fm', () =>
+          h.loadFm(h.fmMode, false).catch(() => () => {
+            if (currentViewRef.current === 'fm') h.setView('new')
+          }),
+        )
+      }
+    }
+    const restoreAuthTab = async (profile: UserProfile | null) => {
+      if (!active || currentViewRef.current !== initialNavTab) return
+      const h = startupTabRef.current
+      if (initialNavTab === 'following') {
+        if (!profile) {
+          h.setView('new')
+          return
+        }
+        await h.runLoader('following', async () => {
+          const [applyFollowing, applyArtists] = await Promise.all([
+            h.loadFollowing(profile.userId),
+            h.loadFollowedArtists(),
+          ])
+          return () => {
+            applyFollowing?.()
+            applyArtists?.()
+          }
+        })
+      }
+    }
+    void Promise.all([
+      loadDiscover(),
+      loadUserSession().then((profile) => restoreAuthTab(profile)),
+      refreshDownloads(),
+      restorePublicTab(),
+    ])
+      .catch(console.error)
+      .finally(() => {
+        if (active) setInitializing(false)
+      })
+    if (window.electronAPI?.getDesktopConfig && window.electronAPI?.checkForUpdate) {
+      void window.electronAPI
+        .getDesktopConfig()
+        .then((cfg) => {
+          if (!active || cfg.autoCheckUpdate === false) return null
+          return window.electronAPI?.checkForUpdate?.() ?? null
+        })
+        .then((res) => {
+          if (!active || !res || !res.ok || !res.hasUpdate || !res.latestVersion) return
+          showToastMessage(`发现新版本 v${res.latestVersion}，可在「设置 → 关于」下载更新`)
+        })
+        .catch(() => {})
+    }
+    return () => {
+      active = false
+    }
+  }, [initialNavTab, loadDiscover, loadUserSession, refreshDownloads, restoreLastSession])
 
   const handleLoadFmMode = async (nextMode: PersonalFmModeId) => {
     const load = loadFm(nextMode)
@@ -381,7 +453,7 @@ export default function App() {
           const [applyFollowing, applyArtists] = await Promise.all([loadFollowing(), loadFollowedArtists()])
           return () => {
             applyFollowing?.()
-            applyArtists()
+            applyArtists?.()
           }
         })
         break
@@ -1065,7 +1137,7 @@ export default function App() {
           className={
             view === 'library'
               ? 'flex-1 h-full overflow-hidden relative z-10'
-              : 'flex-1 h-full overflow-y-auto px-7 lg:px-10 py-7 am-fade-y relative z-10'
+              : 'flex-1 h-full overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable] px-7 lg:px-10 py-7 am-fade-y relative z-10'
           }
         >
           <div

@@ -414,3 +414,50 @@ test('libraryData aggregates songs, albums, artists, genres, and sorts cleanly',
   assert.deepEqual(lib.sortLibrarySongs(songs, 'artist').map((s) => s.id), [2, 1])
   assert.deepEqual(lib.sortLibrarySongs(songs, 'album').map((s) => s.id), [2, 1])
 })
+
+test('persistence saves playback position per songId and restores top nav tab safely', async () => {
+  const persistence = await server.ssrLoadModule('/src/store/player/persistence.ts')
+
+  assert.equal(persistence.loadLastPosition(1001), 0)
+  persistence.saveLastPosition(1001, 53.46)
+  assert.equal(persistence.loadLastPosition(1001), 53.5)
+  assert.equal(persistence.loadLastPosition(2002), 0)
+
+  persistence.saveLastPosition(-1, 20)
+  assert.equal(persistence.loadLastPosition(1001), 53.5)
+  persistence.saveLastPosition(1001, -5)
+  assert.equal(persistence.loadLastPosition(1001), 53.5)
+
+  persistence.clearLastPosition()
+  assert.equal(persistence.loadLastPosition(1001), 0)
+
+  persistence.saveLastSession({ id: 1001, name: 'Track' }, [{ id: 1001, name: 'Track' }])
+  persistence.saveLastPosition(1001, 42.2)
+  persistence.clearLastSession()
+  assert.equal(persistence.loadLastSession(), null)
+  assert.equal(persistence.loadLastPosition(1001), 0)
+
+  assert.equal(persistence.loadLastNavTab(), 'new')
+  for (const tab of ['library', 'new', 'featured', 'discoverPodcasts', 'fm', 'following']) {
+    assert.equal(persistence.isNavTab(tab), true)
+    persistence.saveLastNavTab(tab)
+    assert.equal(persistence.loadLastNavTab(), tab)
+  }
+  assert.equal(persistence.isNavTab('settings'), false)
+  persistence.saveLastNavTab('settings')
+  assert.equal(persistence.loadLastNavTab(), 'following')
+  storageMap.set('netease_player_last_nav_tab', 'invalid_tab')
+  assert.equal(persistence.loadLastNavTab(), 'new')
+
+  persistence.saveLastSession({ id: 2001, name: 'Keep Me' }, [{ id: 2001, name: 'Keep Me' }])
+  persistence.saveLastPosition(2001, 18.5)
+  const origSetItem = globalThis.localStorage.setItem
+  try {
+    globalThis.localStorage.setItem = () => { throw new Error('quota') }
+    persistence.saveLastSession({ id: 3001, name: 'Too Big' }, [{ id: 3001, name: 'Too Big' }])
+  } finally {
+    globalThis.localStorage.setItem = origSetItem
+  }
+  assert.equal(persistence.loadLastSession()?.song.id, 2001)
+  assert.equal(persistence.loadLastPosition(2001), 18.5)
+})

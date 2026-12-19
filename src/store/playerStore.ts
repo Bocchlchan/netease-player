@@ -10,7 +10,8 @@ import { getSavedLyricOffset, localOffsetKey, saveSongLyricOffset } from '../cor
 import { toLocalAssetUrl, toLocalCoverUrl } from '../tauriBridge'
 import { createLyricSession } from './player/lyrics'
 import {
-  clearLastSession, loadLastSession, loadPreferences, loadRecentHistory, prependRecentSong, saveLastSession, savePreference,
+  clearLastSession, loadLastPosition, loadLastSession, loadPreferences, loadRecentHistory,
+  prependRecentSong, saveLastPosition, saveLastSession, savePreference,
 } from './player/persistence'
 import { resolveThemeAttr, resolveThemePolarity } from '../core/themes'
 import { canAutoMix, createQueueActions } from './player/queue'
@@ -116,6 +117,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
           ? options.initialTime
           : null
       saveLastSession(song, queue)
+      saveLastPosition(song.id, initialTime ?? 0)
       const request = ++trackRequest
       set({
         queue,
@@ -137,7 +139,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         audioUrl: null,
         audioInfo: null,
         actualLevel: null,
-        duration: 0,
+        duration: (song.dt ?? song.duration ?? 0) > 0 ? (song.dt ?? song.duration ?? 0) / 1000 : 0,
       })
       updateCoverTheme(song)
 
@@ -472,6 +474,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       trackRequest += 1
       const idx = state.queue.findIndex((s) => s.id === prepared.song.id)
       saveLastSession(prepared.song, state.queue)
+      saveLastPosition(prepared.song.id, currentTime)
       set({
         ...readyTrack(prepared),
         lyricOffsetSec: getSavedLyricOffset(prepared.song.id),
@@ -488,7 +491,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
 
     seekTo: (time) => {
       const t = Math.max(0, time)
-      const { audioUrl, isLoadingUrl, pendingSeekTime } = get()
+      const { audioUrl, isLoadingUrl, pendingSeekTime, currentSong } = get()
+      if (currentSong && currentSong.id > 0) saveLastPosition(currentSong.id, t)
       if (pendingSeekTime !== null || (!audioUrl && isLoadingUrl)) {
         set({ currentTime: t, pendingSeekTime: t })
       } else {
@@ -529,10 +533,14 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
 
     restoreLastSession: () => {
       const state = get()
-      if (!state.autoPlayLast || state.currentSong) return
+      if (state.currentSong) return
       const last = loadLastSession()
       if (!last) return
-      void state.playSong(last.song, last.queue)
+      const initialTime = loadLastPosition(last.song.id)
+      void state.playSong(last.song, last.queue, {
+        autoPlay: state.autoPlayLast,
+        ...(initialTime > 0 ? { initialTime } : {}),
+      })
     },
 
     clearPendingSeek: () => set({ pendingSeekTime: null }),

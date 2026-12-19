@@ -2,10 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ChevronDown,
   ChevronRight,
-  Cloud,
   Disc3,
-  Download,
-  FolderOpen,
   Heart,
   LayoutGrid,
   ListMusic,
@@ -564,27 +561,6 @@ export function MusicLibraryView({
               </>
             )}
           </div>
-
-          <div className="space-y-0.5">
-            <div className="px-2.5 pb-1 text-[11px] font-semibold tracking-wide text-[var(--am-text-muted)]">
-              来源
-            </div>
-            {[
-              { id: 'cloud' as const, label: '音乐云盘', icon: <Cloud className="w-3.5 h-3.5" /> },
-              { id: 'downloads' as const, label: '下载管理', icon: <Download className="w-3.5 h-3.5" /> },
-              { id: 'local' as const, label: '本地音乐', icon: <FolderOpen className="w-3.5 h-3.5" /> },
-            ].map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onNavigate(item.id)}
-                className="w-full h-7 px-2.5 rounded-md text-[12px] text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface)] inline-flex items-center gap-2 transition cursor-pointer"
-              >
-                <span className="text-[var(--am-text-muted)]">{item.icon}</span>
-                <span className="truncate">{item.label}</span>
-              </button>
-            ))}
-          </div>
         </div>
       </aside>
 
@@ -672,7 +648,7 @@ export function MusicLibraryView({
             <MiniLibraryMockup />
           </div>
         ) : section === 'artists' ? (
-          <div className="flex h-full overflow-hidden">
+          <div key="artists" className="flex h-full overflow-hidden am-panel-enter">
             <div className="w-[224px] shrink-0 border-r border-[var(--am-border-subtle)] flex flex-col overflow-hidden">
               <div className="p-3 border-b border-[var(--am-border-subtle)]">
                 <SearchField value={query} placeholder="筛选艺人" onChange={setQuery} className="w-full" />
@@ -726,7 +702,7 @@ export function MusicLibraryView({
             </div>
             <div className="flex-1 min-w-0 h-full overflow-y-auto px-7 py-6 space-y-6 am-fade-y">
               {activeArtist ? (
-                <>
+                <div key={activeArtist.id} className="space-y-6 am-panel-enter">
                   <div className="flex flex-wrap items-center justify-between gap-4">
                     <div className="flex items-center gap-4 min-w-0">
                       <SmoothImage
@@ -775,7 +751,7 @@ export function MusicLibraryView({
                       {renderSongList(activeArtist.songs)}
                     </div>
                   )}
-                </>
+                </div>
               ) : (
                 <div className="py-20 text-center text-xs text-[var(--am-text-faint)]">
                   选择左侧艺人查看歌曲与专辑
@@ -784,7 +760,7 @@ export function MusicLibraryView({
             </div>
           </div>
         ) : section === 'genres' ? (
-          <div className="flex h-full overflow-hidden">
+          <div key="genres" className="flex h-full overflow-hidden am-panel-enter">
             <div className="w-[200px] shrink-0 border-r border-[var(--am-border-subtle)] overflow-y-auto p-2 space-y-0.5 am-fade-y-tight">
               <div className="px-2.5 py-1.5 text-[11px] font-semibold text-[var(--am-text-muted)]">
                 类型与分类
@@ -817,7 +793,7 @@ export function MusicLibraryView({
             </div>
             <div className="flex-1 min-w-0 h-full overflow-y-auto px-7 py-6 space-y-6 am-fade-y">
               {activeGenre ? (
-                <>
+                <div key={activeGenre.name} className="space-y-6 am-panel-enter">
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <h1 className="text-[24px] font-bold tracking-tight text-[var(--am-text-primary)]">
@@ -850,7 +826,7 @@ export function MusicLibraryView({
                       {renderSongList(activeGenre.songs)}
                     </div>
                   )}
-                </>
+                </div>
               ) : (
                 <div className="py-20 text-center text-xs text-[var(--am-text-faint)]">
                   暂无分类内容
@@ -859,7 +835,7 @@ export function MusicLibraryView({
             </div>
           </div>
         ) : (
-          <div className="h-full overflow-y-auto px-7 lg:px-10 py-7 space-y-6 am-fade-y">
+          <div key={section} className="h-full overflow-y-auto px-7 lg:px-10 py-7 space-y-6 am-fade-y am-panel-enter">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h1 className="text-[28px] font-bold tracking-tight text-[var(--am-text-primary)]">
