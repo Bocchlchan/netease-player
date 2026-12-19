@@ -1,5 +1,5 @@
-import AES from 'crypto-js/aes'
-import CryptoJS from 'crypto-js/core'
+import AES from 'crypto-js/aes.js'
+import CryptoJS from 'crypto-js/core.js'
 
 const MODULUS =
   '00e0b509f6259df8642dbc35662901477df22677ec152b5ff68ace615bb7' +
@@ -15,8 +15,9 @@ const IV = CryptoJS.enc.Utf8.parse('0102030405060708')
 function createSecretKey(size = 16): string {
   const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
   let key = ''
-  for (let i = 0; i < size; i++) {
-    key += chars.charAt(Math.floor(Math.random() * chars.length))
+  while (key.length < size) {
+    const bytes = crypto.getRandomValues(new Uint8Array(size - key.length))
+    for (const byte of bytes) if (byte < 248) key += chars.charAt(byte % chars.length)
   }
   return key
 }

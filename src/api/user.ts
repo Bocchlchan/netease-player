@@ -6,10 +6,11 @@ import type {
   UserProfile,
 } from './types'
 
-export async function getLoginQrKey(): Promise<string> {
+export async function getLoginQrKey(signal?: AbortSignal): Promise<string> {
   const data = await weapiPost<{ code: number; unikey?: string }>(
     '/weapi/login/qrcode/unikey',
     { type: 1 },
+    undefined, { signal },
   )
   if (!data.unikey) {
     throw new Error('获取登录二维码失败')
@@ -17,18 +18,18 @@ export async function getLoginQrKey(): Promise<string> {
   return data.unikey
 }
 
-export async function checkLoginQr(key: string): Promise<{ code: number; message?: string }> {
+export async function checkLoginQr(key: string, signal?: AbortSignal): Promise<{ code: number; message?: string }> {
   return weapiPost<{ code: number; message?: string }>('/weapi/login/qrcode/client/login', {
     key,
     type: 1,
-  })
+  }, undefined, { signal })
 }
 
-export async function getAccountInfo(): Promise<UserProfile | null> {
+export async function getAccountInfo(signal?: AbortSignal): Promise<UserProfile | null> {
   const data = await weapiPost<{
     code: number
     profile?: UserProfile | null
-  }>('/weapi/w/nuser/account/get', {})
+  }>('/weapi/w/nuser/account/get', {}, undefined, { signal })
   return data.profile ?? null
 }
 

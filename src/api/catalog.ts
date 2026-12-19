@@ -581,6 +581,10 @@ export async function searchMulti(
     offset,
     total: true,
   })
+  if (!window.electronAPI && data.code === 50000005 && offset === 0 && type === 1) {
+    const suggested = await getSearchSuggest(keywords)
+    data.result = { songs: suggested.songs.slice(0, limit) }
+  }
   return {
     songs: type === 1 ? (data.result?.songs ?? []) : [],
     lyricSongs: type === 1006 ? (data.result?.songs ?? []) : [],

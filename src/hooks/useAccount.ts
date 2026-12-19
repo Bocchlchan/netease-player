@@ -64,19 +64,19 @@ export function useAccount(view: ViewMode, runLoader: ViewLoader) {
     clearCloudRecent()
   }, [replaceLikes, clearCloudRecent])
 
-  const loadUserSession = useCallback(async () => {
+  const loadUserSession = useCallback(async (verified?: UserProfile) => {
     const request = ++session.current
     try {
-      const profile = await getAccountInfo()
+      const profile = verified ?? await getAccountInfo()
       if (session.current !== request) return
       if (!profile?.userId) return clearAccount()
+      setUser(profile)
       const [list, likes, recent] = await Promise.all([
-        getUserPlaylists(profile.userId),
+        getUserPlaylists(profile.userId).catch(() => [] as PlaylistSummary[]),
         getLikedSongIds(profile.userId).catch(() => [] as number[]),
         getRecentPlayedSongs(100).catch(() => [] as RecentPlayItem[]),
       ])
       if (session.current !== request) return
-      setUser(profile)
       setUserPlaylists(list)
       replaceLikes(likes)
       applyCloudRecent(recent)

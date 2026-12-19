@@ -616,7 +616,7 @@ export function PlayerBar({
           />
         </div>
 
-        {window.electronAPI && (
+        {window.electronAPI?.windowMinimize && (
           <div className="flex items-center gap-0.5 pl-1.5 border-l border-[var(--am-border)] shrink-0 app-no-drag">
             <button
               onClick={() => void window.electronAPI?.windowMinimize()}

@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: ctunes-angelic
+    runtime: node
+    plan: free
+    branch: web
+    region: singapore
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /healthz
+    domains:
+      - angelic.today
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: CTUNES_SESSION_KEY
+        generateValue: true

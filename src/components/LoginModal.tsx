@@ -1,103 +1,81 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import QRCode from 'qrcode'
 import { Loader2, RefreshCw, Smartphone, X } from 'lucide-react'
 import {
   checkLoginQr,
+  getAccountInfo,
   getLoginQrKey,
   loginWithPhoneCaptcha,
   sendPhoneCaptcha,
+  type UserProfile,
 } from '../api/netease'
+import { startQrLogin, type QrState } from '../core/qrLogin'
 import { showToastMessage } from '../store/toastStore'
 import { SegmentedTabs } from './SegmentedTabs'
 
 interface LoginModalProps {
   open: boolean
   onClose: () => void
-  onSuccess: () => void
+  onSuccess: (profile?: UserProfile) => void
+}
+
+function LoginQr({ desktop, onSuccess }: { desktop: boolean; onSuccess: LoginModalProps['onSuccess'] }) {
+  const [attempt, setAttempt] = useState(0)
+  const [{ image, message, retry }, setQr] = useState<QrState>({ message: '正在生成二维码…' })
+  const success = useEffectEvent(onSuccess)
+
+  useEffect(() => startQrLogin({
+    getKey: getLoginQrKey,
+    draw: (key) => QRCode.toDataURL(`https://music.163.com/login?codekey=${encodeURIComponent(key)}`, {
+      width: 220,
+      margin: 2,
+      color: { dark: '#161618', light: '#ffffff' },
+    }),
+    check: checkLoginQr,
+    account: desktop ? undefined : getAccountInfo,
+    update: setQr,
+    success: (profile) => success(profile),
+  }), [desktop, attempt])
+
+  function refresh() {
+    setQr({ message: '正在生成二维码…' })
+    setAttempt((value) => value + 1)
+  }
+
+  return (
+    <>
+      <div className="mt-5 flex justify-center">
+        <div className="w-52 h-52 rounded-2xl bg-white border border-[var(--am-border)] p-2 flex items-center justify-center relative overflow-hidden">
+          {image ? (
+            <img src={image} alt="登录二维码" className="w-full h-full object-contain" />
+          ) : !retry && (
+            <Loader2 className="w-7 h-7 animate-spin text-zinc-700" />
+          )}
+          {retry && (
+            <button
+              type="button"
+              onClick={refresh}
+              className="absolute inset-0 bg-black/75 flex flex-col items-center justify-center gap-2 text-white text-xs font-medium cursor-pointer"
+            >
+              <RefreshCw className="w-5 h-5" />
+              点击刷新二维码
+            </button>
+          )}
+        </div>
+      </div>
+      <p role="status" className="mt-4 text-xs text-[var(--am-text-secondary)]">{message}</p>
+    </>
+  )
 }
 
 export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
   const [mode, setMode] = useState<'qr' | 'phone'>('qr')
-  const [qrImg, setQrImg] = useState<string>('')
-  const [statusText, setStatusText] = useState('正在生成二维码...')
-  const [expired, setExpired] = useState(false)
-  const [loading, setLoading] = useState(false)
-
+  const desktop = typeof window !== 'undefined' && Boolean(window.electronAPI)
   const [phone, setPhone] = useState('')
   const [captcha, setCaptcha] = useState('')
   const [countdown, setCountdown] = useState(0)
   const [sendingCode, setSendingCode] = useState(false)
   const [loggingIn, setLoggingIn] = useState(false)
-  const onCloseRef = useRef(onClose)
-  const onSuccessRef = useRef(onSuccess)
-
-  useEffect(() => {
-    onCloseRef.current = onClose
-    onSuccessRef.current = onSuccess
-  }, [onClose, onSuccess])
-
-  const initQr = async () => {
-    setLoading(true)
-    setExpired(false)
-    setStatusText('请使用网易云音乐 App 扫码登录')
-    try {
-      const key = await getLoginQrKey()
-      const url = `https://music.163.com/login?codekey=${key}`
-      const dataUrl = await QRCode.toDataURL(url, {
-        width: 220,
-        margin: 2,
-        color: { dark: '#161618', light: '#ffffff' },
-      })
-      setQrImg(dataUrl)
-      return key
-    } catch (err) {
-      setStatusText(err instanceof Error ? err.message : '生成二维码失败')
-      return null
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  useEffect(() => {
-    if (!open || mode !== 'qr') return
-
-    let active = true
-    let timer: number | undefined
-
-    const start = async () => {
-      const key = await initQr()
-      if (!key || !active) return
-
-      timer = window.setInterval(async () => {
-        try {
-          const res = await checkLoginQr(key)
-          if (!active) return
-          if (res.code === 800) {
-            setExpired(true)
-            setStatusText('二维码已过期，请点击刷新')
-            window.clearInterval(timer)
-          } else if (res.code === 801) {
-            setStatusText('请使用网易云音乐 App 扫码登录')
-          } else if (res.code === 802) {
-            setStatusText('已扫码，请在手机上点击确认登录')
-          } else if (res.code === 803) {
-            window.clearInterval(timer)
-            setStatusText('登录成功！')
-            onSuccessRef.current()
-            onCloseRef.current()
-          }
-        } catch {
-        }
-      }, 2000)
-    }
-
-    void start()
-
-    return () => {
-      active = false
-      if (timer) window.clearInterval(timer)
-    }
-  }, [open, mode])
 
   useEffect(() => {
     if (countdown <= 0) return
@@ -150,6 +128,7 @@ export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
     <div className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4 am-modal-backdrop">
       <div className="w-full max-w-sm rounded-2xl bg-[var(--am-bg-modal)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] p-6 relative text-center am-modal-card">
         <button
+          aria-label="关闭登录"
           onClick={onClose}
           className="absolute top-4 right-4 p-1.5 rounded-full hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] am-press cursor-pointer"
         >
@@ -161,42 +140,26 @@ export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
           登录后可同步歌单、每日推荐并解锁更高音质
         </p>
 
-        <div className="mt-4 flex justify-center">
-          <SegmentedTabs<'qr' | 'phone'>
-            items={[
-              { value: 'qr', label: '扫码登录' },
-              { value: 'phone', label: '手机号登录' },
-            ]}
-            value={mode}
-            onChange={setMode}
-            size="sm"
-            ariaLabel="登录方式"
-          />
-        </div>
+        {desktop && (
+          <div className="mt-4 flex justify-center">
+            <SegmentedTabs<'qr' | 'phone'>
+              items={[
+                { value: 'qr', label: '扫码登录' },
+                { value: 'phone', label: '手机号登录' },
+              ]}
+              value={mode}
+              onChange={setMode}
+              size="sm"
+              ariaLabel="登录方式"
+            />
+          </div>
+        )}
 
-        {mode === 'qr' ? (
-          <>
-            <div className="mt-5 flex justify-center">
-              <div className="w-52 h-52 rounded-2xl bg-white border border-[var(--am-border)] p-2 flex items-center justify-center relative overflow-hidden">
-                {loading ? (
-                  <Loader2 className="w-7 h-7 animate-spin text-zinc-700" />
-                ) : qrImg ? (
-                  <img src={qrImg} alt="登录二维码" className="w-full h-full object-contain" />
-                ) : null}
-
-                {expired && (
-                  <button
-                    onClick={() => void initQr()}
-                    className="absolute inset-0 bg-black/75 flex flex-col items-center justify-center gap-2 text-white text-xs font-medium cursor-pointer"
-                  >
-                    <RefreshCw className="w-5 h-5" />
-                    点击刷新二维码
-                  </button>
-                )}
-              </div>
-            </div>
-            <p className="mt-4 text-xs text-[var(--am-text-secondary)]">{statusText}</p>
-          </>
+        {!desktop || mode === 'qr' ? (
+          <LoginQr desktop={desktop} onSuccess={(profile) => {
+            onSuccess(profile)
+            onClose()
+          }} />
         ) : (
           <form onSubmit={(e) => void handlePhoneLogin(e)} className="mt-5 space-y-3 text-left">
             <div className="space-y-1">

@@ -144,24 +144,28 @@ export function TopNavBar({
               >
                 我的播客
               </button>
-              <button
-                onClick={() => {
-                  setOpenMenu(null)
-                  onNavigate('downloads')
-                }}
-                className="w-full px-2.5 py-1.5 rounded text-left text-xs hover:bg-[var(--am-accent)] hover:text-[var(--am-accent-fg)] cursor-pointer"
-              >
-                下载管理
-              </button>
-              <button
-                onClick={() => {
-                  setOpenMenu(null)
-                  onNavigate('local')
-                }}
-                className="w-full px-2.5 py-1.5 rounded text-left text-xs hover:bg-[var(--am-accent)] hover:text-[var(--am-accent-fg)] cursor-pointer"
-              >
-                本地音乐
-              </button>
+              {window.electronAPI?.downloadFile && (
+                <button
+                  onClick={() => {
+                    setOpenMenu(null)
+                    onNavigate('downloads')
+                  }}
+                  className="w-full px-2.5 py-1.5 rounded text-left text-xs hover:bg-[var(--am-accent)] hover:text-[var(--am-accent-fg)] cursor-pointer"
+                >
+                  下载管理
+                </button>
+              )}
+              {window.electronAPI?.listLocalMusic && (
+                <button
+                  onClick={() => {
+                    setOpenMenu(null)
+                    onNavigate('local')
+                  }}
+                  className="w-full px-2.5 py-1.5 rounded text-left text-xs hover:bg-[var(--am-accent)] hover:text-[var(--am-accent-fg)] cursor-pointer"
+                >
+                  本地音乐
+                </button>
+              )}
               <button
                 onClick={() => {
                   setOpenMenu(null)

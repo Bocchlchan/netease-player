@@ -417,6 +417,8 @@ export function SettingsView({
   } = useAudioPrefsStore.getState()
 
   const hasDesktopBridge = Boolean(window.electronAPI?.getDesktopConfig)
+  const canSelectAudioOutput = hasDesktopBridge ||
+    (typeof HTMLMediaElement !== 'undefined' && 'setSinkId' in HTMLMediaElement.prototype && Boolean(navigator.mediaDevices?.enumerateDevices))
   const hasWasapiBridge = Boolean(window.electronAPI?.hifiPlay && window.electronAPI?.hifiListOutputDevices)
   const isWasapiMode = hasWasapiBridge && outputEngine !== 'webview'
   const mixLabel = isWasapiMode ? '预加载下一首' : 'AutoMix 智能过渡'
@@ -480,7 +482,7 @@ export function SettingsView({
           } catch (err) {
             const name = (err as { name?: string } | null)?.name ?? 'Error'
             if (name === 'AbortError') return
-            setAudioDeviceHint(`WebView2 拒绝了输出选择（${name}）`)
+            setAudioDeviceHint(`无法选择输出设备（${name}）`)
           }
         }
         if (md.getUserMedia) {
@@ -492,7 +494,7 @@ export function SettingsView({
             setAudioDeviceHint('')
           } catch (err) {
             const name = (err as { name?: string } | null)?.name ?? 'Error'
-            const msg = `WebView2 无法枚举独立设备（${name}）`
+            const msg = `无法枚举独立设备（${name}）`
             setAudioDeviceHint(msg)
             setAudioDevices(devices)
             showToastMessage(msg)
@@ -509,7 +511,7 @@ export function SettingsView({
         showToastMessage(
           selectable.length > 0
             ? `已检测到 ${selectable.length} 个音频输出设备`
-            : 'WebView2 未返回独立设备',
+            : '未检测到独立设备',
         )
       }
     } catch (err) {
@@ -521,7 +523,7 @@ export function SettingsView({
   }
 
   useEffect(() => {
-    if (section !== 'playback') return
+    if (section !== 'playback' || !canSelectAudioOutput) return
     if (isWasapiMode) {
       const scan = wasapiScan.current
       void refreshWasapiDevices()
@@ -535,7 +537,7 @@ export function SettingsView({
         let devices = (await md.enumerateDevices()).filter((d) => d.kind === 'audiooutput')
         let selectable = devices.filter((d) => d.deviceId && d.deviceId !== 'default')
         if (
-          selectable.length === 0 &&
+          hasDesktopBridge && selectable.length === 0 &&
           !autoAudioRefreshTriedRef.current &&
           typeof md.getUserMedia === 'function'
         ) {
@@ -560,7 +562,7 @@ export function SettingsView({
     return () => {
       active = false
     }
-  }, [section, isWasapiMode, refreshWasapiDevices])
+  }, [section, isWasapiMode, refreshWasapiDevices, hasDesktopBridge, canSelectAudioOutput])
 
   useEffect(() => {
     let active = true
@@ -704,9 +706,11 @@ export function SettingsView({
   }> = [
     { id: 'appearance', label: '外观与歌词', icon: <Palette className="w-4 h-4" /> },
     { id: 'playback', label: '播放与视频', icon: <PlayCircle className="w-4 h-4" /> },
-    { id: 'downloads', label: '下载与存储', icon: <Download className="w-4 h-4" /> },
     ...(hasDesktopBridge
-      ? [{ id: 'system' as const, label: '系统与网络', icon: <SlidersHorizontal className="w-4 h-4" /> }]
+      ? [
+          { id: 'downloads' as const, label: '下载与存储', icon: <Download className="w-4 h-4" /> },
+          { id: 'system' as const, label: '系统与网络', icon: <SlidersHorizontal className="w-4 h-4" /> },
+        ]
       : []),
     { id: 'about', label: '关于', icon: <Info className="w-4 h-4" /> },
   ]
@@ -1034,17 +1038,19 @@ export function SettingsView({
                     />
                   }
                 />
-                <SettingRow
-                  title="自动翻译歌词"
-                  description="缺译文时用必应翻译"
-                  control={
-                    <Switch
-                      checked={autoTranslateLyricEnabled}
-                      label="自动翻译歌词"
-                      onToggle={onToggleAutoTranslateLyric}
-                    />
-                  }
-                />
+                {window.electronAPI?.translateLyricsBing && (
+                  <SettingRow
+                    title="自动翻译歌词"
+                    description="缺译文时用必应翻译"
+                    control={
+                      <Switch
+                        checked={autoTranslateLyricEnabled}
+                        label="自动翻译歌词"
+                        onToggle={onToggleAutoTranslateLyric}
+                      />
+                    }
+                  />
+                )}
               </SettingGroup>
             </div>
           )}
@@ -1145,44 +1151,46 @@ export function SettingsView({
                     }
                   />
                 )}
-                <SettingRow
-                  title="音频输出设备"
-                  description={
-                    audioDeviceHint ||
-                    (activeHifi?.deviceName && `实际输出 · ${activeHifi.deviceName}`) ||
-                    (isWasapiMode
-                      ? '选择 WASAPI 输出设备'
-                      : audioDevices.some((d) => d.deviceId && d.deviceId !== 'default')
-                        ? '选择扬声器、耳机或外接声卡'
-                        : '正在检测音频输出设备，或点击右侧刷新按钮重试')
-                  }
-                  control={
-                    <div className="flex items-center gap-2">
-                      <AudioOutputSelect
-                        value={isWasapiMode ? wasapiDeviceId : outputDeviceId}
-                        selectedLabel={isWasapiMode ? wasapiDeviceLabel : outputDeviceLabel}
-                        devices={
-                          isWasapiMode
-                            ? wasapiDevices.map((d) => ({
-                                deviceId: d.id,
-                                label: d.isDefault ? `${d.name}（默认）` : d.name,
-                              }))
-                            : audioDevices
-                        }
-                        onChange={isWasapiMode ? setWasapiDevice : setOutputDevice}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => void refreshAudioDevices(true)}
-                        title="刷新音频输出设备"
-                        aria-label="刷新音频输出设备"
-                        className="w-8 h-8 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] inline-flex items-center justify-center text-[var(--am-text-secondary)] am-press cursor-pointer"
-                      >
-                        <RefreshCw className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  }
-                />
+                {canSelectAudioOutput && (
+                  <SettingRow
+                    title="音频输出设备"
+                    description={
+                      audioDeviceHint ||
+                      (activeHifi?.deviceName && `实际输出 · ${activeHifi.deviceName}`) ||
+                      (isWasapiMode
+                        ? '选择 WASAPI 输出设备'
+                        : audioDevices.some((d) => d.deviceId && d.deviceId !== 'default')
+                          ? '选择扬声器、耳机或外接声卡'
+                          : '正在检测音频输出设备，或点击右侧刷新按钮重试')
+                    }
+                    control={
+                      <div className="flex items-center gap-2">
+                        <AudioOutputSelect
+                          value={isWasapiMode ? wasapiDeviceId : outputDeviceId}
+                          selectedLabel={isWasapiMode ? wasapiDeviceLabel : outputDeviceLabel}
+                          devices={
+                            isWasapiMode
+                              ? wasapiDevices.map((d) => ({
+                                  deviceId: d.id,
+                                  label: d.isDefault ? `${d.name}（默认）` : d.name,
+                                }))
+                              : audioDevices
+                          }
+                          onChange={isWasapiMode ? setWasapiDevice : setOutputDevice}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => void refreshAudioDevices(true)}
+                          title="刷新音频输出设备"
+                          aria-label="刷新音频输出设备"
+                          className="w-8 h-8 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] inline-flex items-center justify-center text-[var(--am-text-secondary)] am-press cursor-pointer"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    }
+                  />
+                )}
               </SettingGroup>
 
               <EqualizerSettings />
@@ -1367,9 +1375,16 @@ export function SettingsView({
                       </span>
                     </div>
                     <p className="text-[12.5px] text-[var(--am-text-muted)] mt-1">
-                      iTunes 风格网易云音乐桌面播放器，由 {AUTHOR_NAME} 设计与编写
+                      iTunes 风格网易云音乐{hasDesktopBridge ? '桌面' : '网页'}播放器，由 {AUTHOR_NAME} 设计与编写
                     </p>
                   </div>
+                  {!hasDesktopBridge && (
+                    <a href={`${GITHUB_REPO_URL}/releases/latest`} target="_blank" rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 shrink-0 text-xs text-[var(--am-accent)] hover:underline">
+                      <Download className="w-3.5 h-3.5" />
+                      Windows 版
+                    </a>
+                  )}
                 </div>
               </SettingGroup>
 
@@ -1420,10 +1435,10 @@ export function SettingsView({
                 />
                 <SettingRow
                   title="技术栈"
-                  description="Tauri v2 · Rust · React 19 · TypeScript · Vite · Tailwind CSS"
+                  description={hasDesktopBridge ? 'Tauri v2 · Rust · React 19 · TypeScript · Vite · Tailwind CSS' : 'React 19 · TypeScript · Vite · Tailwind CSS'}
                   control={
                     <span className="text-[11px] font-mono text-[var(--am-text-faint)]">
-                      Desktop Client
+                      {hasDesktopBridge ? 'Desktop Client' : 'Web Player'}
                     </span>
                   }
                 />
