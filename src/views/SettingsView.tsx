@@ -343,6 +343,7 @@ export function SettingsView({
   const autoScrapeLyricEnabled = usePlayerStore((s) => s.autoScrapeLyricEnabled)
   const lyricScrapeNotifyEnabled = usePlayerStore((s) => s.lyricScrapeNotifyEnabled)
   const autoTranslateLyricEnabled = usePlayerStore((s) => s.autoTranslateLyricEnabled)
+  const traditionalLyrics = usePlayerStore((s) => s.traditionalLyrics)
   const {
     setQuality,
     setDownloadQuality,
@@ -358,6 +359,7 @@ export function SettingsView({
     setAutoScrapeLyricEnabled,
     setLyricScrapeNotifyEnabled,
     setAutoTranslateLyricEnabled,
+    setTraditionalLyrics,
   } = usePlayerStore.getState()
 
   const onSelectDownloadQuality = (quality: AudioQualityLevel, label: string) => {
@@ -393,6 +395,11 @@ export function SettingsView({
     const next = !autoTranslateLyricEnabled
     setAutoTranslateLyricEnabled(next)
     showToastMessage(next ? '已开启必应自动翻译歌词' : '已关闭自动翻译歌词')
+  }
+  const onToggleTraditionalLyrics = () => {
+    const next = !traditionalLyrics
+    setTraditionalLyrics(next)
+    showToastMessage(next ? '已开启歌词简体转繁体' : '已关闭歌词简体转繁体')
   }
 
   const ambientIntensity = useAppearanceStore((s) => s.ambientIntensity)
@@ -1046,6 +1053,17 @@ export function SettingsView({
                       checked={autoTranslateLyricEnabled}
                       label="自动翻译歌词"
                       onToggle={onToggleAutoTranslateLyric}
+                    />
+                  }
+                />
+                <SettingRow
+                  title="歌词简体转繁体"
+                  description="自动将歌词转为繁体中文"
+                  control={
+                    <Switch
+                      checked={traditionalLyrics}
+                      label="歌词简体转繁体"
+                      onToggle={onToggleTraditionalLyrics}
                     />
                   }
                 />

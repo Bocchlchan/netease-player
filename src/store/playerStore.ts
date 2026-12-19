@@ -435,6 +435,10 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       set({ autoTranslateLyricEnabled: enabled })
       if (enabled) lyrics.autoTranslate()
     },
+    setTraditionalLyrics: (enabled) => {
+      savePreference('traditionalLyrics', enabled)
+      set({ traditionalLyrics: enabled })
+    },
 
     adjustLyricOffset: (deltaSec) => {
       set((s) => {

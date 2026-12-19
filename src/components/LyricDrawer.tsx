@@ -11,6 +11,7 @@ import {
 import { formatAudioInfo } from '../core/audioInfo'
 import { getLiveAudioPlaybackTime, notifyAudioClockSeek } from '../core/audioReactive'
 import { findActiveLyricIndex, normalizeLyricSpaces } from '../core/lyricParser'
+import { convertLyricText, convertLyricWords, useTraditionalConverter } from '../core/lyricScript'
 import { needsLyricTranslation } from '../core/lyricTranslator'
 import { copyTextWithToast, openActionMenu, openCopyMenu } from '../store/contextMenuStore'
 import { useLyricFxStore, type LyricFxMode } from '../store/lyricFxStore'
@@ -89,6 +90,8 @@ export function LyricDrawer({
   const songChorus = usePlayerStore((s) => s.songChorus)
   const showTranslation = usePlayerStore((s) => s.showTranslation)
   const showRomaji = usePlayerStore((s) => s.showRomaji)
+  const traditionalLyrics = usePlayerStore((s) => s.traditionalLyrics)
+  const tradConverter = useTraditionalConverter(traditionalLyrics)
   const lyricOffsetSec = usePlayerStore((s) => s.lyricOffsetSec)
   const showSpectrum = usePlayerStore((s) => s.showSpectrum)
   const showLyricAudioBadge = usePlayerStore((s) => s.showLyricAudioBadge)
@@ -931,6 +934,17 @@ export function LyricDrawer({
                   const dist = activeIdx >= 0 ? Math.abs(idx - activeIdx) : idx + 2
                   const active = idx === activeIdx
                   const hasWords = Boolean(active && line.words && line.words.length > 0)
+                  const displayLineText = normalizeLyricSpaces(
+                    convertLyricText(line.text, traditionalLyrics, tradConverter),
+                  )
+                  const displayTranslation = line.translation
+                    ? normalizeLyricSpaces(
+                        convertLyricText(line.translation, traditionalLyrics, tradConverter),
+                      )
+                    : ''
+                  const displayWords = hasWords
+                    ? convertLyricWords(line.words!, line.text, traditionalLyrics, tradConverter)
+                    : null
                   const stateCls = active
                     ? LYRIC_DISTANCE_CLASSES[0]
                     : browsingLyrics
@@ -963,16 +977,16 @@ export function LyricDrawer({
                           {
                             label: '复制本句歌词',
                             icon: 'copy',
-                            onSelect: () => void copyTextWithToast(line.text, '歌词'),
+                            onSelect: () => void copyTextWithToast(displayLineText, '歌词'),
                           },
-                          ...(line.translation
+                          ...(displayTranslation
                             ? [
                                 {
                                   label: '复制原文 + 翻译',
                                   icon: 'copy' as const,
                                   onSelect: () =>
                                     void copyTextWithToast(
-                                      `${line.text}\n${line.translation}`,
+                                      `${displayLineText}\n${displayTranslation}`,
                                       '歌词与翻译',
                                     ),
                                 },
@@ -983,7 +997,7 @@ export function LyricDrawer({
                             icon: 'copy',
                             onSelect: () =>
                               void copyTextWithToast(
-                                `「${line.text}」—— ${currentSong.name} / ${artistsText}`,
+                                `「${displayLineText}」—— ${currentSong.name} / ${artistsText}`,
                                 '歌词出处',
                               ),
                           },
@@ -1026,8 +1040,8 @@ export function LyricDrawer({
                                 : '[text-shadow:0_2px_14px_rgba(0,0,0,0.62)]'
                           }`}
                         >
-                          {hasWords
-                            ? line.words!.map((w, wi) => (
+                          {hasWords && displayWords
+                            ? line.words!.map((_, wi) => (
                                 <span
                                   key={`${idx}-${wi}`}
                                   ref={(el) => {
@@ -1035,10 +1049,10 @@ export function LyricDrawer({
                                   }}
                                   className="am-karaoke-word"
                                 >
-                                  {normalizeLyricSpaces(w.text)}
+                                  {normalizeLyricSpaces(displayWords[wi] ?? '')}
                                 </span>
                               ))
-                            : normalizeLyricSpaces(line.text)}
+                            : displayLineText}
                         </p>
                         {showRomaji && line.romaji && (
                           <p
@@ -1070,7 +1084,7 @@ export function LyricDrawer({
                                   active ? 'text-white/85' : 'text-white/70'
                                 }`}
                               >
-                                {normalizeLyricSpaces(line.translation)}
+                                {displayTranslation}
                               </p>
                             </div>
                           </div>
