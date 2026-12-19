@@ -8,6 +8,7 @@ import {
   getHistoryRecommendDates,
   getHistoryRecommendSongs,
   getPersonalFm,
+  getPlaylistDetail,
   getSongArtists,
   searchMulti,
   trashFmSong,
@@ -37,6 +38,7 @@ import {
   LoginModal,
   LyricDrawer,
   LyricPosterModal,
+  MusicLibraryView,
   MvDetailView,
   PersonalFmView,
   PlaylistDetailView,
@@ -56,6 +58,7 @@ import {
 } from './lazyComponents'
 import { ContextMenu } from './components/ContextMenu'
 import { ChristmasAtmosphere } from './components/ChristmasAtmosphere'
+import { MusicPulseLoader } from './components/LoadingSkeleton'
 import { PlayerBar } from './components/PlayerBar'
 import { ToastBanner } from './components/ToastBanner'
 import { TopNavBar } from './components/TopNavBar'
@@ -81,7 +84,7 @@ import type {
 } from './views/types'
 
 function LoadingView() {
-  return <div className="text-sm text-[var(--am-text-muted)] py-20 text-center">加载中...</div>
+  return <MusicPulseLoader />
 }
 
 export default function App() {
@@ -360,6 +363,9 @@ export default function App() {
       return
     }
     switch (target) {
+      case 'library':
+        setView('library')
+        break
       case 'new':
         if (view === 'new') void handleRefreshDiscover()
         else setView('new')
@@ -653,6 +659,41 @@ export default function App() {
       </div>
     )
     switch (view) {
+      case 'library':
+        return (
+          <MusicLibraryView
+            user={user}
+            userPlaylists={userPlaylists}
+            likedPlaylist={likedPlaylist}
+            activePlaylist={activePlaylist}
+            recentSongs={displayedRecent.songs}
+            subAlbums={subAlbums}
+            subArtists={subArtists}
+            localFilesCount={localFiles.length}
+            isHeartbeatMode={isHeartbeatMode}
+            startingHeartbeat={startingHeartbeat}
+            onRequireLogin={openLogin}
+            onNavigate={handleNavigate}
+            onSelectPlaylist={(id) => getPlaylistDetail(id)}
+            onApplyPlaylist={setActivePlaylist}
+            onOpenAlbum={handleOpenAlbum}
+            onOpenArtist={handleOpenArtist}
+            onPlaySongs={playSong}
+            onStartHeartbeat={() => void handleShuffleLikedPlaylist()}
+            onToggleSubscribePlaylist={(pl) => void handleToggleSubscribePlaylist(pl)}
+            onCreatePlaylist={() => setPlaylistEditorMode('create')}
+            onEditPlaylist={() => setPlaylistEditorMode('edit')}
+            onDeletePlaylist={(pl) => void handleDeletePlaylist(pl)}
+            onRemoveSongsFromPlaylist={(pid, songs) =>
+              void handleRemoveSongsFromPlaylist(pid, songs)
+            }
+            onAddSongsToPlaylist={setAddToPlaylistSongs}
+            onDownloadAll={handleDownloadBatch}
+            onShare={setShareTarget}
+            onOpenComments={setDrawer}
+            renderSongList={renderSongList}
+          />
+        )
       case 'new':
         return (
           <DiscoveryHome
@@ -1021,14 +1062,24 @@ export default function App() {
         <ChristmasAtmosphere />
         <main
           ref={mainRef}
-          className="flex-1 h-full overflow-y-auto px-7 lg:px-10 py-7 am-fade-y relative z-10"
+          className={
+            view === 'library'
+              ? 'flex-1 h-full overflow-hidden relative z-10'
+              : 'flex-1 h-full overflow-y-auto px-7 lg:px-10 py-7 am-fade-y relative z-10'
+          }
         >
           <div
-            key={`${view}-${activePlaylist?.id ?? ''}-${activeAlbum?.album?.id ?? ''}-${activeArtist?.artist?.id ?? ''}-${activePodcast?.radio.id ?? ''}-${activeMvId ?? ''}`}
-            className="am-view-enter"
+            key={
+              view === 'library'
+                ? 'library'
+                : `${view}-${activePlaylist?.id ?? ''}-${activeAlbum?.album?.id ?? ''}-${activeArtist?.artist?.id ?? ''}-${activePodcast?.radio.id ?? ''}-${activeMvId ?? ''}`
+            }
+            className={view === 'library' ? 'h-full am-view-enter' : 'am-view-enter'}
           >
             {errorMsg && (
-              <div className="mb-5 px-4 py-2.5 rounded-xl bg-[var(--am-bg-surface)] border border-[var(--am-border)] text-[var(--am-text-secondary)] text-xs flex items-center justify-between am-popover-enter">
+              <div
+                className={`${view === 'library' ? 'mx-7 mt-4 mb-2' : 'mb-5'} px-4 py-2.5 rounded-xl bg-[var(--am-bg-surface)] border border-[var(--am-border)] text-[var(--am-text-secondary)] text-xs flex items-center justify-between am-popover-enter`}
+              >
                 <span>{errorMsg}</span>
                 <button
                   onClick={clearError}

@@ -14,13 +14,25 @@ interface MediaCardProps {
   title: string
   subtitle?: string
   twoLineTitle?: boolean
+  animationDelayMs?: number
   onClick: () => void
 }
 
-function MediaCard({ coverUrl, title, subtitle, twoLineTitle, onClick }: MediaCardProps) {
+function MediaCard({
+  coverUrl,
+  title,
+  subtitle,
+  twoLineTitle,
+  animationDelayMs,
+  onClick,
+}: MediaCardProps) {
   return (
-    <div onClick={onClick} className="group cursor-pointer am-card">
-      <div className="relative aspect-square rounded-xl overflow-hidden bg-[var(--am-bg-surface)] mb-2.5 ring-1 ring-[var(--am-border)] shadow-[var(--am-shadow-card)]">
+    <div
+      onClick={onClick}
+      className={`group cursor-pointer am-card ${animationDelayMs !== undefined ? 'am-grid-item-enter' : ''}`}
+      style={animationDelayMs !== undefined ? { animationDelay: `${animationDelayMs}ms` } : undefined}
+    >
+      <div className="relative aspect-square rounded-xl overflow-hidden bg-[var(--am-bg-surface)] mb-2.5 ring-1 ring-[var(--am-border)] shadow-[var(--am-shadow-card)] transition-transform duration-200 ease-out group-hover:-translate-y-0.5">
         <SmoothImage
           src={coverUrl}
           alt={title}
@@ -69,18 +81,21 @@ export function PlaylistGrid({
 export function AlbumGrid({
   items,
   onSelect,
+  stagger = false,
 }: {
   items: Album[]
   onSelect: (id: number) => void
+  stagger?: boolean
 }) {
   return (
     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7 gap-5">
-      {items.map((al) => (
+      {items.map((al, index) => (
         <MediaCard
           key={al.id}
           coverUrl={normalizeImgUrl(al.picUrl, '200y200')}
           title={al.name}
           subtitle={al.artist?.name ?? al.artists?.map((a) => a.name).join(' / ')}
+          animationDelayMs={stagger ? Math.min(index, 14) * 32 : undefined}
           onClick={() => onSelect(al.id)}
         />
       ))}

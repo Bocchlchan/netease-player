@@ -1,4 +1,5 @@
 export type ViewMode =
+  | 'library'
   | 'new'
   | 'featured'
   | 'discoverPodcasts'

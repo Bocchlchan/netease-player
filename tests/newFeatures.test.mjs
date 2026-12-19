@@ -380,3 +380,37 @@ test('themes module keeps original light/dark/system plus christmas and persists
   prefsMod.savePreference('themeMode', 'nord')
   assert.equal(prefsMod.loadPreferences().themeMode, 'system')
 })
+
+test('libraryData aggregates songs, albums, artists, genres, and sorts cleanly', async () => {
+  const lib = await server.ssrLoadModule('/src/core/libraryData.ts')
+  const s1 = { id: 1, name: 'B Track', ar: [{ id: 10, name: 'Zed' }], al: { id: 100, name: 'Beta', picUrl: 'p1' } }
+  const s2 = { id: 2, name: 'A Track', ar: [{ id: 20, name: 'Amy' }], al: { id: 200, name: 'Alpha', picUrl: 'p2' } }
+  const s1Dup = { id: 1, name: 'B Track', ar: [{ id: 10, name: 'Zed' }], al: { id: 100, name: 'Beta' } }
+
+  const songs = lib.aggregateLibrarySongs([s1], [s1Dup, s2], [])
+  assert.deepEqual(songs.map((s) => s.id), [1, 2])
+
+  const albums = lib.aggregateLibraryAlbums([{ id: 300, name: 'Sub Album', artist: { id: 30, name: 'Sub' }, size: 5 }], songs)
+  assert.equal(albums.length, 3)
+  assert.equal(albums[0].isSubscribed, true)
+
+  const artists = lib.aggregateLibraryArtists([{ id: 30, name: 'Sub' }], songs, albums)
+  assert.equal(artists.length, 3)
+  assert.equal(artists[0].songs.length, 1)
+
+  const genres = lib.aggregateLibraryGenres(
+    [
+      { id: 9, name: 'Rock List', tags: ['摇滚'] },
+      { id: 8, name: 'Plain List', tags: [] },
+    ],
+    [s1],
+    [s2],
+  )
+  assert.equal(genres[0].name, '我喜欢的音乐')
+  assert.equal(genres.some((g) => g.name === '摇滚' && g.playlists.length === 1), true)
+  assert.equal(genres[genres.length - 1].name, '未分类歌单')
+
+  assert.deepEqual(lib.sortLibrarySongs(songs, 'name').map((s) => s.id), [2, 1])
+  assert.deepEqual(lib.sortLibrarySongs(songs, 'artist').map((s) => s.id), [2, 1])
+  assert.deepEqual(lib.sortLibrarySongs(songs, 'album').map((s) => s.id), [2, 1])
+})

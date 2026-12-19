@@ -136,6 +136,13 @@ export function SongTable({
     [songs, currentSongId],
   )
 
+  const [entranceSettled, setEntranceSettled] = useState(false)
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setEntranceSettled(true), 860)
+    return () => window.clearTimeout(timer)
+  }, [])
+
   useEffect(() => {
     return () => {
       if (flashTimerRef.current !== null) {
@@ -505,7 +512,14 @@ export function SongTable({
                   }
                 }}
                 onContextMenu={handleRowContextMenu}
+                style={
+                  !entranceSettled && idx < 18
+                    ? { animationDelay: `${idx * 22}ms` }
+                    : undefined
+                }
                 className={`group h-[57px] grid ${gridColsCls} items-center gap-3.5 px-3 rounded-lg cursor-pointer transition-colors duration-150 ${
+                  !entranceSettled && idx < 18 ? 'am-song-row-enter ' : ''
+                }${
                   isSelected
                     ? 'bg-[rgba(var(--am-accent-rgb),0.12)] ring-1 ring-[rgba(var(--am-accent-rgb),0.3)] text-[var(--am-text-primary)]'
                     : isCurrent
