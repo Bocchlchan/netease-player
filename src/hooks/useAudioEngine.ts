@@ -57,6 +57,7 @@ export function useAudioEngine() {
   const stallTimerRef = useRef<number | null>(null)
   const pauseFadeTimerRef = useRef<number | null>(null)
   const recoveringRef = useRef(false)
+  const audioErrorSkipsRef = useRef(0)
   const recoveryAttemptRef = useRef<{ songId: number; attempts: number }>({
     songId: 0,
     attempts: 0,
@@ -222,8 +223,18 @@ export function useAudioEngine() {
         latest.clearSleepTimer()
         latest.setIsPlaying(false)
       } else if (latest.queue.length > 1) {
-        await latest.nextSong(true)
+        const maxSkips = Math.min(latest.queue.length, 8)
+        const nextSkips = audioErrorSkipsRef.current + 1
+        if (nextSkips < maxSkips) {
+          audioErrorSkipsRef.current = nextSkips
+          await latest.nextSong(true, nextSkips)
+        } else {
+          audioErrorSkipsRef.current = 0
+          latest.setIsPlaying(false)
+          usePlayerStore.setState({ errorMsg: '连续多首歌曲播放失败，已停止自动切歌' })
+        }
       } else {
+        audioErrorSkipsRef.current = 0
         latest.setIsPlaying(false)
       }
     },
@@ -239,6 +250,12 @@ export function useAudioEngine() {
         if (name === 'AbortError' || epoch !== loadedEpochRef.current || hifiEngineKeyRef.current !== 'webview') return
         if (deckIdx !== activeDeckRef.current || !usePlayerStore.getState().isPlaying) return
         if (recoveringRef.current) return
+        if (name === 'NotAllowedError') {
+          audioErrorSkipsRef.current = 0
+          usePlayerStore.getState().setIsPlaying(false)
+          showToastMessage('浏览器拦截了自动播放，点击播放按钮继续')
+          return
+        }
         void attemptRecoverOrAdvance(deckIdx, el)
       })
     },
@@ -668,6 +685,9 @@ export function useAudioEngine() {
     const state = usePlayerStore.getState()
     if (loadedEpochRef.current !== state.trackEpoch || !state.audioUrl || state.pendingSeekTime !== null || state.seekTarget) return
     clearStallTimer()
+    if (state.isPlaying && !audio.paused && audio.currentTime > 0.5) {
+      audioErrorSkipsRef.current = 0
+    }
     setCurrentTime(audio.currentTime)
     reports.sample(audio)
 
@@ -792,6 +812,7 @@ export function useAudioEngine() {
       activeEl.currentTime = 0
       safePlayElement(activeEl, deckIdx)
     } else {
+      audioErrorSkipsRef.current = 0
       void nextSong(true)
     }
   }
