@@ -41,7 +41,6 @@ impl Default for DesktopLyricStyle {
 pub struct DesktopConfig {
     pub close_to_tray: bool,
     pub open_at_login: bool,
-    pub proxy_rules: String,
     pub video_decode_mode: String,
     pub auto_check_update: bool,
     pub desktop_lyric_style: DesktopLyricStyle,
@@ -52,7 +51,6 @@ pub struct DesktopConfig {
 pub struct DesktopConfigPatch {
     pub close_to_tray: Option<bool>,
     pub open_at_login: Option<bool>,
-    pub proxy_rules: Option<String>,
     pub video_decode_mode: Option<String>,
     pub auto_check_update: Option<bool>,
 }
@@ -254,45 +252,12 @@ pub fn get_desktop_lyric_style(cfg: &Value) -> DesktopLyricStyle {
     }
 }
 
-pub fn normalize_proxy_url(raw: &str) -> Option<String> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    // Support Chromium-style "http=host:port;https=host:port" by picking https or http.
-    let candidate = if trimmed.contains('=') {
-        let mut chosen = None;
-        for part in trimmed.split(';') {
-            let mut it = part.trim().splitn(2, '=');
-            if let (Some(k), Some(v)) = (it.next(), it.next()) {
-                let key = k.trim().to_ascii_lowercase();
-                let val = v.trim();
-                if !val.is_empty() && (key == "https" || (key == "http" && chosen.is_none())) {
-                    chosen = Some(val);
-                }
-            }
-        }
-        chosen?
-    } else {
-        trimmed
-    };
-    if candidate.contains("://") {
-        Some(candidate.to_string())
-    } else {
-        Some(format!("http://{candidate}"))
-    }
-}
-
-pub fn build_http_client(proxy_rules: &str) -> reqwest::Client {
-    let mut builder = reqwest::Client::builder()
+pub fn build_http_client() -> reqwest::Client {
+    reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(12))
-        .pool_idle_timeout(Duration::from_secs(60));
-    if let Some(proxy_url) = normalize_proxy_url(proxy_rules) {
-        if let Ok(proxy) = reqwest::Proxy::all(&proxy_url) {
-            builder = builder.proxy(proxy);
-        }
-    }
-    builder.build().unwrap_or_else(|_| reqwest::Client::new())
+        .pool_idle_timeout(Duration::from_secs(60))
+        .build()
+        .unwrap_or_else(|_| reqwest::Client::new())
 }
 
 pub fn build_desktop_config(app: &AppHandle, cfg: &Value) -> DesktopConfig {
@@ -303,11 +268,6 @@ pub fn build_desktop_config(app: &AppHandle, cfg: &Value) -> DesktopConfig {
             .and_then(|v| v.as_bool())
             .unwrap_or(true),
         open_at_login,
-        proxy_rules: cfg
-            .get("proxyRules")
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .to_string(),
         video_decode_mode: get_video_decode_mode(cfg),
         auto_check_update: cfg
             .get("autoCheckUpdate")
@@ -438,7 +398,6 @@ pub fn desktop_update_config(
         };
     }
 
-    let mut new_proxy: Option<String> = None;
     let snapshot = {
         let mut cfg = state.config.lock().unwrap();
         if !cfg.is_object() {
@@ -447,11 +406,6 @@ pub fn desktop_update_config(
         let obj = cfg.as_object_mut().unwrap();
         if let Some(close_to_tray) = patch.close_to_tray {
             obj.insert("closeToTray".into(), Value::Bool(close_to_tray));
-        }
-        if let Some(proxy_rules) = patch.proxy_rules {
-            let trimmed = proxy_rules.trim().to_string();
-            obj.insert("proxyRules".into(), Value::String(trimmed.clone()));
-            new_proxy = Some(trimmed);
         }
         if let Some(mode) = patch.video_decode_mode {
             if mode == "hardware" || mode == "software" {
@@ -464,13 +418,6 @@ pub fn desktop_update_config(
         save_config_locked(&state, &cfg);
         cfg.clone()
     };
-
-    if let Some(proxy) = new_proxy {
-        let next_client = build_http_client(&proxy);
-        if let Ok(mut guard) = state.http.write() {
-            *guard = next_client;
-        }
-    }
 
     DesktopConfigResponse {
         config: build_desktop_config(&app, &snapshot),

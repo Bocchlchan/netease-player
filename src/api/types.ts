@@ -111,7 +111,6 @@ export type DesktopLyricStrokeStyle = 'shadow' | 'outline' | 'none'
 export interface DesktopConfig {
   closeToTray: boolean
   openAtLogin: boolean
-  proxyRules: string
   videoDecodeMode: VideoDecodeMode
   autoCheckUpdate?: boolean
   desktopLyricStyle: {

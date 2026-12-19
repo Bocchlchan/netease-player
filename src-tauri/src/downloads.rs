@@ -207,13 +207,13 @@ fn trusted_cover(url: &url::Url) -> bool {
         && url.port().is_none()
 }
 
-async fn download_cover(state: &AppState, info: &mut DownloadMetadata) -> Option<Vec<u8>> {
+async fn download_cover(_state: &AppState, info: &mut DownloadMetadata) -> Option<Vec<u8>> {
     const LIMIT: usize = 8 * 1024 * 1024;
     let url = url::Url::parse(&info.cover_url.take()?)
         .ok()
         .filter(trusted_cover)?;
     info.cover_url = Some(url.to_string());
-    let mut builder = reqwest::Client::builder()
+    let builder = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(8))
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
             if attempt.previous().len() < 3 && trusted_cover(attempt.url()) {
@@ -222,16 +222,6 @@ async fn download_cover(state: &AppState, info: &mut DownloadMetadata) -> Option
                 attempt.stop()
             }
         }));
-    let proxy = state
-        .config
-        .lock()
-        .unwrap()
-        .get("proxyRules")
-        .and_then(|v| v.as_str())
-        .and_then(crate::config::normalize_proxy_url);
-    if let Some(proxy) = proxy {
-        builder = builder.proxy(reqwest::Proxy::all(&proxy).ok()?);
-    }
     let res = builder
         .build()
         .ok()?

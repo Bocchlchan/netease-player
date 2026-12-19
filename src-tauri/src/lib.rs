@@ -25,7 +25,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, RwLock};
 use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
-fn build_browser_args(video_decode_mode: &str, proxy_rules: &str) -> String {
+fn build_browser_args(video_decode_mode: &str) -> String {
     let mut args = vec![
         "--enable-gpu-rasterization".to_string(),
         "--ignore-gpu-blocklist".to_string(),
@@ -46,9 +46,6 @@ fn build_browser_args(video_decode_mode: &str, proxy_rules: &str) -> String {
         #[cfg(windows)]
         args.push("--use-angle=d3d11".into());
     }
-    if let Some(proxy_url) = config::normalize_proxy_url(proxy_rules) {
-        args.push(format!("--proxy-server={proxy_url}"));
-    }
     args.join(" ")
 }
 
@@ -58,13 +55,8 @@ pub fn run() {
     let initial_cfg = read_json_object(&data_dir, CONFIG_FILE);
     let initial_cookies = load_cookies_map(&data_dir);
     let startup_mode = get_video_decode_mode(&initial_cfg);
-    let proxy_rules = initial_cfg
-        .get("proxyRules")
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_string();
-    let http_client = build_http_client(&proxy_rules);
-    let browser_args = build_browser_args(&startup_mode, &proxy_rules);
+    let http_client = build_http_client();
+    let browser_args = build_browser_args(&startup_mode);
 
     let state = AppState {
         data_dir,

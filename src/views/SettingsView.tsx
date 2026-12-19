@@ -423,7 +423,6 @@ export function SettingsView({
   const [section, setSection] = useState<SettingsSection>('appearance')
   const [desktopConfig, setDesktopConfig] = useState<DesktopConfig | null>(null)
   const [gpuStatus, setGpuStatus] = useState<GpuDecodeStatus | null>(null)
-  const [proxyDraft, setProxyDraft] = useState('')
   const [cacheSize, setCacheSize] = useState<number>(0)
   const [clearingCache, setClearingCache] = useState(false)
   const [audioDevices, setAudioDevices] = useState<MediaDeviceInfo[]>([])
@@ -585,7 +584,6 @@ export function SettingsView({
     void window.electronAPI.getDesktopConfig().then((cfg) => {
       if (!active) return
       setDesktopConfig(cfg)
-      setProxyDraft(cfg.proxyRules || '')
     })
     if (window.electronAPI?.getGpuStatus) {
       void window.electronAPI.getGpuStatus().then((status) => {
@@ -607,7 +605,6 @@ export function SettingsView({
     if (!window.electronAPI?.updateDesktopConfig) return
     const res = await window.electronAPI.updateDesktopConfig(patch)
     setDesktopConfig(res.config)
-    setProxyDraft(res.config.proxyRules || '')
     if (patch.openAtLogin !== undefined && patch.openAtLogin !== res.config.openAtLogin) {
       showToastMessage('开机启动设置未生效，请检查系统权限')
     } else if (successText) {
@@ -1345,36 +1342,6 @@ export function SettingsView({
                         )
                       }
                     />
-                  }
-                />
-              </SettingGroup>
-
-              <SettingGroup label="网络">
-                <SettingRow
-                  title="代理服务器"
-                  description="留空跟随系统，支持 http / socks5"
-                  control={
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        value={proxyDraft}
-                        onChange={(e) => setProxyDraft(e.target.value)}
-                        placeholder="留空跟随系统代理"
-                        className="w-48 h-8 bg-[var(--am-bg-main)] border border-[var(--am-border)] rounded-lg px-2.5 text-xs text-[var(--am-text-primary)] placeholder:text-[var(--am-text-faint)] focus:outline-none focus:ring-1 focus:ring-[var(--am-accent)]"
-                      />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void applyDesktopPatch(
-                            { proxyRules: proxyDraft },
-                            proxyDraft.trim() ? '代理设置已生效' : '已切换为跟随系统代理',
-                          )
-                        }
-                        className="h-8 px-3 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-medium text-[var(--am-text-primary)] am-press cursor-pointer"
-                      >
-                        应用
-                      </button>
-                    </div>
                   }
                 />
               </SettingGroup>
