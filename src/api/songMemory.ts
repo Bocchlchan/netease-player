@@ -1,4 +1,4 @@
-import { weapiPost } from './client'
+import { canUseEapi, eapiPost, weapiPost } from './client'
 
 export interface FirstListenMilestone {
   dateText: string
@@ -374,11 +374,11 @@ async function postSongMemoryEapi(
   apiPath: string,
   payload: Record<string, unknown>,
 ): Promise<unknown> {
-  if (window.electronAPI?.neteaseEapiPost) {
+  if (canUseEapi()) {
     let lastError: unknown
     for (const host of ['interface3.music.163.com', 'interface.music.163.com']) {
       try {
-        return await window.electronAPI.neteaseEapiPost(host, apiPath, payload, MOBILE_EAPI_HEADERS)
+        return await eapiPost(host, apiPath, payload, MOBILE_EAPI_HEADERS)
       } catch (err) {
         lastError = err
       }

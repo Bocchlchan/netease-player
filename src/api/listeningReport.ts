@@ -1,4 +1,4 @@
-import { weapiPost } from './client'
+import { canUseEapi, eapiPost, weapiPost } from './client'
 import { getPlayRecordItems } from './library'
 import { getSongArtistList, type PlayRecordRankItem, type Song, type UserDetailInfo } from './types'
 import { getUserDetail } from './user'
@@ -471,10 +471,10 @@ async function callReportEndpoint(
   apiPath: string,
   payload: Record<string, unknown> = {},
 ): Promise<unknown> {
-  if (window.electronAPI?.neteaseEapiPost) {
+  if (canUseEapi()) {
     for (const host of ['interface3.music.163.com', 'interface.music.163.com']) {
       try {
-        return await window.electronAPI.neteaseEapiPost(host, apiPath, payload, MOBILE_EAPI_HEADERS)
+        return await eapiPost(host, apiPath, payload, MOBILE_EAPI_HEADERS)
       } catch {
       }
     }

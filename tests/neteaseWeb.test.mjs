@@ -16,6 +16,8 @@ const server = await createServer({
 })
 after(() => server.close())
 const { default: handle } = await server.ssrLoadModule('/api/netease.ts')
+const { default: worker } = await server.ssrLoadModule('/api/worker.ts')
+const { handleLyricScrapeRequest, handleTranslateRequest } = await server.ssrLoadModule('/api/tools.ts')
 const start = '/weapi/login/qrcode/unikey'
 const poll = '/weapi/login/qrcode/client/login'
 const account = '/weapi/w/nuser/account/get'
@@ -171,4 +173,213 @@ test('网易云连接失败、返回错误或缺失登录凭据时不会误报�
   const result = await post(poll, { key: 'test' })
   assert.equal(result.status, 502)
   assert.equal((await post(account)).data.profile, null)
+})
+
+test('Cloudflare Worker 入口支持 /healthz、强制要求密钥并透传静态资源', async (t) => {
+  upstream(t, qr('worker-qr'))
+  const assetCalls = []
+  const envBase = {
+    ASSETS: {
+      fetch: async (req) => {
+        assetCalls.push(new URL(req.url).pathname)
+        return new Response('<html>ok</html>', { headers: { 'Content-Type': 'text/html' } })
+      },
+    },
+  }
+  const health = await worker.fetch(new Request('https://angelic.today/healthz'), envBase)
+  assert.equal(health.status, 200)
+  assert.equal(await health.text(), 'ok')
+  assert.equal(health.headers.get('X-Content-Type-Options'), 'nosniff')
+
+  const missingKey = await worker.fetch(
+    new Request('https://angelic.today/api/netease', {
+      method: 'POST',
+      headers: {
+        Origin: 'https://angelic.today',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ path: start, params: {} }),
+    }),
+    envBase,
+  )
+  assert.equal(missingKey.status, 503)
+
+  const okRes = await worker.fetch(
+    new Request('https://angelic.today/api/netease', {
+      method: 'POST',
+      headers: {
+        Origin: 'https://angelic.today',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ path: start, params: {} }),
+    }),
+    { ...envBase, CTUNES_SESSION_KEY: 'a'.repeat(48) },
+  )
+  assert.equal(okRes.status, 200)
+  assert.equal((await okRes.json()).unikey, 'worker-qr')
+  assert.match(okRes.headers.get('Set-Cookie') ?? '', /__Host-ctunes-qr=/)
+
+  const page = await worker.fetch(new Request('https://angelic.today/'), envBase)
+  assert.equal(page.status, 200)
+  assert.deepEqual(assetCalls, ['/'])
+  assert.equal(page.headers.get('Referrer-Policy'), 'no-referrer')
+})
+
+test('手机号验证码登录在网页端校验参数并仅将凭据写入 HttpOnly Cookie', async (t) => {
+  const headers = new Headers()
+  headers.append('Set-Cookie', 'MUSIC_U=phone-secret-token; Path=/')
+  headers.append('Set-Cookie', '__csrf=phone-csrf-token; Path=/')
+  const calls = upstream(
+    t,
+    Response.json({ code: 200 }),
+    Response.json(
+      { code: 200, cookie: 'MUSIC_U=phone-secret-token', token: 'leak-me', profile: { userId: 77, nickname: 'tester' } },
+      { headers },
+    ),
+    Response.json({ code: 200, profile: { userId: 77, nickname: 'tester' } }),
+  )
+  const post = browser()
+
+  assert.equal((await post('/weapi/sms/captcha/sent', { cellphone: 'abc', ctcode: '86' })).status, 400)
+  assert.equal((await post('/weapi/login/cellphone', { phone: '13800138000', captcha: 'x' })).status, 400)
+
+  const sent = await post('/weapi/sms/captcha/sent', { cellphone: '13800138000', ctcode: '86' })
+  assert.equal(sent.status, 200)
+  assert.equal(sent.data.code, 200)
+
+  const loginRes = await post('/weapi/login/cellphone', {
+    phone: '13800138000',
+    countrycode: '86',
+    captcha: '1234',
+  })
+  assert.equal(loginRes.status, 200)
+  assert.deepEqual(loginRes.data, { code: 200, profile: { userId: 77, nickname: 'tester' } })
+  assert.equal('cookie' in loginRes.data, false)
+  assert.equal('token' in loginRes.data, false)
+  assert.ok(loginRes.cookies.some((c) => c.startsWith('__Host-ctunes=') && /HttpOnly/i.test(c) && /Secure/i.test(c)))
+
+  const acct = await post(account)
+  assert.equal(acct.data.profile.userId, 77)
+  assert.equal(calls.length, 3)
+  assert.ok(calls[2][1].headers.Cookie.includes('MUSIC_U=phone-secret-token'))
+})
+
+test('Cookie 登录校验格式、验证账号有效并仅将凭据写入 HttpOnly Cookie', async (t) => {
+  const calls = upstream(
+    t,
+    Response.json({ code: 200, profile: { userId: 99, nickname: 'cookie-user' } }),
+    Response.json({ code: 200, profile: null }),
+    Response.json({ code: -462 }),
+    Response.json({ code: 200, profile: { userId: 99, nickname: 'cookie-user' } }),
+  )
+  const post = browser()
+
+  assert.equal((await post('/ctunes/login/cookie', { cookie: 'bad' })).status, 400)
+  assert.equal((await post('/ctunes/login/cookie', { cookie: 'MUSIC_U=short' })).status, 400)
+
+  const ok = await post('/ctunes/login/cookie', {
+    cookie: 'MUSIC_U=abcdef0123456789abcdef; __csrf=csrf99',
+  })
+  assert.equal(ok.status, 200)
+  assert.deepEqual(ok.data, { code: 200, profile: { userId: 99, nickname: 'cookie-user' } })
+  assert.ok(ok.cookies.some((c) => c.startsWith('__Host-ctunes=') && /HttpOnly/i.test(c) && /Secure/i.test(c)))
+  assert.ok(calls[0][1].headers.Cookie.includes('MUSIC_U=abcdef0123456789abcdef'))
+  assert.ok(calls[0][1].headers.Cookie.includes('__csrf=csrf99'))
+
+  const expired = await post('/ctunes/login/cookie', { cookie: '1234567890abcdef123456' })
+  assert.equal(expired.status, 401)
+
+  const blocked = await post('/ctunes/login/cookie', { cookie: '1234567890abcdef123456' })
+  assert.equal(blocked.status, 403)
+
+  const acct = await post(account)
+  assert.equal(acct.data.profile.userId, 99)
+  assert.ok(calls[3][1].headers.Cookie.includes('MUSIC_U=abcdef0123456789abcdef'))
+})
+
+test('EAPI 代理仅放行白名单主机和路径并附带会话 Cookie', async (t) => {
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push([new URL(String(url)), options])
+    return Response.json({ code: 200, data: { ok: true } })
+  })
+  const req = (body, headers = {}) =>
+    worker.fetch(
+      new Request('https://angelic.today/api/netease', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://angelic.today',
+          'Content-Type': 'application/json',
+          ...headers,
+        },
+        body: JSON.stringify(body),
+      }),
+      { ASSETS: { fetch: async () => new Response('ok') }, CTUNES_SESSION_KEY: 'b'.repeat(48) },
+    )
+
+  const blocked = await req({ protocol: 'eapi', host: 'evil.invalid', path: '/eapi/evil/path', params: {} })
+  assert.equal(blocked.status, 400)
+  assert.equal(calls.length, 0)
+
+  const ok = await req({
+    protocol: 'eapi',
+    host: 'interface3.music.163.com',
+    path: '/eapi/song/chorus',
+    params: { ids: '[123]' },
+    headerOverride: { os: 'android', appver: '9.2.70', osver: '14' },
+  })
+  assert.equal(ok.status, 200)
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0][0].origin, 'https://interface3.music.163.com')
+  assert.equal(calls[0][0].pathname, '/eapi/song/chorus')
+  assert.match(String(calls[0][1].body), /^params=[0-9A-F%]+$/)
+})
+
+test('网页端 /api/translate 与 /api/lyrics 校验同源和参数并返回结果', async (t) => {
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    const s = String(url)
+    if (s.includes('edge.microsoft.com/translate')) {
+      return Response.json([
+        { translations: [{ text: '你好' }], detectedLanguage: { language: 'en' } },
+      ])
+    }
+    if (s.includes('lrclib.net/api/search')) {
+      return Response.json([
+        { id: 1, trackName: 'Hello', artistName: 'Adele', duration: 295, syncedLyrics: '[00:00.00]Hello' },
+      ])
+    }
+    return Response.json({ data: { info: [] } })
+  })
+
+  const badOrigin = await handleTranslateRequest(
+    new Request('https://angelic.today/api/translate', {
+      method: 'POST',
+      headers: { Origin: 'https://evil.invalid', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ texts: ['Hello'] }),
+    }),
+  )
+  assert.equal(badOrigin.status, 403)
+
+  const tr = await handleTranslateRequest(
+    new Request('https://angelic.today/api/translate', {
+      method: 'POST',
+      headers: { Origin: 'https://angelic.today', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ texts: ['Hello'], to: 'zh-Hans' }),
+    }),
+  )
+  assert.equal(tr.status, 200)
+  assert.deepEqual(await tr.json(), { ok: true, items: [{ text: '你好', detectedLang: 'en' }] })
+
+  const lyr = await handleLyricScrapeRequest(
+    new Request('https://angelic.today/api/lyrics', {
+      method: 'POST',
+      headers: { Origin: 'https://angelic.today', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Hello', artist: 'Adele', sources: { kugou: false, lrclib: true } }),
+    }),
+  )
+  assert.equal(lyr.status, 200)
+  const lyrData = await lyr.json()
+  assert.equal(lyrData.ok, true)
+  assert.equal(lyrData.candidates[0].source, 'lrclib')
+  assert.equal(lyrData.candidates[0].lrc, '[00:00.00]Hello')
 })

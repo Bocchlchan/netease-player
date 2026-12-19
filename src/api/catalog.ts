@@ -1,4 +1,4 @@
-import { weapiPost } from './client'
+import { canUseEapi, eapiPost, weapiPost } from './client'
 import {
   FM_MODES,
   QUALITY_OPTIONS,
@@ -114,18 +114,18 @@ export async function getSongUrl(
   let best = normalizeSongUrlResult(level, data.data?.[0])
 
   const shouldTryEapi =
-    Boolean(window.electronAPI?.neteaseEapiPost) &&
+    canUseEapi() &&
     (level === 'sky' || level === 'jymaster' || level === 'jyeffect') &&
     (!best.url || best.level !== level)
 
-  if (shouldTryEapi && window.electronAPI?.neteaseEapiPost) {
+  if (shouldTryEapi) {
     const profiles = [
       { os: 'pc', useWatchman: false },
       { os: 'android', appver: '9.2.70', osver: '14' },
     ]
     for (const profile of profiles) {
       try {
-        const eapiRes = (await window.electronAPI.neteaseEapiPost(
+        const eapiRes = (await eapiPost(
           'interface.music.163.com',
           '/eapi/song/enhance/player/url/v1',
           params,
@@ -484,10 +484,10 @@ export async function getPersonalFm(
   const modeOpt = FM_MODES.find((item) => item.id === modeId) ?? FM_MODES[0]
   const payload = { mode: modeOpt.mode, subMode: modeOpt.subMode, limit }
   const headers = { os: 'android', appver: '9.2.70', osver: '14' }
-  if (window.electronAPI?.neteaseEapiPost) {
+  if (canUseEapi()) {
     for (const host of ['interface3.music.163.com', 'interface.music.163.com']) {
       try {
-        const res = (await window.electronAPI.neteaseEapiPost(
+        const res = (await eapiPost(
           host,
           '/eapi/v1/radio/get',
           payload,
@@ -519,14 +519,12 @@ export async function getSongChorus(id: number): Promise<SongChorusRange | null>
       data?: Array<{ startTime?: number; endTime?: number }>
     }
     let res: ChorusRawResp | null = null
-    if (window.electronAPI?.neteaseEapiPost) {
-      res = (await window.electronAPI
-        .neteaseEapiPost('interface3.music.163.com', '/eapi/song/chorus', payload, {
-          os: 'android',
-          appver: '9.2.70',
-          osver: '14',
-        })
-        .catch(() => null)) as ChorusRawResp | null
+    if (canUseEapi()) {
+      res = (await eapiPost('interface3.music.163.com', '/eapi/song/chorus', payload, {
+        os: 'android',
+        appver: '9.2.70',
+        osver: '14',
+      }).catch(() => null)) as ChorusRawResp | null
     }
     if (!res) {
       res = await weapiPost<ChorusRawResp>('/weapi/song/chorus', payload).catch(() => null)

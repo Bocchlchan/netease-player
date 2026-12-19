@@ -9,7 +9,7 @@ export interface QrState {
 interface QrSession {
   getKey: (signal: AbortSignal) => Promise<string>
   draw: (key: string) => Promise<string>
-  check: (key: string, signal: AbortSignal) => Promise<{ code: number }>
+  check: (key: string, signal: AbortSignal) => Promise<{ code: number; message?: string; msg?: string }>
   account?: (signal: AbortSignal) => Promise<UserProfile | null>
   update: (state: QrState) => void
   success: (profile?: UserProfile) => void
@@ -45,7 +45,7 @@ export function startQrLogin({ getKey, draw, check, account, update, success }: 
   async function poll(key: string) {
     watchRequest()
     try {
-      const { code } = await check(key, signal)
+      const { code, message, msg } = await check(key, signal)
       if (signal.aborted) return
       clearTimeout(timer)
       if (code === 800) return retry(expired)
@@ -63,7 +63,10 @@ export function startQrLogin({ getKey, draw, check, account, update, success }: 
         success(profile ?? undefined)
         return
       }
-      if (code !== 801 && code !== 802) return retry('扫码登录失败，请点击刷新')
+      if (code !== 801 && code !== 802) {
+        const detail = message || msg || (code === -462 ? '触发安全验证，请稍后重试或导入 Cookie' : `错误码 ${code}`)
+        return retry(`扫码登录失败：${detail}`)
+      }
       update({ image, message: code === 802 ? '已扫码，请在手机上点击确认登录' : scan })
       timer = setTimeout(() => void poll(key), 2000)
     } catch {

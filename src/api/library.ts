@@ -1,4 +1,4 @@
-import { sendPlaybackWeblog, weapiPost } from './client'
+import { canUseEapi, eapiPost, sendPlaybackWeblog, weapiPost } from './client'
 import type {
   Album,
   Artist,
@@ -34,8 +34,8 @@ export async function toggleLikeSong(
   }
   let res: { code?: number; message?: string; msg?: string } | null = null
   try {
-    if (window.electronAPI?.neteaseEapiPost) {
-      res = (await window.electronAPI.neteaseEapiPost(
+    if (canUseEapi()) {
+      res = (await eapiPost(
         'interface.music.163.com',
         '/eapi/song/like',
         payload,
@@ -125,15 +125,13 @@ export async function getHistoryRecommendDates(): Promise<string[]> {
     .catch(() => null)
   const resolved =
     data ??
-    (window.electronAPI?.neteaseEapiPost
-      ? ((await window.electronAPI
-          .neteaseEapiPost(
-            'interface3.music.163.com',
-            '/eapi/discovery/recommend/songs/history/recent',
-            {},
-            { os: 'android', appver: '9.2.70', osver: '14' },
-          )
-          .catch(() => null)) as DatesResp | null)
+    (canUseEapi()
+      ? ((await eapiPost(
+          'interface3.music.163.com',
+          '/eapi/discovery/recommend/songs/history/recent',
+          {},
+          { os: 'android', appver: '9.2.70', osver: '14' },
+        ).catch(() => null)) as DatesResp | null)
       : null)
   if (resolved?.code === 301) throw new Error('NEED_LOGIN')
   const raw = resolved?.data?.dates ?? []
@@ -153,15 +151,13 @@ export async function getHistoryRecommendSongs(date: string): Promise<Song[]> {
   ).catch(() => null)
   const resolved =
     data ??
-    (window.electronAPI?.neteaseEapiPost
-      ? ((await window.electronAPI
-          .neteaseEapiPost(
-            'interface3.music.163.com',
-            '/eapi/discovery/recommend/songs/history/detail',
-            { date },
-            { os: 'android', appver: '9.2.70', osver: '14' },
-          )
-          .catch(() => null)) as HistorySongsResp | null)
+    (canUseEapi()
+      ? ((await eapiPost(
+          'interface3.music.163.com',
+          '/eapi/discovery/recommend/songs/history/detail',
+          { date },
+          { os: 'android', appver: '9.2.70', osver: '14' },
+        ).catch(() => null)) as HistorySongsResp | null)
       : null)
   if (resolved?.code === 301) throw new Error('NEED_LOGIN')
   return resolved?.data?.songs ?? resolved?.data?.dailySongs ?? []
@@ -277,17 +273,17 @@ export async function getRecentPlayedSongs(limit = 100): Promise<RecentPlayItem[
       limit: safeLimit,
     })
     const items = parseList(data)
-    if (items.length > 0 || !window.electronAPI?.neteaseEapiPost) {
+    if (items.length > 0 || !canUseEapi()) {
       return items
     }
   } catch {
-    if (!window.electronAPI?.neteaseEapiPost) {
+    if (!canUseEapi()) {
       return []
     }
   }
 
   try {
-    const eapiData = (await window.electronAPI.neteaseEapiPost(
+    const eapiData = (await eapiPost(
       'interface3.music.163.com',
       '/eapi/play-record/song/list',
       { limit: safeLimit },

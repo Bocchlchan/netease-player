@@ -1,6 +1,7 @@
 import { createServer } from 'node:http'
 import sirv from 'sirv'
 import handleNetease from './netease.ts'
+import { handleLyricScrape, handleTranslate } from './tools.ts'
 
 if (process.env.RENDER && (process.env.CTUNES_SESSION_KEY?.length ?? 0) < 32) {
   throw new Error('CTUNES_SESSION_KEY must be configured on the service')
@@ -12,8 +13,14 @@ const server = createServer((req, res) => {
   res.setHeader('Referrer-Policy', 'no-referrer')
   res.setHeader('Content-Security-Policy', "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; script-src 'self'; worker-src 'self' blob:")
   if (req.url === '/healthz') return res.end('ok')
-  if (req.url === '/api/netease') {
-    void handleNetease(req, res).catch(() => {
+  if (req.url === '/api/netease' || req.url === '/api/translate' || req.url === '/api/lyrics') {
+    const handler =
+      req.url === '/api/netease'
+        ? handleNetease
+        : req.url === '/api/translate'
+          ? handleTranslate
+          : handleLyricScrape
+    void handler(req, res).catch(() => {
       if (!res.headersSent) res.writeHead(500)
       res.end()
     })

@@ -92,6 +92,25 @@ async function fetchBingItems(texts: string[]): Promise<BingTranslationItem[] | 
     }
     return null
   }
+  if (!window.electronAPI) {
+    try {
+      const resp = await fetch('/api/translate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        cache: 'no-store',
+        body: JSON.stringify({ texts, to: 'zh-Hans' }),
+        signal: AbortSignal.timeout(15000),
+      })
+      if (!resp.ok) return null
+      const res = (await resp.json()) as { ok?: boolean; items?: BingTranslationItem[] }
+      if (res?.ok && Array.isArray(res.items) && res.items.length === texts.length) {
+        return res.items
+      }
+    } catch {
+      return null
+    }
+  }
   return null
 }
 

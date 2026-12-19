@@ -1,5 +1,7 @@
 import AES from 'crypto-js/aes.js'
 import CryptoJS from 'crypto-js/core.js'
+import MD5 from 'crypto-js/md5.js'
+import modeEcb from 'crypto-js/mode-ecb.js'
 
 const MODULUS =
   '00e0b509f6259df8642dbc35662901477df22677ec152b5ff68ace615bb7' +
@@ -11,6 +13,7 @@ const MODULUS =
 const PUBKEY = '010001'
 const NONCE = '0CoJUm6Qyw8W8jud'
 const IV = CryptoJS.enc.Utf8.parse('0102030405060708')
+const EAPI_KEY = CryptoJS.enc.Utf8.parse('e82ckenh8dichen8')
 
 function createSecretKey(size = 16): string {
   const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
@@ -66,4 +69,17 @@ export function encryptedRequest(data: Record<string, unknown>): {
   const params = aesEncrypt(aesEncrypt(jsonText, NONCE), secretKey)
   const encSecKey = rsaEncrypt(secretKey, PUBKEY, MODULUS)
   return { params, encSecKey }
+}
+
+export function encryptEapiParams(apiPath: string, data: Record<string, unknown>): string {
+  const text = JSON.stringify(data)
+  const message = `nobody${apiPath}use${text}md5forencrypt`
+  const digest = MD5(message).toString(CryptoJS.enc.Hex)
+  const raw = `${apiPath}-36cd479b6b5-${text}-36cd479b6b5-${digest}`
+  const encrypted = AES.encrypt(raw, EAPI_KEY, {
+    mode: modeEcb,
+    padding: CryptoJS.pad.Pkcs7,
+  })
+  const hexUpper = encrypted.ciphertext.toString(CryptoJS.enc.Hex).toUpperCase()
+  return `params=${encodeURIComponent(hexUpper)}`
 }

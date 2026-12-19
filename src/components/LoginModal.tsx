@@ -5,6 +5,7 @@ import {
   checkLoginQr,
   getAccountInfo,
   getLoginQrKey,
+  loginWithCookie,
   loginWithPhoneCaptcha,
   sendPhoneCaptcha,
   type UserProfile,
@@ -69,10 +70,11 @@ function LoginQr({ desktop, onSuccess }: { desktop: boolean; onSuccess: LoginMod
 }
 
 export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
-  const [mode, setMode] = useState<'qr' | 'phone'>('qr')
+  const [mode, setMode] = useState<'qr' | 'phone' | 'cookie'>('qr')
   const desktop = typeof window !== 'undefined' && Boolean(window.electronAPI)
   const [phone, setPhone] = useState('')
   const [captcha, setCaptcha] = useState('')
+  const [cookieInput, setCookieInput] = useState('')
   const [countdown, setCountdown] = useState(0)
   const [sendingCode, setSendingCode] = useState(false)
   const [loggingIn, setLoggingIn] = useState(false)
@@ -113,12 +115,40 @@ export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
     }
     setLoggingIn(true)
     try {
-      await loginWithPhoneCaptcha(phone.trim(), captcha.trim())
+      const loginProfile = await loginWithPhoneCaptcha(phone.trim(), captcha.trim())
+      const verified = desktop
+        ? loginProfile ?? undefined
+        : (loginProfile?.userId ? loginProfile : await getAccountInfo()) ?? undefined
+      if (!desktop && !verified?.userId) {
+        throw new Error('登录状态未生效，请重试或改用扫码登录')
+      }
       showToastMessage('登录成功')
-      onSuccess()
+      onSuccess(verified)
       onClose()
     } catch (err) {
       showToastMessage(err instanceof Error ? err.message : '手机号登录失败')
+    } finally {
+      setLoggingIn(false)
+    }
+  }
+
+  const handleCookieLogin = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (loggingIn) return
+    const trimmed = cookieInput.trim()
+    if (!trimmed) {
+      showToastMessage('请粘贴导出的 Cookie 或 MUSIC_U')
+      return
+    }
+    setLoggingIn(true)
+    try {
+      const profile = await loginWithCookie(trimmed)
+      setCookieInput('')
+      showToastMessage('登录成功')
+      onSuccess(profile)
+      onClose()
+    } catch (err) {
+      showToastMessage(err instanceof Error ? err.message : 'Cookie 登录失败')
     } finally {
       setLoggingIn(false)
     }
@@ -140,26 +170,59 @@ export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
           登录后可同步歌单、每日推荐并解锁更高音质
         </p>
 
-        {desktop && (
-          <div className="mt-4 flex justify-center">
-            <SegmentedTabs<'qr' | 'phone'>
-              items={[
-                { value: 'qr', label: '扫码登录' },
-                { value: 'phone', label: '手机号登录' },
-              ]}
-              value={mode}
-              onChange={setMode}
-              size="sm"
-              ariaLabel="登录方式"
-            />
-          </div>
-        )}
+        <div className="mt-4 flex justify-center">
+          <SegmentedTabs<'qr' | 'phone' | 'cookie'>
+            items={
+              desktop
+                ? [
+                    { value: 'qr', label: '扫码登录' },
+                    { value: 'phone', label: '手机号登录' },
+                  ]
+                : [
+                    { value: 'qr', label: '扫码登录' },
+                    { value: 'phone', label: '手机号登录' },
+                    { value: 'cookie', label: 'Cookie' },
+                  ]
+            }
+            value={desktop && mode === 'cookie' ? 'qr' : mode}
+            onChange={setMode}
+            size="sm"
+            ariaLabel="登录方式"
+          />
+        </div>
 
-        {!desktop || mode === 'qr' ? (
+        {mode === 'qr' || (desktop && mode === 'cookie') ? (
           <LoginQr desktop={desktop} onSuccess={(profile) => {
             onSuccess(profile)
             onClose()
           }} />
+        ) : mode === 'cookie' ? (
+          <form onSubmit={(e) => void handleCookieLogin(e)} className="mt-5 space-y-3 text-left">
+            <div className="space-y-1.5">
+              <label className="text-xs text-[var(--am-text-muted)]">
+                粘贴导出的 Cookie 或 MUSIC_U
+              </label>
+              <input
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                value={cookieInput}
+                onChange={(e) => setCookieInput(e.target.value)}
+                placeholder="MUSIC_U=...; __csrf=..."
+                className="w-full h-9 bg-[var(--am-bg-main)] border border-[var(--am-border)] rounded-lg px-3 text-xs text-[var(--am-text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--am-accent)]"
+              />
+              <p className="text-[11px] text-[var(--am-text-faint)] leading-relaxed">
+                在桌面端「设置 → 系统与网络 → 导出登录 Cookie」复制，仅加密存入 HttpOnly Cookie。
+              </p>
+            </div>
+            <button
+              type="submit"
+              disabled={loggingIn}
+              className="w-full h-9 mt-2 rounded-lg bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] cursor-pointer disabled:opacity-60"
+            >
+              {loggingIn ? '验证中...' : '登录'}
+            </button>
+          </form>
         ) : (
           <form onSubmit={(e) => void handlePhoneLogin(e)} className="mt-5 space-y-3 text-left">
             <div className="space-y-1">

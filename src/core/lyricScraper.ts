@@ -434,18 +434,34 @@ async function scrapeFromExternal(
     return best
   }
 
-  if (window.electronAPI?.scrapeExternalLyric) {
-    const res = await window.electronAPI
-      .scrapeExternalLyric({
-        title: queryPlan.searchTitle,
-        artist: queryPlan.searchArtist,
-        durationSec,
-        sources: {
-          kugou: sources.kugou,
-          lrclib: sources.lrclib,
-        },
-      })
-      .catch(() => ({ ok: false, candidates: [] as ExternalLyricCandidatePayload[] }))
+  const callExternalScraper = window.electronAPI?.scrapeExternalLyric
+    ? (params: { title: string; artist: string; durationSec: number; sources: { kugou: boolean; lrclib: boolean } }) =>
+        window.electronAPI!.scrapeExternalLyric!(params)
+    : !window.electronAPI
+      ? async (params: { title: string; artist: string; durationSec: number; sources: { kugou: boolean; lrclib: boolean } }) => {
+          const resp = await fetch('/api/lyrics', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            cache: 'no-store',
+            body: JSON.stringify(params),
+            signal: AbortSignal.timeout(12000),
+          })
+          if (!resp.ok) return { ok: false, candidates: [] as ExternalLyricCandidatePayload[] }
+          return (await resp.json()) as { ok: boolean; candidates: ExternalLyricCandidatePayload[] }
+        }
+      : null
+
+  if (callExternalScraper) {
+    const res = await callExternalScraper({
+      title: queryPlan.searchTitle,
+      artist: queryPlan.searchArtist,
+      durationSec,
+      sources: {
+        kugou: sources.kugou,
+        lrclib: sources.lrclib,
+      },
+    }).catch(() => ({ ok: false, candidates: [] as ExternalLyricCandidatePayload[] }))
     candidates = Array.isArray(res?.candidates) ? res.candidates : []
     let best = evaluateCandidates(candidates)
 
@@ -454,17 +470,15 @@ async function scrapeFromExternal(
       queryPlan.swappedSearchTitle &&
       queryPlan.swappedSearchArtist
     ) {
-      const swappedRes = await window.electronAPI
-        .scrapeExternalLyric({
-          title: queryPlan.swappedSearchTitle,
-          artist: queryPlan.swappedSearchArtist,
-          durationSec,
-          sources: {
-            kugou: sources.kugou,
-            lrclib: sources.lrclib,
-          },
-        })
-        .catch(() => ({ ok: false, candidates: [] as ExternalLyricCandidatePayload[] }))
+      const swappedRes = await callExternalScraper({
+        title: queryPlan.swappedSearchTitle,
+        artist: queryPlan.swappedSearchArtist,
+        durationSec,
+        sources: {
+          kugou: sources.kugou,
+          lrclib: sources.lrclib,
+        },
+      }).catch(() => ({ ok: false, candidates: [] as ExternalLyricCandidatePayload[] }))
       const swappedBest = evaluateCandidates(
         Array.isArray(swappedRes?.candidates) ? swappedRes.candidates : [],
       )
@@ -472,7 +486,7 @@ async function scrapeFromExternal(
         best = swappedBest
       }
     }
-    return best
+    if (best || window.electronAPI?.scrapeExternalLyric) return best
   }
 
   if (sources.lrclib) {

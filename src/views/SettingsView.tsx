@@ -1038,19 +1038,17 @@ export function SettingsView({
                     />
                   }
                 />
-                {window.electronAPI?.translateLyricsBing && (
-                  <SettingRow
-                    title="自动翻译歌词"
-                    description="缺译文时用必应翻译"
-                    control={
-                      <Switch
-                        checked={autoTranslateLyricEnabled}
-                        label="自动翻译歌词"
-                        onToggle={onToggleAutoTranslateLyric}
-                      />
-                    }
-                  />
-                )}
+                <SettingRow
+                  title="自动翻译歌词"
+                  description="缺译文时用必应翻译"
+                  control={
+                    <Switch
+                      checked={autoTranslateLyricEnabled}
+                      label="自动翻译歌词"
+                      onToggle={onToggleAutoTranslateLyric}
+                    />
+                  }
+                />
               </SettingGroup>
             </div>
           )}

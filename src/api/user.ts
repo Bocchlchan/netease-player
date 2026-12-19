@@ -1,4 +1,4 @@
-import { weapiPost } from './client'
+import { canUseEapi, eapiPost, weapiPost } from './client'
 import type {
   UserDetailInfo,
   UserFollowPageResult,
@@ -9,8 +9,9 @@ import type {
 export async function getLoginQrKey(signal?: AbortSignal): Promise<string> {
   const data = await weapiPost<{ code: number; unikey?: string }>(
     '/weapi/login/qrcode/unikey',
-    { type: 1 },
-    undefined, { signal },
+    { type: 3 },
+    { os: 'pc', appver: '2.10.11.201538' },
+    { signal },
   )
   if (!data.unikey) {
     throw new Error('获取登录二维码失败')
@@ -18,11 +19,11 @@ export async function getLoginQrKey(signal?: AbortSignal): Promise<string> {
   return data.unikey
 }
 
-export async function checkLoginQr(key: string, signal?: AbortSignal): Promise<{ code: number; message?: string }> {
-  return weapiPost<{ code: number; message?: string }>('/weapi/login/qrcode/client/login', {
+export async function checkLoginQr(key: string, signal?: AbortSignal): Promise<{ code: number; message?: string; msg?: string }> {
+  return weapiPost<{ code: number; message?: string; msg?: string }>('/weapi/login/qrcode/client/login', {
     key,
-    type: 1,
-  }, undefined, { signal })
+    type: 3,
+  }, { os: 'pc', appver: '2.10.11.201538' }, { signal })
 }
 
 export async function getAccountInfo(signal?: AbortSignal): Promise<UserProfile | null> {
@@ -161,9 +162,9 @@ export async function toggleFollowUser(uid: number, follow: boolean): Promise<bo
 
   const shouldFallbackEapi =
     !data || data.code === 250 || data.code === -460 || data.code === -462
-  if (shouldFallbackEapi && window.electronAPI?.neteaseEapiPost) {
+  if (shouldFallbackEapi && canUseEapi()) {
     try {
-      const eapiRes = (await window.electronAPI.neteaseEapiPost(
+      const eapiRes = (await eapiPost(
         'interface.music.163.com',
         `/eapi${subPath}`,
         {},
@@ -218,9 +219,9 @@ export async function removeFollowerUser(
   type BlacklistResp = { code?: number; message?: string; msg?: string }
 
   let addRes: BlacklistResp | null = null
-  if (window.electronAPI?.neteaseEapiPost) {
+  if (canUseEapi()) {
     try {
-      addRes = (await window.electronAPI.neteaseEapiPost(
+      addRes = (await eapiPost(
         'interface.music.163.com',
         '/eapi/blacklist/add',
         { userid: uid },
@@ -255,9 +256,9 @@ export async function removeFollowerUser(
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       let delRes: { code?: number } | null = null
-      if (window.electronAPI?.neteaseEapiPost) {
+      if (canUseEapi()) {
         try {
-          delRes = (await window.electronAPI.neteaseEapiPost(
+          delRes = (await eapiPost(
             'interface.music.163.com',
             '/eapi/blacklist/delete',
             { userid: uid },
@@ -301,12 +302,12 @@ export async function dailySignin(): Promise<{ ok: boolean; message: string }> {
 }
 
 export async function sendPhoneCaptcha(phone: string, ctcode = '86'): Promise<boolean> {
-  const data = await weapiPost<{ code: number; message?: string }>('/weapi/sms/captcha/sent', {
+  const data = await weapiPost<{ code: number; message?: string; msg?: string }>('/weapi/sms/captcha/sent', {
     cellphone: phone.trim(),
     ctcode,
   })
   if (data.code !== 200) {
-    throw new Error(data.message || `发送验证码失败 (${data.code})`)
+    throw new Error(data.message || data.msg || `发送验证码失败 (${data.code})`)
   }
   return true
 }
@@ -315,8 +316,13 @@ export async function loginWithPhoneCaptcha(
   phone: string,
   captcha: string,
   ctcode = '86',
-): Promise<boolean> {
-  const data = await weapiPost<{ code: number; message?: string; msg?: string }>(
+): Promise<UserProfile | null> {
+  const data = await weapiPost<{
+    code: number
+    message?: string
+    msg?: string
+    profile?: UserProfile | null
+  }>(
     '/weapi/login/cellphone',
     {
       phone: phone.trim(),
@@ -329,5 +335,17 @@ export async function loginWithPhoneCaptcha(
   if (data.code !== 200) {
     throw new Error(data.message || data.msg || `登录失败 (${data.code})`)
   }
-  return true
+  return data.profile ?? null
+}
+
+export async function loginWithCookie(cookie: string): Promise<UserProfile> {
+  const data = await weapiPost<{
+    code: number
+    profile?: UserProfile | null
+    error?: string
+  }>('/ctunes/login/cookie', { cookie: cookie.trim() })
+  if (data.code !== 200 || !data.profile?.userId) {
+    throw new Error(data.error || 'Cookie 无效或已过期，请重新导出')
+  }
+  return data.profile
 }

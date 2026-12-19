@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { canUseEapi } from '../api/client'
 import {
   acceptListenTogetherInvite,
   buildLegacyShareUrl,
@@ -315,7 +316,7 @@ export function useListenTogether(
         return
       }
       if (activeRoom.current && activeRoom.current.userId !== userId) resetRoomState()
-      if (!window.electronAPI?.neteaseEapiPost) return
+      if (!canUseEapi()) return
       try {
         const status = await getListenTogetherStatus()
         if (cancelled) return

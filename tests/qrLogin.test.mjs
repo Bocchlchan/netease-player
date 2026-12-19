@@ -14,13 +14,16 @@ after(() => server.close())
 const { startQrLogin } = await server.ssrLoadModule('/src/core/qrLogin.ts')
 const { LoginModal } = await server.ssrLoadModule('/src/components/LoginModal.tsx')
 
-test('网页登录只提供扫码，桌面保留手机号登录', () => {
+test('网页登录提供扫码、手机号和 Cookie 登录，桌面保留扫码与手机号登录', () => {
   const modal = () => renderToStaticMarkup(createElement(LoginModal, { open: true }))
   globalThis.window = {}
   try {
-    assert.doesNotMatch(modal(), /手机号登录/)
+    assert.match(modal(), /扫码登录/)
+    assert.match(modal(), /手机号登录/)
+    assert.match(modal(), /Cookie/)
     globalThis.window.electronAPI = {}
     assert.match(modal(), /手机号登录/)
+    assert.doesNotMatch(modal(), />Cookie</)
   } finally {
     delete globalThis.window
   }

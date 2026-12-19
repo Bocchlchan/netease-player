@@ -107,7 +107,7 @@ export function LyricDrawer({
   const seekManually = usePlayerStore((s) => s.seekManually)
   const hasTranslation = lyrics.some((l) => Boolean(l.translation))
   const hasRomaji = lyrics.some((l) => Boolean(l.romaji))
-  const canTranslateWithBing = Boolean(window.electronAPI?.translateLyricsBing) && !hasTranslation && needsLyricTranslation(lyrics)
+  const canTranslateWithBing = !hasTranslation && needsLyricTranslation(lyrics)
 
   const [mounted, setMounted] = useState(open)
   const [visible, setVisible] = useState(false)

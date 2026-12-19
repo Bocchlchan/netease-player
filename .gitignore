@@ -34,3 +34,7 @@ release
 # Tauri build output
 src-tauri/target/
 src-tauri/gen/
+
+# Cloudflare Wrangler local state
+.wrangler/
+.dev.vars

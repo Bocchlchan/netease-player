@@ -1,3 +1,4 @@
+import { canUseEapi, eapiPost } from './client'
 import {
   type ListenTogetherMode,
   type ListenTogetherUser,
@@ -60,9 +61,8 @@ async function eapiListenTogether<T extends EapiBaseResponse = EapiBaseResponse>
   payload: Record<string, unknown> = {},
   checkToken?: string,
 ): Promise<T> {
-  const eapiPost = window.electronAPI?.neteaseEapiPost
-  if (!eapiPost) {
-    throw new Error('一起听功能需要在桌面客户端中使用')
+  if (!canUseEapi()) {
+    throw new Error('一起听功能暂不可用')
   }
   const res = (await eapiPost('interface.music.163.com', apiPath, payload, {
     ...MOBILE_EAPI_HEADER,
