@@ -140,6 +140,13 @@
 }
 
 @layer base {
+  /* Integer line boxes keep CJK glyphs vertically centred (avoids 1px upward shift). */
+  *,
+  *::before,
+  *::after {
+    line-height: round(nearest, 1.5em, 1px);
+  }
+
   *,
   *::before,
   *::after {
