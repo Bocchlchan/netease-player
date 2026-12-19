@@ -5,10 +5,6 @@ export type TextConverter = (text: string) => string
 let cachedConverter: TextConverter | null = null
 let loadingPromise: Promise<TextConverter | null> | null = null
 
-export function getTraditionalConverter(): TextConverter | null {
-  return cachedConverter
-}
-
 export function loadTraditionalConverter(): Promise<TextConverter | null> {
   if (cachedConverter) return Promise.resolve(cachedConverter)
   if (!loadingPromise) {
