@@ -173,6 +173,8 @@ pub fn run() {
             netease::netease_clear_cookies,
             netease::netease_get_csrf,
             netease::netease_export_cookie,
+            netease::netease_import_cookie,
+            netease::netease_open_web_login,
             netease::netease_post,
             netease::netease_eapi_post,
             netease::netease_get_check_token,

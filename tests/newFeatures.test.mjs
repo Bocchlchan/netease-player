@@ -30,6 +30,7 @@ const { formatPlaylistExport } = await server.ssrLoadModule(
 const { filterSmartPlaylist, loadSmartPlaylists, saveSmartPlaylists, validFilters } =
   await server.ssrLoadModule('/src/core/smartPlaylists.ts')
 const { buildSongUrlParams, getMvSource } = await server.ssrLoadModule('/src/api/catalog.ts')
+const { loginWithCookie } = await server.ssrLoadModule('/src/api/user.ts')
 const { parseNeteaseSongId } = await server.ssrLoadModule('/src/core/cloudMatch.ts')
 const {
   ALL_FX_ENGINES,
@@ -632,4 +633,26 @@ test('persistence saves playback position per songId and restores top nav tab sa
   }
   assert.equal(persistence.loadLastSession()?.song.id, 2001)
   assert.equal(persistence.loadLastPosition(2001), 18.5)
+})
+
+test('loginWithCookie validates input, checks bridge availability, and verifies profile', async (t) => {
+  await assert.rejects(() => loginWithCookie('   '), /请输入有效的 MUSIC_U 或导出的 Cookie/)
+
+  globalThis.window = { electronAPI: {} }
+  t.after(() => { delete globalThis.window })
+  await assert.rejects(() => loginWithCookie('MUSIC_U=ABCDEFGHIJKLMNOPQRST'), /不支持 Cookie 登录/)
+
+  let captured = null
+  globalThis.window.electronAPI.importCookie = async (cookie, body) => {
+    captured = { cookie, body }
+    return { code: 200, profile: { userId: 42, nickname: 'Tester' } }
+  }
+  const profile = await loginWithCookie('  MUSIC_U=ABCDEFGHIJKLMNOPQRST; __csrf=tok_123  ')
+  assert.deepEqual(profile, { userId: 42, nickname: 'Tester' })
+  assert.equal(captured.cookie, 'MUSIC_U=ABCDEFGHIJKLMNOPQRST; __csrf=tok_123')
+  assert.match(captured.body, /params=/)
+  assert.match(captured.body, /encSecKey=/)
+
+  globalThis.window.electronAPI.importCookie = async () => ({ code: 200, profile: null })
+  await assert.rejects(() => loginWithCookie('MUSIC_U=ABCDEFGHIJKLMNOPQRST'), /Cookie 无效或已过期/)
 })

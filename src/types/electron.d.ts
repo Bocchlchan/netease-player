@@ -45,6 +45,14 @@ declare global {
       getCheckToken?: () => Promise<string>
       getCsrfToken: () => Promise<string>
       exportCookie?: () => Promise<string>
+      importCookie?: (cookie: string, body: string) => Promise<unknown>
+      openWebLogin?: () => Promise<boolean>
+      onWebLoginState?: (
+        cb: (payload: {
+          status: 'waiting' | 'verifying' | 'success' | 'cancelled' | 'error'
+          message?: string
+        }) => void,
+      ) => () => void
       clearCookies: () => Promise<boolean>
       downloadFile: (
         id: number,

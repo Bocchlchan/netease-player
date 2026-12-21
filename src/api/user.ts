@@ -1,4 +1,5 @@
 import { weapiPost } from './client'
+import { encryptedRequest } from './encrypt'
 import type {
   UserDetailInfo,
   UserFollowPageResult,
@@ -329,4 +330,40 @@ export async function loginWithPhoneCaptcha(
     throw new Error(data.message || data.msg || `登录失败 (${data.code})`)
   }
   return true
+}
+
+function extractCsrfFromCookieInput(raw: string): string {
+  const cleaned = raw.trim().replace(/^cookie\s*:\s*/i, '').trim()
+  if (!/(?:^|;\s*)MUSIC_U=/.test(cleaned)) return ''
+  let csrf = ''
+  for (const part of cleaned.split(';')) {
+    const idx = part.indexOf('=')
+    if (idx <= 0) continue
+    if (part.slice(0, idx).trim() === '__csrf') {
+      csrf = part.slice(idx + 1).trim()
+    }
+  }
+  return /^[A-Za-z0-9._-]{1,128}$/.test(csrf) ? csrf : ''
+}
+
+export async function loginWithCookie(cookie: string): Promise<UserProfile> {
+  const trimmed = cookie.trim()
+  if (!trimmed) {
+    throw new Error('请输入有效的 MUSIC_U 或导出的 Cookie')
+  }
+  if (!window.electronAPI?.importCookie) {
+    throw new Error('当前版本不支持 Cookie 登录，请重启或更新客户端')
+  }
+  const csrfToken = extractCsrfFromCookieInput(trimmed)
+  const { params, encSecKey } = encryptedRequest({ csrf_token: csrfToken })
+  const body = new URLSearchParams({ params, encSecKey }).toString()
+  const data = (await window.electronAPI.importCookie(trimmed, body)) as {
+    code?: number
+    profile?: UserProfile | null
+    error?: string
+  } | null
+  if (data?.code !== 200 || !data.profile?.userId) {
+    throw new Error(data?.error || 'Cookie 无效或已过期，请重新导出')
+  }
+  return data.profile
 }

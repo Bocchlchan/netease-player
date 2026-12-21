@@ -10,8 +10,10 @@ use rand::RngCore;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tauri::State;
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 type Aes128EcbEnc = ecb::Encryptor<Aes128>;
 
@@ -28,6 +30,11 @@ const WATCHMAN_SALT_1: &str = "dAWsBhCqtOaNLLJ25hBzWbqWXwiK99Wd";
 const WATCHMAN_SALT_2: &str = "WoeTpXnDDPhiAvsJUUIY3RdAo2PKaVwi";
 const WATCHMAN_DEVICE_ID: &str = "Eyj1ZVEWep5ERQEFFVMuN0xNxLvKykXT";
 const EAPI_KEY: &[u8; 16] = b"e82ckenh8dichen8";
+
+const NETEASE_LOGIN_WINDOW_LABEL: &str = "netease-login";
+const NETEASE_LOGIN_URL: &str = "https://music.163.com/login";
+const NETEASE_COOKIE_URL: &str = "https://music.163.com/";
+const NETEASE_ACCOUNT_API_URL: &str = "https://music.163.com/api/nuser/account/get";
 
 const ALLOWED_EAPI_HOSTS: &[&str] = &[
     "clientlog3.music.163.com",
@@ -192,16 +199,19 @@ fn cookie_header_string(map: &HashMap<String, String>) -> String {
         .join("; ")
 }
 
-fn persist_set_cookies(state: &AppState, headers: &reqwest::header::HeaderMap, only_if_changed: bool) {
+fn apply_set_cookies_to_map(
+    jar: &mut HashMap<String, String>,
+    headers: &reqwest::header::HeaderMap,
+    only_if_changed: bool,
+) -> bool {
     let set_cookies: Vec<&str> = headers
         .get_all(reqwest::header::SET_COOKIE)
         .iter()
         .filter_map(|v| v.to_str().ok())
         .collect();
     if set_cookies.is_empty() {
-        return;
+        return false;
     }
-    let mut jar = state.cookies.lock().unwrap();
     let mut changed = false;
     for raw in set_cookies {
         let first_part = raw.split(';').next().unwrap_or("");
@@ -209,14 +219,22 @@ fn persist_set_cookies(state: &AppState, headers: &reqwest::header::HeaderMap, o
             if eq > 0 {
                 let name = first_part[..eq].trim();
                 let val = first_part[eq + 1..].trim();
-                if !val.is_empty() && (!only_if_changed || jar.get(name).map(String::as_str) != Some(val)) {
+                if !val.is_empty()
+                    && (!only_if_changed || jar.get(name).map(String::as_str) != Some(val))
+                {
                     jar.insert(name.to_string(), val.to_string());
                     changed = true;
                 }
             }
         }
     }
-    if !only_if_changed || changed {
+    changed
+}
+
+fn persist_set_cookies(state: &AppState, headers: &reqwest::header::HeaderMap, only_if_changed: bool) {
+    let mut jar = state.cookies.lock().unwrap();
+    let changed = apply_set_cookies_to_map(&mut jar, headers, only_if_changed);
+    if changed || (!only_if_changed && headers.get(reqwest::header::SET_COOKIE).is_some()) {
         save_cookies_map(&state.data_dir, &jar);
     }
 }
@@ -265,10 +283,307 @@ pub fn format_exported_cookie(jar: &HashMap<String, String>) -> Result<String, S
     Ok(parts.join("; "))
 }
 
+fn parse_user_cookie_input(raw: &str) -> Result<(String, Option<String>), String> {
+    let err = || "请输入有效的 MUSIC_U 或导出的 Cookie".to_string();
+    let mut text = raw.trim();
+    if text.len() >= 7 && text.as_bytes()[..7].eq_ignore_ascii_case(b"cookie:") {
+        text = text[7..].trim();
+    }
+    if text.is_empty() || text.chars().any(|c| c.is_control()) {
+        return Err(err());
+    }
+
+    let has_music_pair = text
+        .split(';')
+        .any(|part| part.trim_start().starts_with("MUSIC_U="));
+
+    let mut music = String::new();
+    let mut csrf = String::new();
+    if has_music_pair {
+        for part in text.split(';') {
+            if let Some(eq) = part.find('=') {
+                if eq > 0 {
+                    let k = part[..eq].trim();
+                    let v = part[eq + 1..].trim();
+                    if k == "MUSIC_U" {
+                        music = v.to_string();
+                    } else if k == "__csrf" {
+                        csrf = v.to_string();
+                    }
+                }
+            }
+        }
+    } else {
+        music = text.to_string();
+    }
+
+    let music_ok = (16..=3500).contains(&music.len())
+        && music
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'+' | b'/' | b'=' | b'-'));
+    if !music_ok {
+        return Err(err());
+    }
+
+    if !csrf.is_empty() {
+        let csrf_ok = csrf.len() <= 128
+            && csrf
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'));
+        if !csrf_ok {
+            return Err(err());
+        }
+        Ok((music, Some(csrf)))
+    } else {
+        Ok((music, None))
+    }
+}
+
+fn validate_cookie_account_response(data: &Value) -> Result<(), String> {
+    let code = data.get("code").and_then(|v| v.as_i64());
+    if code == Some(-462) {
+        return Err("触发网易云安全验证（-462），请改用扫码登录".to_string());
+    }
+    let has_user_id = data
+        .get("profile")
+        .and_then(|p| p.get("userId"))
+        .is_some_and(|id| {
+            id.as_i64().is_some_and(|n| n > 0) || id.as_u64().is_some_and(|n| n > 0)
+        });
+    if code != Some(200) || !has_user_id {
+        return Err("Cookie 无效或已过期，请重新导出".to_string());
+    }
+    Ok(())
+}
+
+fn apply_verified_cookie_jar(
+    jar: &mut HashMap<String, String>,
+    music: &str,
+    csrf: Option<&str>,
+    headers: &reqwest::header::HeaderMap,
+) {
+    let device_id = jar.get("deviceId").filter(|s| !s.is_empty()).cloned();
+    jar.clear();
+    if let Some(id) = device_id {
+        jar.insert("deviceId".into(), id);
+    }
+    jar.insert("MUSIC_U".into(), music.to_string());
+    if let Some(token) = csrf.filter(|s| !s.is_empty()) {
+        jar.insert("__csrf".into(), token.to_string());
+    }
+    apply_set_cookies_to_map(jar, headers, false);
+    jar.remove("MUSIC_A");
+}
+
+fn extract_login_cookies_from_pairs(pairs: &[(String, String)]) -> Option<(String, Option<String>)> {
+    let mut music: Option<&str> = None;
+    let mut csrf: Option<&str> = None;
+    for (name, val) in pairs {
+        let trimmed = val.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if name == "MUSIC_U" {
+            music = Some(trimmed);
+        } else if name == "__csrf" {
+            csrf = Some(trimmed);
+        }
+    }
+    let music_val = music?;
+    let combined = match csrf {
+        Some(c) => format!("MUSIC_U={music_val}; __csrf={c}"),
+        None => format!("MUSIC_U={music_val}"),
+    };
+    parse_user_cookie_input(&combined).ok()
+}
+
+fn emit_web_login_state(app: &AppHandle, status: &str, message: Option<&str>) {
+    let payload = match message {
+        Some(msg) => json!({ "status": status, "message": msg }),
+        None => json!({ "status": status }),
+    };
+    if let Some(main) = app.get_webview_window("main") {
+        let _ = main.emit("netease:web-login-state", payload);
+    }
+}
+
+async fn verify_and_persist_cookie(
+    state: &AppState,
+    music: &str,
+    csrf: Option<&str>,
+    account_url: &str,
+    body: String,
+) -> Result<Value, String> {
+    let device_id = get_or_create_device_id(state);
+    let empty_jar = HashMap::new();
+    let mut candidate = HashMap::new();
+    candidate.insert("MUSIC_U".into(), music.to_string());
+    if let Some(token) = csrf {
+        candidate.insert("__csrf".into(), token.to_string());
+    }
+    let cookie_header =
+        cookie_header_string(&build_pc_cookies(&empty_jar, &device_id, Some(&candidate)));
+
+    let client = state.http.read().unwrap().clone();
+    let res = client
+        .post(account_url)
+        .timeout(Duration::from_secs(12))
+        .header("Content-Type", "application/x-www-form-urlencoded")
+        .header("Origin", "https://music.163.com")
+        .header("Referer", "https://music.163.com/")
+        .header("Accept", "*/*")
+        .header("User-Agent", PC_WEAPI_UA)
+        .header("Cookie", cookie_header)
+        .body(body)
+        .send()
+        .await
+        .map_err(|_| "连接网易云失败，请稍后重试".to_string())?;
+
+    if !res.status().is_success() {
+        return Err(format!("验证请求失败: {}", res.status()));
+    }
+    let headers = res.headers().clone();
+    let data = res
+        .json::<Value>()
+        .await
+        .map_err(|_| "解析账号响应失败，请稍后重试".to_string())?;
+    validate_cookie_account_response(&data)?;
+
+    let mut jar = state.cookies.lock().unwrap();
+    apply_verified_cookie_jar(&mut jar, music, csrf, &headers);
+    save_cookies_map(&state.data_dir, &jar);
+    Ok(data)
+}
+
 #[tauri::command]
 pub fn netease_export_cookie(state: State<'_, AppState>) -> Result<String, String> {
     let jar = state.cookies.lock().unwrap();
     format_exported_cookie(&jar)
+}
+
+#[tauri::command]
+pub async fn netease_import_cookie(
+    state: State<'_, AppState>,
+    cookie: String,
+    body: String,
+) -> Result<Value, String> {
+    let (music, csrf) = parse_user_cookie_input(&cookie)?;
+    let url = match csrf.as_deref() {
+        Some(token) => format!(
+            "https://music.163.com/weapi/w/nuser/account/get?csrf_token={}",
+            utf8_percent_encode(token, NON_ALPHANUMERIC)
+        ),
+        None => "https://music.163.com/weapi/w/nuser/account/get".to_string(),
+    };
+    verify_and_persist_cookie(&state, &music, csrf.as_deref(), &url, body).await
+}
+
+#[tauri::command]
+pub async fn netease_open_web_login(app: AppHandle) -> Result<bool, String> {
+    if let Some(existing) = app.get_webview_window(NETEASE_LOGIN_WINDOW_LABEL) {
+        let _ = existing.unminimize();
+        let _ = existing.show();
+        let _ = existing.set_focus();
+        return Ok(false);
+    }
+
+    let login_url = url::Url::parse(NETEASE_LOGIN_URL)
+        .map_err(|_| "无效的登录地址".to_string())?;
+    let cookie_url = url::Url::parse(NETEASE_COOKIE_URL)
+        .map_err(|_| "无效的 Cookie 地址".to_string())?;
+    let browser_args = app.state::<AppState>().startup_browser_args.clone();
+
+    let login_win = WebviewWindowBuilder::new(
+        &app,
+        NETEASE_LOGIN_WINDOW_LABEL,
+        WebviewUrl::External(login_url),
+    )
+    .title("登录网易云音乐 — 完成后自动关闭")
+    .inner_size(980.0, 720.0)
+    .min_inner_size(760.0, 560.0)
+    .center()
+    .resizable(true)
+    .incognito(true)
+    .additional_browser_args(&browser_args)
+    .build()
+    .map_err(|err| format!("无法打开网易云登录窗口：{err}"))?;
+
+    let finished = Arc::new(AtomicBool::new(false));
+    let finished_ev = Arc::clone(&finished);
+    let app_ev = app.clone();
+    login_win.on_window_event(move |event| {
+        if matches!(event, WindowEvent::Destroyed) && !finished_ev.swap(true, Ordering::SeqCst) {
+            emit_web_login_state(&app_ev, "cancelled", None);
+        }
+    });
+
+    emit_web_login_state(&app, "waiting", None);
+
+    let app_task = app.clone();
+    let finished_task = Arc::clone(&finished);
+    tauri::async_runtime::spawn(async move {
+        let mut last_failed_music: Option<String> = None;
+        for _ in 0..667 {
+            tokio::time::sleep(Duration::from_millis(900)).await;
+            if finished_task.load(Ordering::SeqCst) {
+                return;
+            }
+            let Some(win) = app_task.get_webview_window(NETEASE_LOGIN_WINDOW_LABEL) else {
+                return;
+            };
+            let target_url = cookie_url.clone();
+            let cookies_res = tauri::async_runtime::spawn_blocking(move || {
+                win.cookies_for_url(target_url).map(|list| {
+                    list.into_iter()
+                        .map(|c| (c.name().to_string(), c.value().to_string()))
+                        .collect::<Vec<_>>()
+                })
+            })
+            .await;
+            let pairs = match cookies_res {
+                Ok(Ok(list)) => list,
+                _ => continue,
+            };
+            let Some((music, csrf)) = extract_login_cookies_from_pairs(&pairs) else {
+                continue;
+            };
+            if last_failed_music.as_deref() == Some(music.as_str()) {
+                continue;
+            }
+            emit_web_login_state(&app_task, "verifying", None);
+            let verify_res = verify_and_persist_cookie(
+                &app_task.state::<AppState>(),
+                &music,
+                csrf.as_deref(),
+                NETEASE_ACCOUNT_API_URL,
+                String::new(),
+            )
+            .await;
+            match verify_res {
+                Ok(_) => {
+                    if !finished_task.swap(true, Ordering::SeqCst) {
+                        emit_web_login_state(&app_task, "success", None);
+                    }
+                    if let Some(w) = app_task.get_webview_window(NETEASE_LOGIN_WINDOW_LABEL) {
+                        let _ = w.close();
+                    }
+                    return;
+                }
+                Err(msg) => {
+                    last_failed_music = Some(music);
+                    emit_web_login_state(&app_task, "error", Some(&msg));
+                }
+            }
+        }
+        if !finished_task.swap(true, Ordering::SeqCst) {
+            emit_web_login_state(&app_task, "error", Some("网页登录已超时，请重试"));
+        }
+        if let Some(w) = app_task.get_webview_window(NETEASE_LOGIN_WINDOW_LABEL) {
+            let _ = w.close();
+        }
+    });
+
+    Ok(true)
 }
 
 #[tauri::command]
@@ -584,6 +899,96 @@ mod tests {
         assert_eq!(
             format_exported_cookie(&jar).unwrap(),
             "MUSIC_U=abc123; __csrf=tok456"
+        );
+    }
+
+    #[test]
+    fn parses_and_validates_user_cookie_input() {
+        let token = "A1B2C3D4E5F6G7H8I9J0";
+        assert_eq!(
+            parse_user_cookie_input(token).unwrap(),
+            (token.to_string(), None)
+        );
+        assert_eq!(
+            parse_user_cookie_input(&format!("  Cookie: MUSIC_U={token}; other=ignored; __csrf=cs_rf-1.2  "))
+                .unwrap(),
+            (token.to_string(), Some("cs_rf-1.2".to_string()))
+        );
+        assert_eq!(
+            parse_user_cookie_input(&format!("MUSIC_U={token}; __csrf=")).unwrap(),
+            (token.to_string(), None)
+        );
+        assert!(parse_user_cookie_input("").is_err());
+        assert!(parse_user_cookie_input("short_val").is_err());
+        assert!(parse_user_cookie_input("foo=bar; baz=qux1234567890123456").is_err());
+        assert!(parse_user_cookie_input(&format!("MUSIC_U={token}\r\nX-Injected: 1")).is_err());
+        assert!(parse_user_cookie_input(&format!("MUSIC_U={token}; __csrf=bad!token")).is_err());
+        assert!(parse_user_cookie_input(&format!("MUSIC_U={token}; __csrf=bad csrf")).is_err());
+    }
+
+    #[test]
+    fn validates_account_response_and_commits_cookie_jar() {
+        assert!(validate_cookie_account_response(&json!({ "code": -462 })).is_err());
+        assert!(validate_cookie_account_response(&json!({ "code": 301 })).is_err());
+        assert!(validate_cookie_account_response(&json!({ "code": 200, "profile": null })).is_err());
+        assert!(validate_cookie_account_response(&json!({ "code": 200, "profile": { "userId": 0 } })).is_err());
+        assert!(validate_cookie_account_response(&json!({ "code": 200, "profile": { "userId": 12345 } })).is_ok());
+
+        let mut jar = HashMap::new();
+        jar.insert("deviceId".into(), "DEV01".into());
+        jar.insert("MUSIC_A".into(), "guest".into());
+        jar.insert("OLD_COOKIE".into(), "stale".into());
+
+        let mut headers = reqwest::header::HeaderMap::new();
+        headers.append(
+            reqwest::header::SET_COOKIE,
+            "__csrf=fresh_csrf; Path=/".parse().unwrap(),
+        );
+        headers.append(
+            reqwest::header::SET_COOKIE,
+            "MUSIC_U=; Path=/".parse().unwrap(),
+        );
+        headers.append(
+            reqwest::header::SET_COOKIE,
+            "MUSIC_A=guest2; Path=/".parse().unwrap(),
+        );
+
+        apply_verified_cookie_jar(&mut jar, "A1B2C3D4E5F6G7H8", None, &headers);
+        assert_eq!(jar.get("deviceId").map(String::as_str), Some("DEV01"));
+        assert_eq!(jar.get("MUSIC_U").map(String::as_str), Some("A1B2C3D4E5F6G7H8"));
+        assert_eq!(jar.get("__csrf").map(String::as_str), Some("fresh_csrf"));
+        assert!(!jar.contains_key("MUSIC_A"));
+        assert!(!jar.contains_key("OLD_COOKIE"));
+    }
+
+    #[test]
+    fn extracts_login_cookies_from_webview_pairs() {
+        let token = "A1B2C3D4E5F6G7H8I9J0";
+        assert_eq!(
+            extract_login_cookies_from_pairs(&[
+                ("MUSIC_A".into(), "guest12345678901234".into()),
+                ("NMTID".into(), "other".into()),
+            ]),
+            None
+        );
+        assert_eq!(
+            extract_login_cookies_from_pairs(&[
+                ("MUSIC_A".into(), "guest".into()),
+                ("MUSIC_U".into(), token.into()),
+                ("__csrf".into(), "abc_123".into()),
+            ]),
+            Some((token.to_string(), Some("abc_123".to_string())))
+        );
+        assert_eq!(
+            extract_login_cookies_from_pairs(&[
+                ("MUSIC_U".into(), token.into()),
+                ("__csrf".into(), "   ".into()),
+            ]),
+            Some((token.to_string(), None))
+        );
+        assert_eq!(
+            extract_login_cookies_from_pairs(&[("MUSIC_U".into(), "short".into())]),
+            None
         );
     }
 }
