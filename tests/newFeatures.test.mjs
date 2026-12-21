@@ -24,9 +24,11 @@ after(() => server.close())
 const { getSavedLyricOffset, saveSongLyricOffset } = await server.ssrLoadModule(
   '/src/core/lyricOffsetStore.ts',
 )
-const { findDuplicateSongs, formatPlaylistExport } = await server.ssrLoadModule(
+const { formatPlaylistExport } = await server.ssrLoadModule(
   '/src/core/playlistTools.ts',
 )
+const { filterSmartPlaylist, loadSmartPlaylists, saveSmartPlaylists, validFilters } =
+  await server.ssrLoadModule('/src/core/smartPlaylists.ts')
 const { buildSongUrlParams, getMvSource } = await server.ssrLoadModule('/src/api/catalog.ts')
 const { parseNeteaseSongId } = await server.ssrLoadModule('/src/core/cloudMatch.ts')
 const {
@@ -36,6 +38,7 @@ const {
   FX_GROUPS,
   drawNextUnseenEngine,
   mapCoverPaletteToEngineUniforms,
+  parseGroupRandomMode,
   resolveLegacyFxMode,
 } = await server.ssrLoadModule('/src/core/lyricFxPresets.ts')
 const {
@@ -96,21 +99,63 @@ test('lyricOffsetStore persists, clamps, ignores invalid IDs, and removes zeros'
   assert.equal(Object.keys(JSON.parse(storageMap.get('netease_player_lyric_offsets'))).length, 2)
 })
 
-test('findDuplicateSongs detects same-ID and normalized title+artist duplicates', () => {
+test('智能歌单会随时间、红心和最近播放变化，排序和截取不改原曲库', () => {
+  const now = Date.now()
+  const songs = [1, 2, 3].map(id => ({ id, name: String(id) }))
+  const context = {
+    now, likedIds: new Set([2, 3]), cloudIds: new Set(),
+    playTimes: { 1: now - 7 * 86400000, 2: now - 1000 },
+  }
+  const [week, rediscover] = loadSmartPlaylists(1)
+  const ids = list => filterSmartPlaylist(songs, list, context).map(song => song.id)
+  assert.deepEqual(ids(week), [2, 1])
+  assert.deepEqual(ids({ ...week, limit: '1' }), [2])
+  assert.deepEqual(songs.map(song => song.id), [1, 2, 3])
+  context.now++
+  assert.deepEqual(ids(week), [2])
+  assert.deepEqual(ids(rediscover), [3])
+  context.likedIds.delete(3)
+  assert.deepEqual(ids(rediscover), [])
+  context.playTimes[3] = context.now
+  assert.deepEqual(ids(week), [3, 2])
+})
+
+test('智能歌单匹配全部或任一规则，兼容两种歌曲格式，不把未知时长当短歌', () => {
   const songs = [
-    { id: 1, name: 'Night Song', ar: [{ id: 10, name: 'Alice' }], al: { id: 100, name: 'A1' }, dt: 185000 },
-    { id: 1, name: 'Night Song', ar: [{ id: 10, name: 'Alice' }], al: { id: 100, name: 'A1' }, dt: 185000 },
-    { id: 2, name: '  night   song ', ar: [{ id: 10, name: 'alice' }], al: { id: 101, name: 'A2' }, dt: 185000 },
-    { id: 3, name: 'Daylight', ar: [{ id: 11, name: 'Bob' }], al: { id: 102, name: 'B1' }, dt: 210000 },
+    { id: 1, name: 'Night', ar: [{ name: '阿明' }], al: { name: 'Demo' }, dt: 240000 },
+    { id: 2, name: 'Day', artists: [{ name: 'Alice' }], album: { name: 'Demo' }, duration: 150000, mvid: 5 },
+    { id: 3, name: 'Unknown' },
   ]
-  const groups = findDuplicateSongs(songs)
-  assert.equal(groups.length, 2)
-  assert.equal(groups[0].reason, 'id')
-  assert.equal(groups[0].duplicates.length, 1)
-  assert.equal(groups[0].duplicates[0].index, 1)
-  assert.equal(groups[1].reason, 'title')
-  assert.equal(groups[1].duplicates.length, 1)
-  assert.equal(groups[1].duplicates[0].song.id, 2)
+  const context = { likedIds: new Set([1]), cloudIds: new Set([2]), playTimes: {}, now: Date.now() }
+  const ids = (rules, match = 'all') => filterSmartPlaylist(songs, {
+    ...loadSmartPlaylists(1)[0], rules, match,
+  }, context).map(song => song.id)
+  const artist = { kind: 'artist', value: ' alice ' }
+  const liked = { kind: 'liked', value: '' }
+  assert.deepEqual(ids([artist, liked]), [])
+  assert.deepEqual(ids([artist, liked], 'any'), [1, 2])
+  assert.deepEqual(ids([{ kind: 'shorter', value: '3' }]), [2])
+  assert.deepEqual(ids([artist, { kind: 'album', value: 'demo' }, { kind: 'cloud', value: '' },
+    { kind: 'unliked', value: '' }, { kind: 'mv', value: '' }]), [2])
+  assert.deepEqual(ids([{ kind: 'name', value: 'night' }, { kind: 'longer', value: '3.5' }]), [1])
+})
+
+test('智能歌单只保存规则，按账号隔离，删除全部后不再生成默认歌单', () => {
+  const [week] = loadSmartPlaylists(1)
+  const list = { ...week, name: '我的歌单' }
+  assert.equal(saveSmartPlaylists(1, [list]), true)
+  assert.deepEqual(loadSmartPlaylists(1), [list])
+  assert.deepEqual(loadSmartPlaylists(2)[0], week)
+  assert.equal(saveSmartPlaylists(1, []), true)
+  assert.deepEqual(loadSmartPlaylists(1), [])
+  assert.equal(validFilters({ ...list, limit: '-1' }), false)
+  assert.equal(validFilters({ ...list, rules: [{ kind: 'recent', value: '0' }] }), false)
+  assert.equal(validFilters({ ...list, rules: [{ kind: 'name', value: '  ' }] }), false)
+  const [key] = storageMap.keys()
+  storageMap.set(key, JSON.stringify([null, { ...list, rules: [null] }, list]))
+  assert.deepEqual(loadSmartPlaylists(1), [list])
+  storageMap.set(key, '{')
+  assert.deepEqual(loadSmartPlaylists(1)[0], week)
 })
 
 test('formatPlaylistExport outputs valid txt, json, and m3u content', () => {
@@ -200,17 +245,21 @@ test('useLyricFxStore defaults to off, migrates legacy preset IDs, and tracks un
   assert.equal(storageMap.get('netease_player_lyric_fx'), 'off')
 })
 
-test('mapCoverPaletteToEngineUniforms adapts cover colors cleanly across all 625 engines', () => {
-  assert.equal(CORE_FX_ENGINES.length, 25)
-  assert.equal(LAB_ENGINE_IDS.length, 600)
-  assert.equal(ALL_FX_ENGINES.length, 625)
-  assert.equal(new Set(ALL_FX_ENGINES).size, 625)
+test('mapCoverPaletteToEngineUniforms adapts cover colors cleanly across all 600 unique-geometry engines', () => {
+  assert.equal(CORE_FX_ENGINES.length, 31)
+  assert.equal(LAB_ENGINE_IDS.length, 569)
+  assert.equal(ALL_FX_ENGINES.length, 600)
+  assert.equal(new Set(ALL_FX_ENGINES).size, 600)
+
+  // Every lab engine must have a UNIQUE (warp, pattern) geometry pair — never color-only duplicates!
+  const warpPatternPairs = new Set(LAB_ENGINE_IDS.map((id) => id.slice(4, 11)))
+  assert.equal(warpPatternPairs.size, 569)
 
   const labSources = new Set(
     LAB_ENGINE_IDS.map((id) => buildLabFragSource(id, 'precision mediump float;', '')),
   )
   assert.equal(labSources.has(null), false)
-  assert.equal(labSources.size, 600)
+  assert.equal(labSources.size, 569)
 
   const palette = [
     [220, 48, 86],
@@ -246,34 +295,78 @@ test('mapCoverPaletteToEngineUniforms adapts cover colors cleanly across all 625
   assert.equal(Math.max(...cau.c3) <= 0.53, true)
 })
 
-test('drawNextUnseenEngine visits all 625 distinct engines without repeat and blocks the last 312 on rollover', () => {
-  assert.equal(FX_GROUPS.length, 11)
-  assert.equal(FX_ENGINE_LIST.length, 625)
-  assert.equal(new Set(FX_ENGINE_LIST.map((e) => e.id)).size, 625)
-  assert.equal(new Set(FX_ENGINE_LIST.map((e) => `${e.group}|${e.label}`)).size, 625)
+test('drawNextUnseenEngine visits all 600 distinct engines without repeat and blocks the last 300 on rollover', () => {
+  assert.equal(FX_GROUPS.length, 25)
+  assert.equal(FX_ENGINE_LIST.length, 600)
+  assert.equal(new Set(FX_ENGINE_LIST.map((e) => e.id)).size, 600)
+  assert.equal(new Set(FX_ENGINE_LIST.map((e) => `${e.group}|${e.label}`)).size, 600)
 
   let history = []
   let lastId = null
   const firstCycle = []
-  for (let i = 0; i < 625; i++) {
+  for (let i = 0; i < 600; i++) {
     const res = drawNextUnseenEngine(history, lastId)
-    assert.equal(firstCycle.includes(res.nextId), false, `duplicate before full 625 cycle: ${res.nextId}`)
+    assert.equal(firstCycle.includes(res.nextId), false, `duplicate before full 600 cycle: ${res.nextId}`)
     assert.notEqual(res.nextId, lastId)
     firstCycle.push(res.nextId)
     lastId = res.nextId
     history = res.seenHistory
   }
-  assert.equal(new Set(firstCycle).size, 625)
+  assert.equal(new Set(firstCycle).size, 600)
 
-  // Rollover: the most recent 312 engines must NOT repeat in the next 312 draws.
-  const recent312 = new Set(firstCycle.slice(-312))
-  for (let i = 0; i < 312; i++) {
+  // Rollover: the most recent 300 engines must NOT repeat in the next 300 draws.
+  const recent300 = new Set(firstCycle.slice(-300))
+  for (let i = 0; i < 300; i++) {
     const res = drawNextUnseenEngine(history, lastId)
-    assert.equal(recent312.has(res.nextId), false, `repeated recent engine on rollover: ${res.nextId}`)
+    assert.equal(recent300.has(res.nextId), false, `repeated recent engine on rollover: ${res.nextId}`)
     assert.notEqual(res.nextId, lastId)
     lastId = res.nextId
     history = res.seenHistory
   }
+})
+
+test('group random modes stay inside selected group, preserve other groups history, and bump rollNonce', () => {
+  const coreGroup = FX_GROUPS[0]
+  const labGroup = FX_GROUPS[1]
+  const coreIds = FX_ENGINE_LIST.filter((e) => e.group === coreGroup).map((e) => e.id)
+  const labIds = FX_ENGINE_LIST.filter((e) => e.group === labGroup).map((e) => e.id)
+
+  assert.deepEqual(parseGroupRandomMode(`group:${coreGroup}`), { group: coreGroup, intervalMs: null })
+  assert.deepEqual(parseGroupRandomMode(`group_10s:${labGroup}`), { group: labGroup, intervalMs: 10_000 })
+  assert.equal(parseGroupRandomMode('group:不存在分组'), null)
+  assert.equal(resolveLegacyFxMode(`group:${coreGroup}`), `group:${coreGroup}`)
+  assert.equal(resolveLegacyFxMode(`group_10s:${labGroup}`), `group_10s:${labGroup}`)
+  assert.equal(resolveLegacyFxMode('group:不存在分组'), 'off')
+
+  // Seed a seen engine from labGroup and verify coreGroup rollover preserves it.
+  let history = [labIds[0]]
+  let lastId = null
+  const seenCore = []
+  for (let i = 0; i < coreIds.length; i++) {
+    const res = drawNextUnseenEngine(history, lastId, Math.random, coreGroup)
+    assert.equal(coreIds.includes(res.nextId), true, `escaped group: ${res.nextId}`)
+    assert.equal(seenCore.includes(res.nextId), false, `duplicate inside group: ${res.nextId}`)
+    seenCore.push(res.nextId)
+    lastId = res.nextId
+    history = res.seenHistory
+  }
+  const coreRecent = new Set(seenCore.slice(-Math.floor(coreIds.length / 2)))
+  const afterRollover = drawNextUnseenEngine(history, lastId, Math.random, coreGroup)
+  assert.equal(coreIds.includes(afterRollover.nextId), true)
+  assert.equal(coreRecent.has(afterRollover.nextId), false)
+  assert.equal(afterRollover.seenHistory.includes(labIds[0]), true)
+
+  const n0 = useLyricFxStore.getState().rollNonce
+  useLyricFxStore.getState().setMode(`group:${labGroup}`)
+  assert.equal(storageMap.get('netease_player_lyric_fx'), `group:${labGroup}`)
+  const n1 = useLyricFxStore.getState().rollNonce
+  assert.equal(n1, n0 + 1)
+  useLyricFxStore.getState().setMode(`group:${labGroup}`)
+  assert.equal(useLyricFxStore.getState().rollNonce, n1 + 1)
+
+  const drawnInGroup = useLyricFxStore.getState().drawRandomMode(null, labGroup)
+  assert.equal(labIds.includes(drawnInGroup), true)
+  useLyricFxStore.getState().setMode('off')
 })
 
 test('mvStore preserves volume and muted across mini-window session changes', () => {

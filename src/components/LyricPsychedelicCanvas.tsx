@@ -4,7 +4,9 @@ import { DEFAULT_FLUID_PALETTE, extractFluidPalette } from '../core/colorExtract
 import { getClampedDpr, watchDevicePixelRatio } from '../core/dpr'
 import {
   FX_ENGINE_MAP,
+  isConcreteFxId,
   mapCoverPaletteToEngineUniforms,
+  parseGroupRandomMode,
   type FxEngine,
   type FxEngineInfo,
 } from '../core/lyricFxPresets'
@@ -81,13 +83,44 @@ varying vec2 v_uv;
 uniform sampler2D u_texA;
 uniform sampler2D u_texB;
 uniform float u_mix;
+uniform float u_beat;
+uniform float u_kick;
+uniform float u_mid;
+uniform float u_active;
+vec3 sampleComposite(vec2 q, float m) {
+  vec2 c = clamp(q, 0.0, 1.0);
+  vec3 b = texture2D(u_texB, c).rgb;
+  if (m >= 0.999) return b;
+  vec3 a = texture2D(u_texA, c).rgb;
+  return mix(a, b, m);
+}
 void main() {
   vec2 uv = vec2(v_uv.x, 1.0 - v_uv.y);
-  vec4 a = texture2D(u_texA, uv);
-  vec4 b = texture2D(u_texB, uv);
   float m = clamp(u_mix, 0.0, 1.0);
   m = m * m * (3.0 - 2.0 * m);
-  gl_FragColor = mix(a, b, m);
+  float act = clamp(u_active, 0.0, 1.0);
+  float zoom = 1.0 - (u_beat * 0.068 + u_kick * 0.044) * act;
+  vec2 q = (uv - 0.5) * zoom + 0.5;
+  vec2 rad = q - 0.5;
+  float caAmt = (u_kick * 0.011 + u_mid * 0.0045) * act;
+  vec3 col;
+  if (caAmt > 0.0005) {
+    vec2 caOff = (rad / (length(rad) + 0.28)) * caAmt;
+    float r = sampleComposite(q + caOff, m).r;
+    float g = sampleComposite(q, m).g;
+    float b = sampleComposite(q - caOff, m).b;
+    col = vec3(r, g, b);
+  } else {
+    col = sampleComposite(q, m);
+  }
+  float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+  col = mix(vec3(luma), col, 1.0 + (u_beat * 0.24 + u_mid * 0.14) * act);
+  float gain = mix(1.0, 0.90, act) + (u_beat * 0.28 + u_kick * 0.22 + u_mid * 0.08) * act;
+  col *= gain;
+  float vig = smoothstep(0.92 + u_kick * 0.20, 0.20, length((uv - 0.5) * vec2(1.15, 1.0)));
+  col *= mix(1.0, 0.80 + 0.20 * vig, act);
+  col = col / (vec3(1.0) + max(col - vec3(0.50), vec3(0.0)) * 0.95);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }
 `
 
@@ -212,7 +245,7 @@ void main() {
   vec2 baseUv = coverUv(v_uv, viewAspect, max(u_coverAspect, 0.2));
   vec2 centered = v_uv - 0.5;
   float dist = length(centered * vec2(viewAspect, 1.0));
-  vec2 dir = dist > 0.001 ? normalize(centered) : vec2(0.0);
+  vec2 dir = centered / (dist + 0.22);
   vec2 nCoord = baseUv * u_p0;
   vec2 q = vec2(fbm(nCoord + vec2(0.0, u_time * 0.14)), fbm(nCoord + vec2(4.7, 1.3 - u_time * 0.12)));
   vec2 w = vec2(fbm(nCoord + 1.45 * q + vec2(1.7, 8.3) + u_time * 0.10), fbm(nCoord + 1.45 * q + vec2(7.9, 2.6) - u_time * 0.09));
@@ -1318,6 +1351,420 @@ void main() {
 }
 `
 
+const RAINGLASS_FRAG = `
+${COMMON_UNIFORMS}
+uniform float u_coverPrevAspect;
+uniform float u_coverAspect;
+uniform float u_coverMix;
+uniform sampler2D u_coverPrev;
+uniform sampler2D u_cover;
+float rgHash(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+vec2 rgCoverUv(vec2 uv, float viewAspect, float imgAspect) {
+  vec2 c = uv - 0.5;
+  if (viewAspect > imgAspect) c.y *= imgAspect / max(viewAspect, 0.001);
+  else c.x *= viewAspect / max(imgAspect, 0.001);
+  return c + 0.5;
+}
+vec2 rgMirror(vec2 uv) { return abs(mod(uv - 1.0, 2.0) - 1.0); }
+vec3 rgSampleTex(sampler2D tex, float imgAspect, float viewAspect, vec2 offset, float blurAmt) {
+  vec2 base = rgCoverUv(v_uv + offset, viewAspect, max(imgAspect, 0.2));
+  vec3 acc = texture2D(tex, rgMirror(base)).rgb * 0.28;
+  acc += texture2D(tex, rgMirror(base + vec2(blurAmt, 0.0))).rgb * 0.18;
+  acc += texture2D(tex, rgMirror(base - vec2(blurAmt, 0.0))).rgb * 0.18;
+  acc += texture2D(tex, rgMirror(base + vec2(0.0, blurAmt))).rgb * 0.18;
+  acc += texture2D(tex, rgMirror(base - vec2(0.0, blurAmt))).rgb * 0.18;
+  return acc;
+}
+vec3 rgSampleMixed(float viewAspect, vec2 offset, float blurAmt) {
+  vec3 col = rgSampleTex(u_cover, u_coverAspect, viewAspect, offset, blurAmt);
+  if (u_coverMix < 0.999) {
+    vec3 prevC = rgSampleTex(u_coverPrev, u_coverPrevAspect, viewAspect, offset, blurAmt);
+    float m = clamp(u_coverMix, 0.0, 1.0);
+    col = mix(prevC, col, m * m * (3.0 - 2.0 * m));
+  }
+  return col;
+}
+vec3 rgDropLayer(vec2 uv, float t, float scale) {
+  vec2 st = uv * vec2(scale * 1.15, scale * 0.52);
+  st.y += t * (0.42 + u_bass * 0.12);
+  vec2 id = floor(st);
+  vec2 gv = fract(st) - 0.5;
+  float h = rgHash(id);
+  float w = sin(uv.y * 12.0 + h * 6.2831853 + t * 0.5) * 0.08;
+  float px = (h - 0.5) * 0.55 + w;
+  float py = sin(t * (1.2 + h * 0.8) + h * 6.2831853) * 0.26;
+  vec2 d = gv - vec2(px, py);
+  d.y *= 1.9;
+  float mainDrop = smoothstep(0.24, 0.04, length(d));
+  vec2 trailPos = gv - vec2(px + sin(gv.y * 14.0 + h * 6.0) * 0.02, 0.0);
+  float trailMask = smoothstep(-0.08, 0.48, gv.y - py) * smoothstep(0.52, 0.12, gv.y - py);
+  float trail = smoothstep(0.085, 0.015, abs(trailPos.x)) * trailMask * 0.55;
+  float beads = smoothstep(0.11, 0.03, length(vec2(trailPos.x, fract(gv.y * 3.8 + h * 7.0) - 0.5))) * trailMask * 0.65;
+  float mask = clamp(mainDrop + beads, 0.0, 1.0);
+  vec2 refr = (-d * mainDrop * 2.8 - vec2(trailPos.x, 0.0) * trail * 0.55);
+  return vec3(refr, max(mask, trail * 0.5));
+}
+void main() {
+  float aspect = u_res.x / max(u_res.y, 1.0);
+  vec2 uv = vec2(v_uv.x - 0.5, 0.5 - v_uv.y) * vec2(aspect, 1.0);
+  float t = u_time * u_p1 * 0.9;
+  vec3 l1 = rgDropLayer(uv, t, 4.2);
+  vec3 l2 = rgDropLayer(uv + vec2(3.7, 1.9), t * 1.28 + 11.4, 7.6);
+  vec2 dropOff = vec2(l1.x * 0.075 + l2.x * 0.045, -(l1.y * 0.075 + l2.y * 0.045)) * (0.78 + u_p2 * 0.5);
+  float clearMask = clamp(l1.z * 0.95 + l2.z * 0.65, 0.0, 1.0);
+  float blurAmt = mix(0.018, 0.002, clearMask);
+  vec3 col = rgSampleMixed(aspect, dropOff, blurAmt);
+  float bokeh = 0.0;
+  for (int i = 0; i < 6; i++) {
+    float fi = float(i);
+    vec2 bp = vec2(sin(fi * 2.13 + u_time * 0.08) * 0.62, cos(fi * 1.71 - u_time * 0.06) * 0.36);
+    float rad = 0.14 + 0.06 * sin(fi * 3.1 + u_bass * 1.2);
+    float bd = length(uv + dropOff * 0.6 - bp);
+    bokeh += smoothstep(rad, rad * 0.25, bd) * (0.14 + 0.10 * sin(u_time * 0.7 + fi));
+  }
+  vec3 glowTint = mix(u_c1, u_c2, 0.5 + 0.5 * sin(uv.x * 2.5 + u_time * 0.25));
+  col = mix(col * 0.62 + u_c0 * 0.9, col * 1.18 + glowTint * 0.12, clearMask);
+  col += glowTint * bokeh * (0.55 + u_bass * 0.65);
+  float rim = clamp(length(l1.xy) * 2.4 + length(l2.xy) * 1.5, 0.0, 1.0);
+  col += mix(u_c3, vec3(1.0), 0.5) * pow(max(rim, 0.0), 2.2) * (0.38 + u_midHigh * 0.28);
+  col *= 0.42 + 0.58 * smoothstep(1.38, 0.12, length(uv));
+  col = col / (vec3(1.0) + col * 0.62);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`
+
+const CHROMEORB_FRAG = `
+${COMMON_UNIFORMS}
+float coMap(vec3 p, float t, float bass, float mid) {
+  float r = length(p);
+  float disp = sin(p.x * 3.6 + t * 1.45) * sin(p.y * 3.4 - t * 1.2) * sin(p.z * 3.8 + t * 1.1);
+  float ripple = sin(r * 10.0 - t * 2.8) * (0.04 + bass * 0.075);
+  float amp = (0.14 + bass * 0.16 + mid * 0.08) * u_p2;
+  return r - (0.86 + bass * 0.10) + disp * amp + ripple * 0.45;
+}
+vec3 coNormal(vec3 p, float t, float bass, float mid) {
+  vec2 e = vec2(0.012, -0.012);
+  return normalize(
+    e.xyy * coMap(p + e.xyy, t, bass, mid) +
+    e.yyx * coMap(p + e.yyx, t, bass, mid) +
+    e.yxy * coMap(p + e.yxy, t, bass, mid) +
+    e.xxx * coMap(p + e.xxx, t, bass, mid)
+  );
+}
+void main() {
+  float aspect = u_res.x / max(u_res.y, 1.0);
+  vec2 uv = (v_uv - 0.5) * vec2(aspect, 1.0);
+  float t = u_time * u_p1;
+  float ang = t * 0.35;
+  float ca = cos(ang), sa = sin(ang);
+  vec3 ro = vec3(0.0, 0.0, 3.05);
+  vec3 rd = normalize(vec3(uv * 1.18, -1.65));
+  ro = vec3(ro.x * ca - ro.z * sa, ro.y, ro.x * sa + ro.z * ca);
+  rd = vec3(rd.x * ca - rd.z * sa, rd.y, rd.x * sa + rd.z * ca);
+  float dist = 0.0;
+  float hit = 0.0;
+  vec3 pos = ro;
+  for (int i = 0; i < 36; i++) {
+    pos = ro + rd * dist;
+    float d = coMap(pos, t, u_bass, u_midHigh);
+    if (d < 0.008) { hit = 1.0; break; }
+    if (dist > 6.5) break;
+    dist += d * 0.72;
+  }
+  float specBin = texture2D(u_spec, vec2(clamp(length(uv) * 1.1, 0.0, 1.0), 0.5)).r;
+  vec3 col = u_c0 * 1.15;
+  float bgGlow = exp(-length(uv) * 2.2) * (0.34 + u_bass * 0.28);
+  col += mix(u_c1, u_c2, 0.5 + 0.5 * sin(uv.x * 2.2 + t * 0.5)) * bgGlow;
+  float ringR = length(vec2(uv.x, uv.y * 2.35));
+  float ringWave = 0.58 + specBin * 0.09 + u_bass * 0.05;
+  float ring = exp(-abs(ringR - ringWave) * (24.0 - u_bass * 5.0));
+  col += mix(u_c2, u_c3, 0.5 + 0.5 * sin(atan(uv.y * 2.35, abs(uv.x) + 0.001) * 3.0 + t * 1.8)) * ring * (0.68 + u_bass * 0.45);
+  if (hit > 0.5) {
+    vec3 n = coNormal(pos, t, u_bass, u_midHigh);
+    vec3 v = -rd;
+    vec3 rfl = reflect(rd, n);
+    float fres = pow(max(0.0, 1.0 - max(dot(n, v), 0.0)), 2.8);
+    float iridPhase = dot(rfl, vec3(0.7, 0.55, 0.45)) * 2.4 + t * 0.35;
+    vec3 envA = mix(u_c1, u_c2, 0.5 + 0.5 * sin(iridPhase * 3.14159));
+    vec3 envB = mix(u_c2, u_c3, 0.5 + 0.5 * cos(rfl.y * 4.6 - t * 0.6));
+    float horizonStripe = pow(max(0.0, 1.0 - abs(rfl.y * 1.8 - 0.12)), 4.0);
+    vec3 lDir1 = normalize(vec3(0.72, 0.85, 0.68));
+    vec3 lDir2 = normalize(vec3(-0.85, -0.35, 0.55));
+    float spec1 = pow(max(dot(rfl, lDir1), 0.0), 16.0);
+    float spec2 = pow(max(dot(rfl, lDir2), 0.0), 10.0);
+    float diff = max(dot(n, lDir1), 0.0) * 0.52 + 0.12;
+    vec3 orb = u_c0 * 0.45 + envA * diff * 1.05 + envB * fres * (1.75 + u_p3 * 0.45);
+    orb += mix(u_c1, vec3(1.0), 0.48) * horizonStripe * 0.72;
+    orb += mix(u_c3, vec3(1.0), 0.62) * spec1 * 1.65;
+    orb += u_c2 * spec2 * 1.15;
+    col = mix(col, orb, 0.98);
+  }
+  col *= 0.42 + 0.58 * smoothstep(1.42, 0.15, length(uv));
+  col = col / (vec3(1.0) + col * 0.72);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`
+
+const MANDELBULB_FRAG = `
+${COMMON_UNIFORMS}
+vec2 mbMap(vec3 pos, float t) {
+  vec3 z = pos;
+  float dr = 1.0;
+  float r = 0.0;
+  float orbit = 10.0;
+  float power = 7.0 + sin(t * 0.22) * 0.8 + u_bass * 0.35;
+  for (int i = 0; i < 6; i++) {
+    r = length(z);
+    if (r > 2.2) break;
+    float zr = max(r, 0.001);
+    float theta = acos(clamp(z.z / zr, -1.0, 1.0));
+    float phi = atan(z.y, abs(z.x) + abs(z.y) < 1e-5 ? 1e-5 : z.x);
+    dr = pow(zr, power - 1.0) * power * dr + 1.0;
+    float newR = pow(zr, power);
+    theta = theta * power + t * 0.14;
+    phi = phi * power - t * 0.10;
+    z = newR * vec3(sin(theta) * cos(phi), sin(phi) * sin(theta), cos(theta)) + pos;
+    orbit = min(orbit, length(z.xy));
+  }
+  float d = 0.5 * log(max(r, 1.0001)) * r / max(dr, 0.001);
+  return vec2(d, clamp(orbit * 0.65, 0.0, 1.0));
+}
+vec3 mbNormal(vec3 p, float t) {
+  vec2 e = vec2(0.004, -0.004);
+  return normalize(
+    e.xyy * mbMap(p + e.xyy, t).x +
+    e.yyx * mbMap(p + e.yyx, t).x +
+    e.yxy * mbMap(p + e.yxy, t).x +
+    e.xxx * mbMap(p + e.xxx, t).x
+  );
+}
+void main() {
+  float aspect = u_res.x / max(u_res.y, 1.0);
+  vec2 uv = vec2(v_uv.x - 0.5, 0.5 - v_uv.y) * vec2(aspect, 1.0);
+  float t = u_time * u_p1;
+  float camA = t * 0.18;
+  float camEl = sin(t * 0.14) * 0.35;
+  vec3 ro = vec3(sin(camA) * cos(camEl), sin(camEl), cos(camA) * cos(camEl)) * (2.55 - u_bass * 0.10);
+  vec3 fwd = normalize(-ro);
+  vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), fwd));
+  vec3 up = cross(fwd, right);
+  vec3 rd = normalize(fwd * 1.55 + right * uv.x + up * uv.y);
+  float dist = 0.0;
+  float glow = 0.0;
+  float trap = 0.0;
+  float hit = 0.0;
+  float steps = 0.0;
+  vec3 pos = ro;
+  for (int i = 0; i < 42; i++) {
+    pos = ro + rd * dist;
+    vec2 res = mbMap(pos, t);
+    float d = res.x;
+    trap = res.y;
+    glow += 0.0045 / (abs(d) + 0.032);
+    if (d < 0.004) {
+      hit = 1.0;
+      steps = float(i) / 42.0;
+      break;
+    }
+    if (dist > 4.6) break;
+    dist += max(d * 0.85, 0.006);
+  }
+  vec3 col = u_c0 * 1.05;
+  vec3 glowCol = mix(u_c1, u_c2, 0.5 + 0.5 * sin(trap * 6.2831853 + t * 0.25));
+  col += glowCol * pow(clamp(glow * 0.26, 0.0, 1.4), 1.6) * (0.48 + u_bass * 0.35) * u_p3;
+  if (hit > 0.5) {
+    vec3 n = mbNormal(pos, t);
+    vec3 lDir = normalize(vec3(0.7, 0.85, 0.6));
+    float diff = max(dot(n, lDir), 0.0);
+    float fres = pow(max(0.0, 1.0 - max(dot(n, -rd), 0.0)), 2.5);
+    float ao = pow(max(0.0, 1.0 - steps), 1.55);
+    vec3 surf = mix(u_c1, u_c2, clamp(trap, 0.0, 1.0));
+    vec3 shaded = surf * (0.20 + diff * 0.92) * ao;
+    shaded += mix(u_c2, u_c3, 0.55) * fres * (1.25 + u_bass * 0.45);
+    col = mix(col, shaded, 0.94);
+  }
+  col *= 0.44 + 0.56 * smoothstep(1.42, 0.14, length(uv));
+  col = col / (vec3(1.0) + col * 0.72);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`
+
+const SYNTHGRID_FRAG = `
+${COMMON_UNIFORMS}
+float sgHash(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+}
+void main() {
+  float aspect = u_res.x / max(u_res.y, 1.0);
+  vec2 uv = vec2(v_uv.x - 0.5, 0.5 - v_uv.y) * vec2(aspect, 1.0);
+  float t = u_time * u_p1;
+  float horizon = -0.02;
+  vec3 col = u_c0 * 1.1;
+  float skyT = clamp((uv.y - horizon) * 1.85, 0.0, 1.0);
+  col += mix(u_c1 * 0.38, u_c0 * 0.4, skyT);
+  if (uv.y > horizon) {
+    vec2 sg = floor(uv * 110.0);
+    float sh = sgHash(sg);
+    if (sh > 0.992) {
+      float tw = 0.5 + 0.5 * sin(t * 2.5 + sh * 100.0);
+      col += mix(u_c3, vec3(1.0), 0.5) * tw * skyT * 0.85;
+    }
+  }
+  vec2 sunPos = vec2(0.0, horizon + 0.17);
+  float sunD = length(uv - sunPos);
+  float sunR = 0.25 + u_bass * 0.028;
+  float sunGlow = exp(-sunD * 3.8) * (0.55 + u_bass * 0.35);
+  col += mix(u_c1, u_c2, 0.45) * sunGlow * 0.85;
+  if (sunD < sunR && uv.y > horizon) {
+    float cut = smoothstep(0.0, 0.04, sin((uv.y - horizon) * 62.0 - t * 2.4) + (uv.y - horizon) * 3.8 - 0.35);
+    vec3 sunCol = mix(u_c1, mix(u_c3, vec3(1.0, 0.95, 0.8), 0.38), clamp((uv.y - horizon) / max(sunR * 1.5, 0.01), 0.0, 1.0));
+    col = mix(col, sunCol * 1.25, cut * smoothstep(sunR, sunR - 0.015, sunD));
+  }
+  float specX = texture2D(u_spec, vec2(clamp(abs(uv.x) * 0.9, 0.0, 1.0), 0.5)).r;
+  float valley = smoothstep(0.16, 0.72, abs(uv.x));
+  float ridge = abs(sin(uv.x * 7.2 + sin(uv.x * 16.0) * 0.45)) * 0.16 * valley + specX * 0.09 * valley;
+  if (uv.y > horizon && uv.y < horizon + ridge) {
+    col = u_c0 * 0.9 + u_c2 * exp(-(horizon + ridge - uv.y) * 38.0) * 1.15;
+  }
+  if (uv.y < horizon) {
+    float dy = max(horizon - uv.y, 0.004);
+    float z = 0.42 / dy;
+    float x = uv.x * z * 1.45;
+    float fz = z + t * 1.95;
+    float gx = abs(fract(x) - 0.5);
+    float gz = abs(fract(fz) - 0.5);
+    float lineX = smoothstep(0.065, 0.008, gx);
+    float lineZ = smoothstep(0.075, 0.008, gz);
+    float grid = max(lineX, lineZ);
+    float fade = exp(-dy * 0.08) * smoothstep(0.004, 0.08, dy) * clamp(1.0 - z * 0.055, 0.0, 1.0);
+    vec3 gridCol = mix(u_c1, u_c2, 0.5 + 0.5 * sin(fz * 0.35 + abs(uv.x) * 2.0));
+    col = mix(col, u_c0 * 0.85, 0.88);
+    col += gridCol * grid * fade * (1.25 + u_bass * 0.55) * u_p3;
+    col += u_c1 * exp(-dy * 10.5) * (0.55 + u_bass * 0.35);
+  }
+  col += u_c2 * exp(-abs(uv.y - horizon) * 32.0) * (0.55 + u_bass * 0.45);
+  col *= 0.45 + 0.55 * smoothstep(1.42, 0.16, length(uv));
+  col = col / (vec3(1.0) + col * 0.72);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`
+
+const CYBERCITY_FRAG = `
+${COMMON_UNIFORMS}
+float ccHash(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+}
+void main() {
+  float aspect = u_res.x / max(u_res.y, 1.0);
+  vec2 uv = vec2(v_uv.x - 0.5, 0.5 - v_uv.y) * vec2(aspect, 1.0);
+  float t = u_time * u_p1;
+  vec3 ro = vec3(sin(t * 0.25) * 0.26, 0.54 + sin(t * 0.38) * 0.06, t * 2.2);
+  vec3 rd = normalize(vec3(uv * 1.15, 1.38));
+  float dist = 0.0;
+  vec3 col = u_c0 * 1.1;
+  float fogGlow = 0.0;
+  for (int i = 0; i < 36; i++) {
+    vec3 p = ro + rd * dist;
+    vec2 cell = floor(p.xz * 0.65);
+    vec2 local = fract(p.xz * 0.65) - 0.5;
+    float h = ccHash(cell);
+    float lane = step(1.10, abs(p.x));
+    float bHeight = lane > 0.5 ? (0.75 + h * 2.95) : -2.0;
+    float boxXZ = max(abs(local.x), abs(local.y)) - 0.34;
+    float dBuild = lane > 0.5 ? max(boxXZ / 0.65, p.y - bHeight) : 4.0;
+    float dFloor = p.y + 0.35;
+    float d = min(dFloor, dBuild);
+    if (d < 0.014) {
+      if (dFloor < dBuild) {
+        float reflWave = 0.5 + 0.5 * sin(p.x * 11.0 + sin(p.z * 2.4));
+        float laneLine = smoothstep(0.035, 0.006, abs(abs(p.x) - 0.16));
+        float centerDash = smoothstep(0.025, 0.005, abs(p.x)) * step(0.45, fract(p.z * 0.9));
+        vec3 wetRefl = mix(u_c1, u_c2, reflWave) * (0.28 + 0.24 * smoothstep(0.0, 0.75, abs(p.x))) * exp(-dist * 0.09);
+        col = u_c0 * 0.8 + wetRefl + mix(u_c2, u_c3, 0.5) * (laneLine * 0.85 + centerDash * 0.55) * exp(-dist * 0.11);
+      } else {
+        vec2 winUv = vec2((abs(local.x) > abs(local.y) ? p.z : p.x) * 14.0, p.y * 12.0);
+        vec2 wf = fract(winUv);
+        vec2 wi = floor(winUv);
+        float win = smoothstep(0.18, 0.26, wf.x) * smoothstep(0.92, 0.84, wf.x)
+                  * smoothstep(0.24, 0.34, wf.y) * smoothstep(0.84, 0.74, wf.y);
+        float lit = step(0.56, ccHash(wi + cell * 1.7));
+        float strip = smoothstep(0.055, 0.008, abs(bHeight - p.y))
+                    + smoothstep(0.04, 0.008, abs(abs(local.x) - 0.34)) * 0.45;
+        vec3 bTint = mix(u_c1, u_c2, h);
+        col = u_c0 * 0.7 + bTint * (win * lit * (0.9 + u_bass * 0.5) + strip * 0.95) * exp(-dist * 0.085);
+      }
+      break;
+    }
+    fogGlow += 0.0065 / (abs(dBuild) + 0.14);
+    dist += max(d * 0.68, 0.045);
+    if (dist > 18.0) break;
+  }
+  vec3 haze = mix(u_c1, u_c2, 0.5 + 0.5 * sin(t * 0.25)) * (0.26 + u_bass * 0.22);
+  col = mix(col, haze * 0.88, clamp(dist / 16.5, 0.0, 1.0));
+  col += mix(u_c2, u_c3, 0.45) * fogGlow * 0.26 * u_p3;
+  float beam = exp(-abs(uv.x - sin(t * 0.18) * 0.18) * 20.0) * smoothstep(-0.08, 0.52, uv.y) * (0.32 + u_bass * 0.42);
+  col += mix(u_c3, vec3(1.0), 0.3) * beam;
+  col *= 0.44 + 0.56 * smoothstep(1.42, 0.14, length(uv));
+  col = col / (vec3(1.0) + col * 0.74);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`
+
+const STARFIELD_FRAG = `
+${COMMON_UNIFORMS}
+float sfHash(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+vec3 sfLayer(vec2 uv, float depth, float t) {
+  vec2 p = uv * depth;
+  vec2 id = floor(p);
+  vec2 f = fract(p) - 0.5;
+  float h = sfHash(id);
+  vec2 offset = vec2(fract(h * 13.7) - 0.5, fract(h * 41.3) - 0.5) * 0.65;
+  float d = length(f - offset);
+  float size = 0.032 + fract(h * 73.1) * 0.055;
+  float star = smoothstep(size, size * 0.08, d);
+  float flare = exp(-d * 18.0) * 0.42;
+  float twinkle = 0.65 + 0.35 * sin(t * (2.2 + h * 3.0) + h * 25.0);
+  vec3 tint = mix(mix(u_c1, u_c2, fract(h * 19.3)), mix(u_c3, vec3(1.0), 0.55), 0.45);
+  return tint * (star + flare) * twinkle;
+}
+void main() {
+  float aspect = u_res.x / max(u_res.y, 1.0);
+  vec2 uv = (v_uv - 0.5) * vec2(aspect, 1.0);
+  float r = length(uv);
+  vec2 dir = uv / (r + 0.18);
+  float t = u_time * u_p1;
+  float warp = 0.32 + u_bass * 0.68 + u_midHigh * 0.25;
+  vec3 col = u_c0 * 1.1;
+  float dust = sin(uv.x * 2.8 + sin(uv.y * 3.1 + t * 0.35)) * cos(uv.y * 2.6 - t * 0.28);
+  col += mix(u_c1, u_c2, 0.5 + 0.5 * dust) * (0.14 + 0.14 * smoothstep(0.85, 0.0, r)) * (0.8 + u_bass * 0.45);
+  for (int i = 0; i < 5; i++) {
+    float fi = float(i);
+    float z = fract(fi * 0.2 - t * (0.28 + warp * 0.26));
+    float depth = mix(11.0, 1.6, z);
+    float fade = smoothstep(0.0, 0.22, z) * smoothstep(1.0, 0.58, z);
+    float streakLen = 0.042 * warp * (1.0 - z * 0.45);
+    vec3 s = sfLayer(uv, depth, t)
+      + sfLayer(uv + dir * streakLen * 0.35, depth, t) * 0.62
+      + sfLayer(uv + dir * streakLen * 0.72, depth, t) * 0.34;
+    col += s * fade * (0.68 + u_bass * 0.48) * u_p3;
+  }
+  float ang = atan(uv.y, abs(uv.x) + abs(uv.y) < 1e-5 ? 1e-5 : uv.x);
+  float rays = pow(max(0.0, sin(ang * 24.0 + t * 1.2) * sin(ang * 13.0 - t * 0.8)), 6.0);
+  col += mix(u_c2, u_c3, 0.5) * rays * smoothstep(0.12, 0.85, r) * (0.12 + u_bass * 0.58);
+  col *= 0.44 + 0.56 * smoothstep(1.42, 0.12, r);
+  col = col / (vec3(1.0) + col * 0.70);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`
+
 function getEngineFragSource(engine: FxEngine): string {
   switch (engine) {
     case 'kaleidoscope':
@@ -1370,6 +1817,18 @@ function getEngineFragSource(engine: FxEngine): string {
       return PROTEAN_FRAG
     case 'truchet':
       return TRUCHET_FRAG
+    case 'rainglass':
+      return RAINGLASS_FRAG
+    case 'chromeorb':
+      return CHROMEORB_FRAG
+    case 'mandelbulb':
+      return MANDELBULB_FRAG
+    case 'synthgrid':
+      return SYNTHGRID_FRAG
+    case 'cybercity':
+      return CYBERCITY_FRAG
+    case 'starfield':
+      return STARFIELD_FRAG
     default: {
       const labSrc = buildLabFragSource(engine, COMMON_UNIFORMS, NOISE_GLSL)
       return labSrc ?? KALEIDOSCOPE_FRAG
@@ -1452,6 +1911,7 @@ function createRenderTarget(gl: WebGLRenderingContext, w: number, h: number): Re
     if (fbo) gl.deleteFramebuffer(fbo)
     return null
   }
+  gl.activeTexture(gl.TEXTURE5)
   gl.bindTexture(gl.TEXTURE_2D, tex)
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
@@ -1462,6 +1922,8 @@ function createRenderTarget(gl: WebGLRenderingContext, w: number, h: number): Re
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0)
   const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE
   gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+  gl.bindTexture(gl.TEXTURE_2D, null)
+  gl.activeTexture(gl.TEXTURE0)
   if (!ok) {
     gl.deleteTexture(tex)
     gl.deleteFramebuffer(fbo)
@@ -1526,9 +1988,10 @@ export function LyricPsychedelicCanvas({
     DEFAULT_FLUID_PALETTE.map((c) => [...c] as [number, number, number]),
   )
   const currentEngineRef = useRef<FxEngine | null>(null)
-  const lastRandomSongKeyRef = useRef<number | string | undefined | null>(null)
+  const lastRandomKeyRef = useRef<string | null>(null)
   const switchToEngineRef = useRef<((engine: FxEngine) => void) | null>(null)
   const wakeLoopRef = useRef<(() => void) | null>(null)
+  const rollNonce = useLyricFxStore((s) => s.rollNonce)
 
   useEffect(() => {
     isPlayingRef.current = isPlaying
@@ -1572,6 +2035,10 @@ export function LyricPsychedelicCanvas({
     const blendTexA = blendProgram ? gl.getUniformLocation(blendProgram, 'u_texA') : null
     const blendTexB = blendProgram ? gl.getUniformLocation(blendProgram, 'u_texB') : null
     const blendMix = blendProgram ? gl.getUniformLocation(blendProgram, 'u_mix') : null
+    const blendBeat = blendProgram ? gl.getUniformLocation(blendProgram, 'u_beat') : null
+    const blendKick = blendProgram ? gl.getUniformLocation(blendProgram, 'u_kick') : null
+    const blendMid = blendProgram ? gl.getUniformLocation(blendProgram, 'u_mid') : null
+    const blendActive = blendProgram ? gl.getUniformLocation(blendProgram, 'u_active') : null
 
     const buffer = gl.createBuffer()
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
@@ -1593,6 +2060,16 @@ export function LyricPsychedelicCanvas({
     let fxMix = 1.0
     let rtA: RenderTarget | null = null
     let rtB: RenderTarget | null = null
+    let compositeOk = Boolean(blendProgram && blendAPos >= 0)
+    let compositeChecked = false
+
+    const unbindCompositeTextures = () => {
+      gl.activeTexture(gl.TEXTURE3)
+      gl.bindTexture(gl.TEXTURE_2D, null)
+      gl.activeTexture(gl.TEXTURE4)
+      gl.bindTexture(gl.TEXTURE_2D, null)
+      gl.activeTexture(gl.TEXTURE0)
+    }
 
     const getCompiledEngine = (engine: FxEngine): CompiledEngine | null => {
       const cached = engineCache.get(engine)
@@ -1671,7 +2148,14 @@ export function LyricPsychedelicCanvas({
     let lastTime = performance.now()
     let simTime = 0
     let smoothBass = 0
+    let bassBaseline = 0
+    let kickPulse = 0
+    let beatBass = 0
     let smoothMidHigh = 0
+    let midBaseline = 0
+    let snarePulse = 0
+    let beatMidHigh = 0
+    let beatActive = 0
 
     const stopLoop = () => {
       if (rafId) {
@@ -1707,8 +2191,8 @@ export function LyricPsychedelicCanvas({
       }
       if (compiled.uRes) gl.uniform2f(compiled.uRes, canvas.width, canvas.height)
       if (compiled.uTime) gl.uniform1f(compiled.uTime, simTime)
-      if (compiled.uBass) gl.uniform1f(compiled.uBass, smoothBass)
-      if (compiled.uMidHigh) gl.uniform1f(compiled.uMidHigh, smoothMidHigh)
+      if (compiled.uBass) gl.uniform1f(compiled.uBass, beatBass)
+      if (compiled.uMidHigh) gl.uniform1f(compiled.uMidHigh, beatMidHigh)
       if (compiled.uCoverPrevAspect) gl.uniform1f(compiled.uCoverPrevAspect, coverPrevAspectRef.current)
       if (compiled.uCoverAspect) gl.uniform1f(compiled.uCoverAspect, coverAspectRef.current)
       if (compiled.uCoverMix) gl.uniform1f(compiled.uCoverMix, coverMixRef.current)
@@ -1728,30 +2212,64 @@ export function LyricPsychedelicCanvas({
     const tick = (now: number) => {
       rafId = 0
       if (disposed || document.hidden || !activeRef.current) return
-      const dt = Math.min(0.05, Math.max(0.0001, (now - lastTime) / 1000))
+      const rawDt = (now - lastTime) / 1000
+      const dt = Number.isFinite(rawDt) ? Math.min(0.05, Math.max(0.0001, rawDt)) : 1 / 60
       lastTime = now
 
       const playing = isPlayingRef.current
-      const rawBass = playing ? getBassEnergy() : 0
+      const rawBassVal = playing ? getBassEnergy() : 0
+      const rawBass = Number.isFinite(rawBassVal) ? Math.max(0, Math.min(1, rawBassVal)) : 0
       if (playing) fillSpectrumBars(rawSpec)
       else rawSpec.fill(0)
 
-      const bassRate = rawBass > smoothBass ? 24 : 7
+      const bassRate = rawBass > smoothBass ? 28 : 8
       smoothBass += (rawBass - smoothBass) * (1 - Math.exp(-bassRate * dt))
+      if (!Number.isFinite(smoothBass)) smoothBass = 0
+      const baseRate = rawBass > bassBaseline ? 1.8 : 2.6
+      bassBaseline += (rawBass - bassBaseline) * (1 - Math.exp(-baseRate * dt))
+      if (!Number.isFinite(bassBaseline)) bassBaseline = 0
+      const rawKick = playing
+        ? Math.max(0, Math.min(1, (rawBass - bassBaseline) * 3.4 + Math.max(0, rawBass - 0.50) * 0.85))
+        : 0
+      const kickRate = rawKick > kickPulse ? 42 : 9.5
+      kickPulse += (rawKick - kickPulse) * (1 - Math.exp(-kickRate * dt))
+      if (!Number.isFinite(kickPulse)) kickPulse = 0
+      const shapedBass = playing ? Math.pow(Math.max(0, Math.min(1, smoothBass * 1.18)), 0.72) : 0
+      beatBass = playing ? Math.min(1, shapedBass * 0.62 + kickPulse * 0.58) : 0
+      if (!Number.isFinite(beatBass)) beatBass = 0
 
       let midHighSum = 0
       for (let i = 0; i < SPEC_BINS; i++) {
-        const target = rawSpec[i]
-        const rate = target > smoothSpec[i] ? 22 : 8
+        const raw = rawSpec[i]
+        const target = Number.isFinite(raw) ? Math.max(0, Math.min(1, raw)) : 0
+        const rate = target > smoothSpec[i] ? 24 : 9
         smoothSpec[i] += (target - smoothSpec[i]) * (1 - Math.exp(-rate * dt))
-        byteSpec[i] = Math.max(0, Math.min(255, Math.round(smoothSpec[i] * 255)))
+        if (!Number.isFinite(smoothSpec[i])) smoothSpec[i] = 0
+        const shapedSpec = Math.pow(Math.max(0, Math.min(1, smoothSpec[i] * 1.12)), 0.78)
+        byteSpec[i] = Math.max(0, Math.min(255, Math.round(shapedSpec * 255)))
         if (i >= 8 && i < 28) midHighSum += smoothSpec[i]
       }
-      const rawMidHigh = Math.min(1, (midHighSum / 20) * 1.35)
-      const mhRate = rawMidHigh > smoothMidHigh ? 14 : 5
+      const rawMidHigh = Math.min(1, (midHighSum / 20) * 1.85)
+      const mhRate = rawMidHigh > smoothMidHigh ? 18 : 6
       smoothMidHigh += (rawMidHigh - smoothMidHigh) * (1 - Math.exp(-mhRate * dt))
+      if (!Number.isFinite(smoothMidHigh)) smoothMidHigh = 0
+      const mBaseRate = rawMidHigh > midBaseline ? 2.0 : 2.8
+      midBaseline += (rawMidHigh - midBaseline) * (1 - Math.exp(-mBaseRate * dt))
+      if (!Number.isFinite(midBaseline)) midBaseline = 0
+      const rawSnare = playing
+        ? Math.max(0, Math.min(1, (rawMidHigh - midBaseline) * 3.2 + Math.max(0, rawMidHigh - 0.55) * 0.7))
+        : 0
+      const snareRate = rawSnare > snarePulse ? 36 : 11
+      snarePulse += (rawSnare - snarePulse) * (1 - Math.exp(-snareRate * dt))
+      if (!Number.isFinite(snarePulse)) snarePulse = 0
+      beatMidHigh = playing ? Math.min(1, Math.pow(smoothMidHigh, 0.76) * 0.68 + snarePulse * 0.48) : 0
+      if (!Number.isFinite(beatMidHigh)) beatMidHigh = 0
 
-      simTime += dt * (playing ? 0.65 + smoothBass * 1.35 : 0.16)
+      const activeTarget = playing ? 1 : 0
+      beatActive += (activeTarget - beatActive) * (1 - Math.exp(-4.5 * dt))
+      if (!Number.isFinite(beatActive)) beatActive = activeTarget
+
+      simTime += dt * (playing ? 0.52 + beatBass * 1.65 + kickPulse * 1.15 : 0.16)
       if (coverMixRef.current < 1) {
         coverMixRef.current = Math.min(1, coverMixRef.current + dt / COVER_CROSSFADE_SEC)
       }
@@ -1772,33 +2290,81 @@ export function LyricPsychedelicCanvas({
       }
 
       if (activeSlot) {
-        if (prevSlot && fxMix < 1) {
+        const hasComposite = Boolean(compositeOk && blendProgram && blendAPos >= 0 && ensureRTs(canvas.width, canvas.height) && rtA && rtB)
+        const crossfading = Boolean(prevSlot && fxMix < 1)
+        const needsPost = beatActive > 0.004 || beatBass > 0.002 || kickPulse > 0.002
+        if (crossfading && prevSlot && hasComposite && rtA && rtB && blendProgram) {
           fxMix = Math.min(1, fxMix + dt / FX_CROSSFADE_SEC)
-          if (blendProgram && blendAPos >= 0 && ensureRTs(canvas.width, canvas.height) && rtA && rtB) {
-            drawFxSlot(prevSlot, rtA.fbo)
-            drawFxSlot(activeSlot, rtB.fbo)
-            gl.bindFramebuffer(gl.FRAMEBUFFER, null)
-            gl.viewport(0, 0, canvas.width, canvas.height)
-            gl.useProgram(blendProgram)
-            gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
-            gl.enableVertexAttribArray(blendAPos)
-            gl.vertexAttribPointer(blendAPos, 2, gl.FLOAT, false, 0, 0)
-            gl.activeTexture(gl.TEXTURE3)
-            gl.bindTexture(gl.TEXTURE_2D, rtA.tex)
-            if (blendTexA) gl.uniform1i(blendTexA, 3)
-            gl.activeTexture(gl.TEXTURE4)
-            gl.bindTexture(gl.TEXTURE_2D, rtB.tex)
-            if (blendTexB) gl.uniform1i(blendTexB, 4)
-            if (blendMix) gl.uniform1f(blendMix, fxMix)
-            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
-          } else {
-            drawFxSlot(activeSlot, null)
+          unbindCompositeTextures()
+          drawFxSlot(prevSlot, rtA.fbo)
+          drawFxSlot(activeSlot, rtB.fbo)
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+          gl.viewport(0, 0, canvas.width, canvas.height)
+          gl.useProgram(blendProgram)
+          gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
+          gl.enableVertexAttribArray(blendAPos)
+          gl.vertexAttribPointer(blendAPos, 2, gl.FLOAT, false, 0, 0)
+          gl.activeTexture(gl.TEXTURE3)
+          gl.bindTexture(gl.TEXTURE_2D, rtA.tex)
+          if (blendTexA) gl.uniform1i(blendTexA, 3)
+          gl.activeTexture(gl.TEXTURE4)
+          gl.bindTexture(gl.TEXTURE_2D, rtB.tex)
+          if (blendTexB) gl.uniform1i(blendTexB, 4)
+          if (blendMix) gl.uniform1f(blendMix, fxMix)
+          if (blendBeat) gl.uniform1f(blendBeat, beatBass)
+          if (blendKick) gl.uniform1f(blendKick, kickPulse)
+          if (blendMid) gl.uniform1f(blendMid, beatMidHigh)
+          if (blendActive) gl.uniform1f(blendActive, beatActive)
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+          unbindCompositeTextures()
+          if (!compositeChecked) {
+            compositeChecked = true
+            if (gl.getError() !== gl.NO_ERROR) {
+              compositeOk = false
+              drawFxSlot(activeSlot, null)
+            }
+          }
+          if (fxMix >= 1) prevSlot = null
+        } else if (needsPost && hasComposite && rtB && blendProgram) {
+          if (prevSlot) {
             prevSlot = null
             fxMix = 1
           }
-          if (prevSlot && fxMix >= 1) prevSlot = null
+          unbindCompositeTextures()
+          drawFxSlot(activeSlot, rtB.fbo)
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+          gl.viewport(0, 0, canvas.width, canvas.height)
+          gl.useProgram(blendProgram)
+          gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
+          gl.enableVertexAttribArray(blendAPos)
+          gl.vertexAttribPointer(blendAPos, 2, gl.FLOAT, false, 0, 0)
+          gl.activeTexture(gl.TEXTURE3)
+          gl.bindTexture(gl.TEXTURE_2D, rtA ? rtA.tex : rtB.tex)
+          if (blendTexA) gl.uniform1i(blendTexA, 3)
+          gl.activeTexture(gl.TEXTURE4)
+          gl.bindTexture(gl.TEXTURE_2D, rtB.tex)
+          if (blendTexB) gl.uniform1i(blendTexB, 4)
+          if (blendMix) gl.uniform1f(blendMix, 1)
+          if (blendBeat) gl.uniform1f(blendBeat, beatBass)
+          if (blendKick) gl.uniform1f(blendKick, kickPulse)
+          if (blendMid) gl.uniform1f(blendMid, beatMidHigh)
+          if (blendActive) gl.uniform1f(blendActive, beatActive)
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+          unbindCompositeTextures()
+          if (!compositeChecked) {
+            compositeChecked = true
+            if (gl.getError() !== gl.NO_ERROR) {
+              compositeOk = false
+              drawFxSlot(activeSlot, null)
+            }
+          }
         } else {
+          unbindCompositeTextures()
           drawFxSlot(activeSlot, null)
+          if (prevSlot) {
+            prevSlot = null
+            fxMix = 1
+          }
         }
       }
 
@@ -1873,15 +2439,16 @@ export function LyricPsychedelicCanvas({
     if (contextEpoch === null || !switchToEngineRef.current) return
     if (mode === 'random') {
       const current = currentEngineRef.current
-      const nextId = current && lastRandomSongKeyRef.current === songKey
+      const key = `random:${songKey ?? ''}:${rollNonce}`
+      const nextId = current && lastRandomKeyRef.current === key
         ? current
         : useLyricFxStore.getState().drawRandomMode(current)
-      lastRandomSongKeyRef.current = songKey
+      lastRandomKeyRef.current = key
       switchToEngineRef.current(nextId)
       return
     }
     if (mode === 'random_10s') {
-      lastRandomSongKeyRef.current = null
+      lastRandomKeyRef.current = null
       const drawNext = () => {
         const nextId = useLyricFxStore.getState().drawRandomMode(currentEngineRef.current)
         switchToEngineRef.current?.(nextId)
@@ -1894,9 +2461,38 @@ export function LyricPsychedelicCanvas({
       }, 10_000)
       return () => window.clearInterval(timer)
     }
-    lastRandomSongKeyRef.current = null
-    switchToEngineRef.current(mode)
-  }, [mode, songKey, contextEpoch])
+    const groupMode = parseGroupRandomMode(mode)
+    if (groupMode) {
+      if (groupMode.intervalMs === null) {
+        const current = currentEngineRef.current
+        const key = `${mode}:${songKey ?? ''}:${rollNonce}`
+        const nextId = current && lastRandomKeyRef.current === key
+          ? current
+          : useLyricFxStore.getState().drawRandomMode(current, groupMode.group)
+        lastRandomKeyRef.current = key
+        switchToEngineRef.current(nextId)
+        return
+      }
+      lastRandomKeyRef.current = null
+      const drawNext = () => {
+        const nextId = useLyricFxStore
+          .getState()
+          .drawRandomMode(currentEngineRef.current, groupMode.group)
+        switchToEngineRef.current?.(nextId)
+      }
+      drawNext()
+      const timer = window.setInterval(() => {
+        if (!document.hidden && activeRef.current) {
+          drawNext()
+        }
+      }, groupMode.intervalMs)
+      return () => window.clearInterval(timer)
+    }
+    lastRandomKeyRef.current = null
+    if (isConcreteFxId(mode)) {
+      switchToEngineRef.current(mode)
+    }
+  }, [mode, songKey, rollNonce, contextEpoch])
 
   useEffect(() => {
     if (!coverUrl) {

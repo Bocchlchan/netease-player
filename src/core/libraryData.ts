@@ -1,6 +1,6 @@
 import type { Album, Artist, PlaylistSummary, Song } from '../api/types'
 
-export type LibrarySection = 'recent' | 'artists' | 'albums' | 'songs' | 'genres'
+export type LibrarySection = 'recent' | 'smart' | 'artists' | 'albums' | 'songs' | 'genres'
 export type LibrarySongSort = 'default' | 'name' | 'artist' | 'album'
 
 export interface LibraryArtistGroup {

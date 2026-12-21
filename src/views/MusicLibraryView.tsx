@@ -5,6 +5,7 @@ import {
   Disc3,
   Heart,
   LayoutGrid,
+  ListFilter,
   ListMusic,
   Mic2,
   Music,
@@ -47,6 +48,7 @@ import type { ShareTarget } from '../components/ShareModal'
 import { SmoothImage } from '../components/SmoothImage'
 import type { ViewMode } from '../types/view'
 import { PlaylistDetailView } from './PlaylistDetailView'
+import { SmartPlaylists } from './SmartPlaylists'
 import type { RenderSongListFn } from './types'
 
 interface MusicLibraryViewProps {
@@ -55,6 +57,8 @@ interface MusicLibraryViewProps {
   likedPlaylist?: PlaylistSummary
   activePlaylist: PlaylistDetail | null
   recentSongs: Song[]
+  recentPlayTimeMap: Record<number, number>
+  likedIds: ReadonlySet<number>
   subAlbums: Album[]
   subArtists: Artist[]
   localFilesCount: number
@@ -82,6 +86,7 @@ interface MusicLibraryViewProps {
 
 const LIBRARY_NAV: Array<{ id: LibrarySection; label: string; icon: React.ReactNode }> = [
   { id: 'recent', label: '最近播放', icon: <LayoutGrid className="w-3.5 h-3.5" /> },
+  { id: 'smart', label: '智能歌单', icon: <ListFilter className="w-3.5 h-3.5" /> },
   { id: 'artists', label: '艺人', icon: <Mic2 className="w-3.5 h-3.5" /> },
   { id: 'albums', label: '专辑', icon: <Disc3 className="w-3.5 h-3.5" /> },
   { id: 'songs', label: '歌曲', icon: <Music className="w-3.5 h-3.5" /> },
@@ -106,11 +111,11 @@ function MiniLibraryMockup() {
       <div className="flex h-[250px]">
         <div className="w-[104px] border-r border-[var(--am-border-subtle)] bg-[var(--am-bg-subbar)] p-2.5 space-y-1.5">
           <div className="text-[9px] font-semibold text-[var(--am-text-faint)] px-1 pb-0.5">资料库</div>
-          {['最近播放', '艺人', '专辑', '歌曲', '类型'].map((label, i) => (
+          {LIBRARY_NAV.map(({ label, id }) => (
             <div
               key={label}
               className={`h-5 px-2 rounded text-[10px] flex items-center ${
-                i === 2
+                id === 'albums'
                   ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)] font-medium'
                   : 'text-[var(--am-text-muted)]'
               }`}
@@ -187,6 +192,8 @@ export function MusicLibraryView({
   likedPlaylist,
   activePlaylist,
   recentSongs,
+  recentPlayTimeMap,
+  likedIds,
   subAlbums: propSubAlbums,
   subArtists: propSubArtists,
   localFilesCount,
@@ -653,6 +660,19 @@ export function MusicLibraryView({
             </div>
             <MiniLibraryMockup />
           </div>
+        ) : section === 'smart' ? (
+          <SmartPlaylists
+            key={user.userId}
+            userId={user.userId}
+            songs={librarySongs}
+            cloudSongs={cloudSongs}
+            likedIds={likedIds}
+            playTimes={recentPlayTimeMap}
+            loading={loadingLibrary}
+            onRefresh={() => void loadLibraryData(true)}
+            onPlaySongs={onPlaySongs}
+            renderSongList={renderSongList}
+          />
         ) : section === 'artists' ? (
           <div key="artists" className="am-library-split flex h-full overflow-hidden am-panel-enter">
             <div className="w-[clamp(148px,21cqw,224px)] shrink-0 border-r border-[var(--am-border-subtle)] flex flex-col overflow-hidden">

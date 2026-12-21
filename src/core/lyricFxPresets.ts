@@ -1,4 +1,5 @@
 import {
+  findLabEngineByWarpPattern,
   getLabEngineSpec,
   LAB_ENGINE_IDS,
   LAB_ENGINE_SPECS,
@@ -31,11 +32,25 @@ export const CORE_FX_ENGINES = [
   'prismcube',
   'protean',
   'truchet',
+  'rainglass',
+  'chromeorb',
+  'mandelbulb',
+  'synthgrid',
+  'cybercity',
+  'starfield',
 ] as const
 
 export type CoreFxEngine = (typeof CORE_FX_ENGINES)[number]
 
 export type FxEngine = CoreFxEngine | `lab_${string}`
+
+export type LyricFxMode =
+  | 'off'
+  | 'random'
+  | 'random_10s'
+  | `group:${string}`
+  | `group_10s:${string}`
+  | FxEngine
 
 export const ALL_FX_ENGINES: readonly FxEngine[] = [...CORE_FX_ENGINES, ...LAB_ENGINE_IDS]
 
@@ -76,6 +91,12 @@ const CORE_ENGINE_LIST: readonly FxEngineInfo[] = [
   { id: 'prismcube',    label: '无限镜塔',   group: CORE_GROUP, params: [1.05, 2.35, 0.14, 0.98] },
   { id: 'protean',      label: '极幻云渊',   group: CORE_GROUP, params: [0.75, 1.05, 1.45, 0.75] },
   { id: 'truchet',      label: '碎镜回路',   group: CORE_GROUP, params: [3.2, 0.72, 20.0, 0.08] },
+  { id: 'rainglass',    label: '雨夜玻璃',   group: CORE_GROUP, params: [1.0, 1.15, 0.72, 0.58] },
+  { id: 'chromeorb',    label: '液态水银球', group: CORE_GROUP, params: [1.0, 0.85, 1.18, 0.72] },
+  { id: 'mandelbulb',   label: '分形圣殿',   group: CORE_GROUP, params: [1.0, 0.65, 1.08, 0.85] },
+  { id: 'synthgrid',    label: '霓虹山海',   group: CORE_GROUP, params: [1.0, 1.25, 0.92, 0.85] },
+  { id: 'cybercity',    label: '赛博夜城',   group: CORE_GROUP, params: [1.0, 1.12, 0.88, 0.78] },
+  { id: 'starfield',    label: '星际曲速',   group: CORE_GROUP, params: [1.0, 1.32, 0.95, 0.82] },
 ]
 
 const LAB_ENGINE_LIST: readonly FxEngineInfo[] = LAB_ENGINE_SPECS.map((spec) => ({
@@ -114,6 +135,12 @@ const LEGACY_PREFIX_MAP: Readonly<Record<string, CoreFxEngine>> = {
   met: 'metaball',
   mar: 'marble',
   ray: 'rays',
+  rgl: 'rainglass',
+  orb: 'chromeorb',
+  mbd: 'mandelbulb',
+  syn: 'synthgrid',
+  cty: 'cybercity',
+  stf: 'starfield',
   slk: 'silk',
   bok: 'bokeh',
   moi: 'moire',
@@ -128,13 +155,41 @@ const LEGACY_PREFIX_MAP: Readonly<Record<string, CoreFxEngine>> = {
   tru: 'truchet',
 }
 
-export function resolveLegacyFxMode(raw: string | null): 'off' | 'random' | 'random_10s' | FxEngine {
+const FX_GROUP_SET: ReadonlySet<string> = new Set(FX_GROUPS)
+
+export function parseGroupRandomMode(
+  mode: string,
+): { group: string; intervalMs: number | null } | null {
+  if (mode.startsWith('group_10s:')) {
+    const group = mode.slice('group_10s:'.length)
+    return FX_GROUP_SET.has(group) ? { group, intervalMs: 10_000 } : null
+  }
+  if (mode.startsWith('group:')) {
+    const group = mode.slice('group:'.length)
+    return FX_GROUP_SET.has(group) ? { group, intervalMs: null } : null
+  }
+  return null
+}
+
+export function resolveLegacyFxMode(raw: string | null): LyricFxMode {
   if (!raw || raw === 'off') return 'off'
   if (raw === 'random' || raw === 'random_10s') return raw
+  const groupMode = parseGroupRandomMode(raw)
+  if (groupMode) {
+    return groupMode.intervalMs === null
+      ? `group:${groupMode.group}`
+      : `group_10s:${groupMode.group}`
+  }
   if (isConcreteFxId(raw)) return raw
-  if (raw.startsWith('l_')) {
+  if (raw.startsWith('lab_') && raw.length >= 11) {
+    const mapped = findLabEngineByWarpPattern(raw.slice(4, 11))
+    if (mapped) return mapped
+  }
+  if (raw.startsWith('l_') && raw.length >= 9) {
     const candidate = `lab_${raw.slice(2, 13)}`
     if (isConcreteFxId(candidate)) return candidate
+    const mapped = findLabEngineByWarpPattern(raw.slice(2, 9))
+    if (mapped) return mapped
   }
   const trimmed = raw.startsWith('x_') ? raw.slice(2) : raw
   const prefix = trimmed.slice(0, 3)
@@ -166,37 +221,61 @@ const RECENT_BLOCK_COUNT = Math.floor(ALL_FX_ENGINES.length / 2)
 
 /**
  * Picks a random GLSL engine that has not been seen yet.
- * - Strictly avoids every engine in `seenHistory` until all 200 engines have been visited.
- * - Prefers a different warp/group family from `avoidId` so consecutive switches feel distinct.
- * - Once all 200 have been visited, releases only the oldest 100 while keeping the most recent 100 blocked.
+ * - When `group` is specified, draws strictly inside that group and rolls over only that group's history.
+ * - Otherwise draws across all 600 engines, preferring a different warp/group family from `avoidId`.
  */
 export function drawNextUnseenEngine(
   currentHistory: readonly FxEngine[],
   avoidId?: FxEngine | null,
   rand: () => number = Math.random,
+  group?: string | null,
 ): { nextId: FxEngine; seenHistory: FxEngine[] } {
+  const scopeIds =
+    group && FX_GROUP_SET.has(group)
+      ? FX_ENGINE_LIST.filter((e) => e.group === group).map((e) => e.id)
+      : ALL_FX_ENGINES
+  const activeScope = scopeIds.length > 0 ? scopeIds : ALL_FX_ENGINES
+  const isScoped = Boolean(group && FX_GROUP_SET.has(group) && scopeIds.length > 0)
+  const blockCount = isScoped ? Math.floor(activeScope.length / 2) : RECENT_BLOCK_COUNT
+
   let history = normalizeSeenHistory(currentHistory)
   let seenSet = new Set<FxEngine>(history)
-  let pool = ALL_FX_ENGINES.filter((id) => !seenSet.has(id) && id !== avoidId)
+  let pool = activeScope.filter((id) => !seenSet.has(id) && id !== avoidId)
 
   if (pool.length === 0) {
-    // All 200 engines have been visited: retain the most recent 100 as blocked and recycle the oldest 100.
-    const kept = history.slice(-RECENT_BLOCK_COUNT)
-    if (avoidId && isConcreteFxId(avoidId) && !kept.includes(avoidId)) {
-      kept.push(avoidId)
+    if (isScoped) {
+      const scopeSet = new Set<FxEngine>(activeScope)
+      const scopeHistory = history.filter((id) => scopeSet.has(id))
+      const keptScope = scopeHistory.slice(-blockCount)
+      if (avoidId && scopeSet.has(avoidId) && !keptScope.includes(avoidId)) {
+        keptScope.push(avoidId)
+      }
+      const keptScopeSet = new Set<FxEngine>(keptScope)
+      history = history.filter((id) => !scopeSet.has(id) || keptScopeSet.has(id))
+    } else {
+      const kept = history.slice(-blockCount)
+      if (avoidId && isConcreteFxId(avoidId) && !kept.includes(avoidId)) {
+        kept.push(avoidId)
+      }
+      history = kept
     }
-    history = kept
     seenSet = new Set<FxEngine>(history)
-    pool = ALL_FX_ENGINES.filter((id) => !seenSet.has(id) && id !== avoidId)
+    pool = activeScope.filter((id) => !seenSet.has(id) && id !== avoidId)
+    if (pool.length === 0) {
+      pool = activeScope.filter((id) => id !== avoidId)
+    }
+    if (pool.length === 0) {
+      pool = [...activeScope]
+    }
   }
 
-  const avoidGroup = avoidId ? FX_ENGINE_MAP.get(avoidId)?.group : undefined
+  const avoidGroup = !isScoped && avoidId ? FX_ENGINE_MAP.get(avoidId)?.group : undefined
   const diffGroup = avoidGroup
     ? pool.filter((id) => FX_ENGINE_MAP.get(id)?.group !== avoidGroup)
     : []
   const candidates = diffGroup.length > 0 ? diffGroup : pool
   const idx = Math.min(candidates.length - 1, Math.floor(rand() * candidates.length))
-  const nextId = candidates[idx] ?? ALL_FX_ENGINES[0]
+  const nextId = candidates[idx] ?? activeScope[0]
 
   return {
     nextId,
@@ -356,7 +435,13 @@ export function mapCoverPaletteToEngineUniforms(
     engine === 'bokeh' ||
     engine === 'ferro' ||
     engine === 'singularity' ||
-    engine === 'protean'
+    engine === 'protean' ||
+    engine === 'rainglass' ||
+    engine === 'chromeorb' ||
+    engine === 'mandelbulb' ||
+    engine === 'synthgrid' ||
+    engine === 'cybercity' ||
+    engine === 'starfield'
   ) {
     return {
       c0: scaleRgb(p0, 0.10, 0.12),

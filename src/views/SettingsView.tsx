@@ -1119,7 +1119,7 @@ export function SettingsView({
                         歌词背景特效
                       </div>
                       <div className="text-[11.5px] text-[var(--am-text-muted)] mt-0.5">
-                        随机切歌换，10s随机定时换 · 跟随封面取色
+                        可随机全部或按分组随机 · 切歌换 / 每10秒换 · 跟随封面取色与音频律动
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -1143,7 +1143,7 @@ export function SettingsView({
                             : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] border-[var(--am-border-subtle)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
                         }`}
                       >
-                        随机
+                        随机全部
                       </button>
                       <button
                         type="button"
@@ -1154,7 +1154,7 @@ export function SettingsView({
                             : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] border-[var(--am-border-subtle)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
                         }`}
                       >
-                        每10秒随机
+                        全部10秒
                       </button>
                     </div>
                   </div>
@@ -1164,32 +1164,66 @@ export function SettingsView({
                       role="group"
                       aria-label="歌词页 GLSL 渲染引擎列表"
                     >
-                    {FX_GROUPS.map((group) => (
-                      <div key={group} className="space-y-1.5">
-                        <div className="text-[11px] font-medium text-[var(--am-text-faint)]">
-                          {group}
-                        </div>
-                        <div className="flex flex-wrap gap-1.5">
-                          {FX_ENGINE_LIST.filter((e) => e.group === group).map((engine) => {
-                            const active = lyricFxMode === engine.id
-                            return (
+                    {FX_GROUPS.map((group) => {
+                      const groupMode = `group:${group}`
+                      const group10sMode = `group_10s:${group}`
+                      const isGroupRandom = lyricFxMode === groupMode
+                      const isGroup10s = lyricFxMode === group10sMode
+                      return (
+                        <div key={group} className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="text-[11px] font-medium text-[var(--am-text-faint)]">
+                              {group}
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
                               <button
-                                key={engine.id}
                                 type="button"
-                                onClick={() => setLyricFxMode(engine.id)}
-                                className={`h-6 px-2.5 rounded-full text-[11.5px] font-medium border cursor-pointer transition-colors ${
-                                  active
+                                onClick={() => setLyricFxMode(groupMode)}
+                                aria-label={`随机${group}分组`}
+                                className={`h-5 px-2 rounded-full text-[10.5px] font-medium border cursor-pointer transition-colors ${
+                                  isGroupRandom
                                     ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)] border-transparent'
-                                    : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] border-[var(--am-border-subtle)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
+                                    : 'bg-transparent text-[var(--am-text-muted)] border-[var(--am-border-subtle)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
                                 }`}
                               >
-                                {engine.label}
+                                随机
                               </button>
-                            )
-                          })}
+                              <button
+                                type="button"
+                                onClick={() => setLyricFxMode(group10sMode)}
+                                aria-label={`每10秒随机${group}分组`}
+                                className={`h-5 px-2 rounded-full text-[10.5px] font-medium border cursor-pointer transition-colors ${
+                                  isGroup10s
+                                    ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)] border-transparent'
+                                    : 'bg-transparent text-[var(--am-text-muted)] border-[var(--am-border-subtle)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
+                                }`}
+                              >
+                                10s
+                              </button>
+                            </div>
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {FX_ENGINE_LIST.filter((e) => e.group === group).map((engine) => {
+                              const active = lyricFxMode === engine.id
+                              return (
+                                <button
+                                  key={engine.id}
+                                  type="button"
+                                  onClick={() => setLyricFxMode(engine.id)}
+                                  className={`h-6 px-2.5 rounded-full text-[11.5px] font-medium border cursor-pointer transition-colors ${
+                                    active
+                                      ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)] border-transparent'
+                                      : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] border-[var(--am-border-subtle)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
+                                  }`}
+                                >
+                                  {engine.label}
+                                </button>
+                              )
+                            })}
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      )
+                    })}
                     </div>
                   </div>
                 </div>

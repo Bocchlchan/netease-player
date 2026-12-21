@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react'
 import {
   CheckSquare,
-  CopyCheck,
   Download,
   FileDown,
   FolderPlus,
@@ -14,7 +13,6 @@ import {
   Share2,
   Shuffle,
   Trash2,
-  X,
 } from 'lucide-react'
 import {
   getSongArtists,
@@ -24,7 +22,6 @@ import {
   type Song,
 } from '../api/netease'
 import {
-  findDuplicateSongs,
   formatPlaylistExport,
   type PlaylistExportFormat,
 } from '../core/playlistTools'
@@ -76,29 +73,6 @@ export function PlaylistDetailView({
   const [batchMode, setBatchMode] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
   const [showExportMenu, setShowExportMenu] = useState(false)
-  const [showDuplicatesPanel, setShowDuplicatesPanel] = useState(false)
-
-  const duplicateGroups = useMemo(
-    () => findDuplicateSongs(activePlaylist.tracks),
-    [activePlaylist.tracks],
-  )
-  const removableTitleDuplicates = useMemo(() => {
-    const seen = new Set<number>()
-    const list: Song[] = []
-    for (const group of duplicateGroups) {
-      for (const dup of group.duplicates) {
-        if (dup.song.id !== group.original.id && !seen.has(dup.song.id)) {
-          seen.add(dup.song.id)
-          list.push(dup.song)
-        }
-      }
-    }
-    return list
-  }, [duplicateGroups])
-  const hasSameIdDuplicates = useMemo(
-    () => duplicateGroups.some((g) => g.reason === 'id'),
-    [duplicateGroups],
-  )
 
   const handleExportPlaylist = async (format: PlaylistExportFormat) => {
     setShowExportMenu(false)
@@ -365,19 +339,6 @@ export function PlaylistDetailView({
           </div>
           <button
             type="button"
-            disabled={activePlaylist.tracks.length === 0}
-            onClick={() => setShowDuplicatesPanel((v) => !v)}
-            className={`h-8 px-3 rounded-lg inline-flex items-center gap-1.5 text-xs font-medium am-press cursor-pointer border transition disabled:opacity-50 ${
-              showDuplicatesPanel
-                ? 'bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)] border-[rgba(var(--am-accent-rgb),0.3)]'
-                : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] border-[var(--am-border)] hover:text-[var(--am-text-primary)]'
-            }`}
-          >
-            <CopyCheck className="w-3.5 h-3.5" />
-            <span>查重{duplicateGroups.length > 0 ? ` (${duplicateGroups.length})` : ''}</span>
-          </button>
-          <button
-            type="button"
             onClick={() => {
               setBatchMode((v) => !v)
               setSelectedIds(new Set())
@@ -393,75 +354,6 @@ export function PlaylistDetailView({
           </button>
         </div>
       </div>
-
-      {showDuplicatesPanel && (
-        <div className="mb-3 p-3.5 rounded-xl bg-[var(--am-bg-surface)] border border-[var(--am-border)] text-xs space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-semibold text-[var(--am-text-primary)]">
-              {duplicateGroups.length > 0
-                ? `发现 ${duplicateGroups.length} 组疑似重复歌曲`
-                : '当前歌单未发现重复歌曲'}
-            </span>
-            <div className="flex items-center gap-2">
-              {isOwnedPlaylist && removableTitleDuplicates.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onRemoveSongsFromPlaylist(activePlaylist.id, removableTitleDuplicates)
-                  }}
-                  className="h-7 px-2.5 rounded-md bg-rose-500/15 text-rose-500 font-medium inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <Trash2 className="w-3 h-3" />
-                  <span>移除同名多余版本 ({removableTitleDuplicates.length})</span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setShowDuplicatesPanel(false)}
-                aria-label="关闭查重面板"
-                className="text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-          {hasSameIdDuplicates && (
-            <p className="text-[11px] text-[var(--am-text-muted)]">
-              提示：相同歌曲 ID 的重复项受网易云接口限制，删除时会一并移除所有同 ID 项，因此不会一键自动删除。
-            </p>
-          )}
-          {duplicateGroups.length > 0 && (
-            <div className="rounded-lg bg-[var(--am-bg-card)] border border-[var(--am-border-subtle)] overflow-hidden">
-              <div className="max-h-44 overflow-y-auto divide-y divide-[var(--am-border-subtle)] pt-3 pb-6 am-fade-y-tight">
-              {duplicateGroups.map((group) => (
-                <div
-                  key={group.key}
-                  className="px-3 py-2 flex items-center justify-between gap-3"
-                >
-                  <div className="min-w-0 truncate">
-                    <span className="font-medium text-[var(--am-text-primary)]">
-                      {group.original.name}
-                    </span>
-                    <span className="text-[var(--am-text-muted)]">
-                      {' '}
-                      · {getSongArtists(group.original)}
-                    </span>
-                  </div>
-                  <div className="shrink-0 flex items-center gap-1.5">
-                    <span className="px-1.5 py-0.5 rounded bg-[var(--am-bg-surface)] text-[10px] text-[var(--am-text-muted)]">
-                      {group.reason === 'id' ? '相同 ID' : '同名同歌手'}
-                    </span>
-                    <span className="text-[11px] tabular-nums text-[var(--am-text-secondary)]">
-                      重复 {group.duplicates.length} 首
-                    </span>
-                  </div>
-                </div>
-              ))}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
 
       {batchMode && (
         <div className="mb-3 px-3.5 py-2 rounded-xl bg-[var(--am-bg-surface)] border border-[var(--am-border)] flex flex-wrap items-center justify-between gap-2 text-xs">

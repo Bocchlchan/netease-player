@@ -140,10 +140,15 @@
 }
 
 @layer base {
-  /* Integer line boxes keep CJK glyphs vertically centred (avoids 1px upward shift). */
+  /* Integer line boxes keep CJK glyphs vertically centred (also overrides Tailwind's button { font: inherit } reset). */
   *,
   *::before,
-  *::after {
+  *::after,
+  button,
+  input,
+  select,
+  optgroup,
+  textarea {
     line-height: round(nearest, 1.5em, 1px);
   }
 

@@ -739,6 +739,8 @@ export default function App() {
             likedPlaylist={likedPlaylist}
             activePlaylist={activePlaylist}
             recentSongs={displayedRecent.songs}
+            recentPlayTimeMap={displayedRecent.playTimeMap}
+            likedIds={likedIds}
             subAlbums={subAlbums}
             subArtists={subArtists}
             localFilesCount={localFiles.length}

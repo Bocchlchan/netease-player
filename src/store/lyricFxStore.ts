@@ -7,13 +7,13 @@ import {
   isConcreteFxId,
   markEngineSeen,
   normalizeSeenHistory,
+  parseGroupRandomMode,
   resolveLegacyFxMode,
   type FxEngine,
+  type LyricFxMode,
 } from '../core/lyricFxPresets'
 
-export type LyricFxMode = 'off' | 'random' | 'random_10s' | FxEngine
-
-export { ALL_FX_ENGINES, FX_ENGINE_LIST, FX_GROUPS }
+export { ALL_FX_ENGINES, FX_ENGINE_LIST, FX_GROUPS, parseGroupRandomMode, type LyricFxMode }
 
 const STORAGE_KEY = 'netease_player_lyric_fx'
 const SEEN_STORAGE_KEY = 'netease_player_lyric_fx_seen'
@@ -52,14 +52,16 @@ interface LyricFxState {
   mode: LyricFxMode
   seenHistory: FxEngine[]
   lastRandomId: FxEngine | null
+  rollNonce: number
   setMode: (mode: string) => void
-  drawRandomMode: (avoidId?: FxEngine | null) => FxEngine
+  drawRandomMode: (avoidId?: FxEngine | null, group?: string | null) => FxEngine
 }
 
 export const useLyricFxStore = create<LyricFxState>((set, get) => ({
   mode: readStoredMode(),
   seenHistory: readStoredSeenHistory(),
   lastRandomId: null,
+  rollNonce: 0,
   setMode: (mode) => {
     const normalized = resolveLegacyFxMode(mode)
     try {
@@ -71,15 +73,23 @@ export const useLyricFxStore = create<LyricFxState>((set, get) => ({
       const nextHistory = markEngineSeen(get().seenHistory, normalized)
       writeStoredSeenHistory(nextHistory)
       set({ mode: normalized, seenHistory: nextHistory })
+    } else if (
+      normalized === 'random' ||
+      normalized === 'random_10s' ||
+      parseGroupRandomMode(normalized) !== null
+    ) {
+      set({ mode: normalized, rollNonce: get().rollNonce + 1 })
     } else {
       set({ mode: normalized })
     }
   },
-  drawRandomMode: (avoidId) => {
+  drawRandomMode: (avoidId, group) => {
     const { seenHistory, lastRandomId } = get()
     const { nextId, seenHistory: nextHistory } = drawNextUnseenEngine(
       seenHistory,
       avoidId ?? lastRandomId,
+      Math.random,
+      group,
     )
     writeStoredSeenHistory(nextHistory)
     set({ seenHistory: nextHistory, lastRandomId: nextId })
