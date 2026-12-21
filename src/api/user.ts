@@ -10,7 +10,8 @@ import type {
 export async function getLoginQrKey(): Promise<string> {
   const data = await weapiPost<{ code: number; unikey?: string }>(
     '/weapi/login/qrcode/unikey',
-    { type: 1 },
+    { type: 3 },
+    { os: 'pc', appver: '2.10.11.201538' },
   )
   if (!data.unikey) {
     throw new Error('获取登录二维码失败')
@@ -18,11 +19,17 @@ export async function getLoginQrKey(): Promise<string> {
   return data.unikey
 }
 
-export async function checkLoginQr(key: string): Promise<{ code: number; message?: string }> {
-  return weapiPost<{ code: number; message?: string }>('/weapi/login/qrcode/client/login', {
-    key,
-    type: 1,
-  })
+export async function checkLoginQr(
+  key: string,
+): Promise<{ code: number; message?: string; msg?: string }> {
+  return weapiPost<{ code: number; message?: string; msg?: string }>(
+    '/weapi/login/qrcode/client/login',
+    {
+      key,
+      type: 3,
+    },
+    { os: 'pc', appver: '2.10.11.201538' },
+  )
 }
 
 export async function getAccountInfo(): Promise<UserProfile | null> {

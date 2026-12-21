@@ -30,7 +30,7 @@ const { formatPlaylistExport } = await server.ssrLoadModule(
 const { filterSmartPlaylist, loadSmartPlaylists, saveSmartPlaylists, validFilters } =
   await server.ssrLoadModule('/src/core/smartPlaylists.ts')
 const { buildSongUrlParams, getMvSource } = await server.ssrLoadModule('/src/api/catalog.ts')
-const { loginWithCookie } = await server.ssrLoadModule('/src/api/user.ts')
+const { checkLoginQr, getLoginQrKey, loginWithCookie } = await server.ssrLoadModule('/src/api/user.ts')
 const { parseNeteaseSongId } = await server.ssrLoadModule('/src/core/cloudMatch.ts')
 const {
   ALL_FX_ENGINES,
@@ -655,4 +655,25 @@ test('loginWithCookie validates input, checks bridge availability, and verifies 
 
   globalThis.window.electronAPI.importCookie = async () => ({ code: 200, profile: null })
   await assert.rejects(() => loginWithCookie('MUSIC_U=ABCDEFGHIJKLMNOPQRST'), /Cookie 无效或已过期/)
+})
+
+test('desktop QR login uses web protocol type 3 with PC weapi profile', async (t) => {
+  const calls = []
+  globalThis.window = {
+    electronAPI: {
+      neteasePost: async (path, body, customCookies) => {
+        calls.push({ path, body, customCookies })
+        return path.includes('unikey') ? { code: 200, unikey: 'qr-key-1' } : { code: 801 }
+      },
+    },
+  }
+  t.after(() => { delete globalThis.window })
+
+  assert.equal(await getLoginQrKey(), 'qr-key-1')
+  assert.deepEqual(await checkLoginQr('qr-key-1'), { code: 801 })
+  assert.equal(calls.length, 2)
+  assert.equal(calls[0].path, '/weapi/login/qrcode/unikey')
+  assert.deepEqual(calls[0].customCookies, { os: 'pc', appver: '2.10.11.201538' })
+  assert.equal(calls[1].path, '/weapi/login/qrcode/client/login')
+  assert.deepEqual(calls[1].customCookies, { os: 'pc', appver: '2.10.11.201538' })
 })

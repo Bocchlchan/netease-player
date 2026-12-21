@@ -586,6 +586,37 @@ pub async fn netease_open_web_login(app: AppHandle) -> Result<bool, String> {
     Ok(true)
 }
 
+fn persist_qr_cookie_fallback(state: &AppState, api_path: &str, data: &Value) {
+    let base_path = api_path.split('?').next().unwrap_or(api_path);
+    if base_path != "/weapi/login/qrcode/client/login"
+        || data.get("code").and_then(|v| v.as_i64()) != Some(803)
+    {
+        return;
+    }
+    let Some(raw_cookie) = data.get("cookie").and_then(|v| v.as_str()) else {
+        return;
+    };
+    let mut jar = state.cookies.lock().unwrap();
+    if jar.get("MUSIC_U").is_some_and(|v| !v.is_empty()) {
+        return;
+    }
+    if apply_cookie_string_fallback(&mut jar, raw_cookie) {
+        save_cookies_map(&state.data_dir, &jar);
+    }
+}
+
+fn apply_cookie_string_fallback(jar: &mut HashMap<String, String>, raw_cookie: &str) -> bool {
+    let Ok((music, csrf)) = parse_user_cookie_input(raw_cookie) else {
+        return false;
+    };
+    jar.insert("MUSIC_U".into(), music);
+    if let Some(token) = csrf {
+        jar.insert("__csrf".into(), token);
+    }
+    jar.remove("MUSIC_A");
+    true
+}
+
 #[tauri::command]
 pub async fn netease_post(
     state: State<'_, AppState>,
@@ -644,7 +675,9 @@ pub async fn netease_post(
     if !res.status().is_success() {
         return Err(format!("API 请求失败 ({api_path}): {}", res.status()));
     }
-    res.json::<Value>().await.map_err(|e| e.to_string())
+    let data = res.json::<Value>().await.map_err(|e| e.to_string())?;
+    persist_qr_cookie_fallback(&state, &api_path, &data);
+    Ok(data)
 }
 
 pub async fn netease_eapi_post_internal(
@@ -990,6 +1023,22 @@ mod tests {
             extract_login_cookies_from_pairs(&[("MUSIC_U".into(), "short".into())]),
             None
         );
+    }
+
+    #[test]
+    fn applies_qr_body_cookie_fallback_safely() {
+        let token = "A1B2C3D4E5F6G7H8I9J0";
+        let mut jar = HashMap::new();
+        jar.insert("MUSIC_A".into(), "guest".into());
+        assert!(!apply_cookie_string_fallback(&mut jar, "MUSIC_U=short"));
+        assert_eq!(jar.get("MUSIC_A").map(String::as_str), Some("guest"));
+        assert!(apply_cookie_string_fallback(
+            &mut jar,
+            &format!("MUSIC_U={token}; Path=/; __csrf=csrf_99")
+        ));
+        assert_eq!(jar.get("MUSIC_U").map(String::as_str), Some(token));
+        assert_eq!(jar.get("__csrf").map(String::as_str), Some("csrf_99"));
+        assert!(!jar.contains_key("MUSIC_A"));
     }
 }
 
