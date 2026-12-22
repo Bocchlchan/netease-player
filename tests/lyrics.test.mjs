@@ -6,8 +6,10 @@ import {
   parseLrcWithTranslation,
   parseRichLyric,
 } from '../src/core/lyricParser.ts'
+import { loadSimplifiedConverter } from '../src/core/lyricScript.ts'
 import {
   formatDisplaySongName,
+  isMaskedLyricLine,
   mergeUncensoredFromPlainTexts,
   mergeUncensoredLyrics,
   restoreMaskedProfanity,
@@ -222,4 +224,53 @@ test('网易云逐字拆分星号的 YRC 行去码后仍保留逐字时间轴，
 
   assert.equal(formatDisplaySongName('Can A n***a Hit It', true), 'Can A nigga Hit It')
   assert.equal(formatDisplaySongName('Can A n***a Hit It', false), 'Can A n***a Hit It')
+})
+
+test('中文打码歌词支持繁简跨库对齐、合并句精准截取、保留逐字时间轴与中文半打码词形还原', async () => {
+  const toSimplified = await loadSimplifiedConverter()
+  assert.ok(toSimplified)
+
+  // 1. QQ QRC 简体逐字 + 空格打码 对齐 繁体合并行外部词源（关于小熊）
+  const qrc =
+    '[51703,1229]他(51703,143)看(51846,150)着(51996,144)他(52140,173)们(52313,177)打(52490,261)闹(52751,181)\n' +
+    '[54561,939]看(54561,133)过(54694,134)他(54828,138)们 (54966,160)**(55126,374)\n' +
+    '[55758,1048]看(55758,117)过(55875,153)女(56028,140)孩(56168,206)抽(56374,282)搐(56656,150)'
+  const origQrc = parseRichLyric(qrc, 'qrc')
+  const extTrad = parseLrcWithTranslation(
+    '[00:51.16] 他看著他們打鬧 有時被丟來丟去\n' +
+      '[00:54.28] 看過他們打砲 看過女孩抽搐',
+  )
+  const merged = mergeUncensoredLyrics(origQrc, extTrad, { normalizeScript: toSimplified })
+  assert.equal(merged.restoredCount, 1)
+  assert.equal(merged.lyrics[1].text, '看过他们打砲')
+  assert.deepEqual(
+    merged.lyrics[1].words?.map((w) => w.text),
+    ['看', '过', '他', '们', '打砲'],
+  )
+
+  // 2. 纯文本繁简对齐时保留原句简体用字（贫民百万歌星）
+  const plainMerged = mergeUncensoredFromPlainTexts(
+    [{ time: 75.6, text: '我也是******* 我很俗气 我也想要Rich' }],
+    ['我也是Bitches 我很俗氣 我也想要Rich'],
+    { normalizeScript: toSimplified },
+  )
+  assert.equal(plainMerged.restoredCount, 1)
+  assert.equal(plainMerged.lyrics[0].text, '我也是Bitches 我很俗气 我也想要Rich')
+
+  // 3. 中文单星号半打码识别与无歧义词形还原（不误伤双星号和算式）
+  assert.equal(isMaskedLyricLine('这是犯傻* 穷人在欺负穷人'), true)
+  assert.equal(isMaskedLyricLine('挣钱的人能让女人帮他 * * *'), true)
+  const cnDict = restoreMaskedProfanity([
+    { time: 10, text: '车里的人在喊 你他*挤什么挤' },
+    { time: 12, text: '这是犯傻* 穷人在欺负穷人' },
+    { time: 14, text: '因为**都给了医生' },
+    { time: 16, text: '钱才是他**' },
+    { time: 18, text: '二*二等于四' },
+  ])
+  assert.equal(cnDict.restoredCount, 2)
+  assert.equal(cnDict.lyrics[0].text, '车里的人在喊 你他妈挤什么挤')
+  assert.equal(cnDict.lyrics[1].text, '这是犯傻逼 穷人在欺负穷人')
+  assert.equal(cnDict.lyrics[2].text, '因为**都给了医生')
+  assert.equal(cnDict.lyrics[3].text, '钱才是他**')
+  assert.equal(cnDict.lyrics[4].text, '二*二等于四')
 })

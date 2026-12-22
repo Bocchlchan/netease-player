@@ -8,6 +8,7 @@ import {
   type LyricScrapeNotifyMode,
   type LyricScrapeResult,
 } from '../../core/lyricScraper'
+import { hasHanChars, loadSimplifiedConverter } from '../../core/lyricScript'
 import {
   needsLyricTranslation,
   translateLinesWithBing,
@@ -280,17 +281,25 @@ export function createLyricSession(set: PlayerSet, get: PlayerGet) {
         const usedSources = new Set<string>()
 
         if (baseLyrics.some((line) => isMaskedLyricLine(line.text))) {
-          const { matches, plainTexts } = await fetchExternalUncensorData(targetSong, st.duration, {
-            amll: st.lyricScrapeSources.amll,
-            qq: st.lyricScrapeSources.qq,
-            kugou: st.lyricScrapeSources.kugou,
-            kuwo: st.lyricScrapeSources.kuwo,
-            lrclib: st.lyricScrapeSources.lrclib,
-          })
+          const needsCjkScriptNorm = baseLyrics.some(
+            (line) => isMaskedLyricLine(line.text) && hasHanChars(line.text),
+          )
+          const [uncensorData, toSimplified] = await Promise.all([
+            fetchExternalUncensorData(targetSong, st.duration, {
+              amll: st.lyricScrapeSources.amll,
+              qq: st.lyricScrapeSources.qq,
+              kugou: st.lyricScrapeSources.kugou,
+              kuwo: st.lyricScrapeSources.kuwo,
+              lrclib: st.lyricScrapeSources.lrclib,
+            }),
+            needsCjkScriptNorm ? loadSimplifiedConverter() : Promise.resolve(null),
+          ])
+          const { matches, plainTexts } = uncensorData
           if (!isCurrent()) return false
+          const mergeOpts = toSimplified ? { normalizeScript: toSimplified } : undefined
           for (const match of matches) {
             if (!merged.some((line) => isMaskedLyricLine(line.text))) break
-            const res = mergeUncensoredLyrics(merged, match.result.lyrics)
+            const res = mergeUncensoredLyrics(merged, match.result.lyrics, mergeOpts)
             if (res.restoredCount > 0) {
               merged = res.lyrics
               totalTextRestored += res.restoredCount
@@ -298,7 +307,7 @@ export function createLyricSession(set: PlayerSet, get: PlayerGet) {
             }
           }
           if (merged.some((line) => isMaskedLyricLine(line.text)) && plainTexts.length > 0) {
-            const plainRes = mergeUncensoredFromPlainTexts(merged, plainTexts)
+            const plainRes = mergeUncensoredFromPlainTexts(merged, plainTexts, mergeOpts)
             if (plainRes.restoredCount > 0) {
               merged = plainRes.lyrics
               totalTextRestored += plainRes.restoredCount

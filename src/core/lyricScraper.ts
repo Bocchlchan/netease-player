@@ -14,6 +14,11 @@ import {
   type LyricFormat,
   type LyricLine,
 } from './lyricParser'
+import {
+  hasHanChars,
+  loadSimplifiedConverter,
+  loadTraditionalConverter,
+} from './lyricScript'
 import { restoreMaskedText } from './lyricUncensor'
 
 export type LyricScrapeSourceId = 'local' | 'amll' | 'netease' | 'qq' | 'kugou' | 'kuwo' | 'lrclib'
@@ -164,13 +169,36 @@ function buildTrackQueryPlan(song: Song): {
   }
 }
 
-function normalizeComparable(raw: string): string {
-  return raw
+function normalizeComparable(raw: string, normalizeScript?: (text: string) => string): string {
+  const scripted = normalizeScript ? normalizeScript(raw) : raw
+  return scripted
     .normalize('NFKC')
     .toLowerCase()
     .replace(/[^\p{L}\p{N}\s]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim()
+}
+
+async function loadScriptHelpers(
+  title: string,
+  artist: string,
+): Promise<{
+  toSimplified?: (text: string) => string
+  tradTitle: string
+  tradArtist: string
+}> {
+  if (!hasHanChars(title) && !hasHanChars(artist)) {
+    return { tradTitle: title, tradArtist: artist }
+  }
+  const [toSimplified, toTraditional] = await Promise.all([
+    loadSimplifiedConverter(),
+    loadTraditionalConverter(),
+  ])
+  return {
+    toSimplified: toSimplified ?? undefined,
+    tradTitle: toTraditional ? toTraditional(title) : title,
+    tradArtist: toTraditional ? toTraditional(artist) : artist,
+  }
 }
 
 function getBigrams(text: string): Set<string> {
@@ -199,14 +227,18 @@ function diceSimilarity(a: string, b: string): number {
   return (2 * overlap) / (sa.size + sb.size)
 }
 
-function computeTitleScore(targetRaw: string, candRaw: string): number {
-  const normT = normalizeComparable(restoreMaskedText(targetRaw))
-  const normC = normalizeComparable(restoreMaskedText(candRaw))
+function computeTitleScore(
+  targetRaw: string,
+  candRaw: string,
+  normalizeScript?: (text: string) => string,
+): number {
+  const normT = normalizeComparable(restoreMaskedText(targetRaw), normalizeScript)
+  const normC = normalizeComparable(restoreMaskedText(candRaw), normalizeScript)
   if (!normT || !normC) return 0
   if (normT === normC) return 56
 
-  const coreT = normalizeComparable(targetRaw.replace(ANY_BRACKET_RE, ' '))
-  const coreC = normalizeComparable(candRaw.replace(ANY_BRACKET_RE, ' '))
+  const coreT = normalizeComparable(restoreMaskedText(targetRaw).replace(ANY_BRACKET_RE, ' '), normalizeScript)
+  const coreC = normalizeComparable(restoreMaskedText(candRaw).replace(ANY_BRACKET_RE, ' '), normalizeScript)
   if (coreT && coreC && coreT === coreC) return 46
 
   const sim = Math.max(diceSimilarity(normT, normC), coreT && coreC ? diceSimilarity(coreT, coreC) : 0)
@@ -222,11 +254,14 @@ function computeTitleScore(targetRaw: string, candRaw: string): number {
   return 0
 }
 
-function splitArtistTokens(rawList: string[]): string[] {
+function splitArtistTokens(
+  rawList: string[],
+  normalizeScript?: (text: string) => string,
+): string[] {
   const out: string[] = []
   for (const entry of rawList) {
     for (const part of entry.split(/[/,&、;×x]|(?:\s+(?:feat\.?|ft\.?|with)\s+)/i)) {
-      const cleaned = normalizeComparable(part)
+      const cleaned = normalizeComparable(part, normalizeScript)
       if (cleaned && !isPlaceholderArtist(cleaned)) {
         out.push(cleaned)
       }
@@ -235,10 +270,14 @@ function splitArtistTokens(rawList: string[]): string[] {
   return Array.from(new Set(out))
 }
 
-function computeArtistScore(targetArtists: string[], candArtists: string[]): number {
-  const targetTokens = splitArtistTokens(targetArtists)
+function computeArtistScore(
+  targetArtists: string[],
+  candArtists: string[],
+  normalizeScript?: (text: string) => string,
+): number {
+  const targetTokens = splitArtistTokens(targetArtists, normalizeScript)
   if (targetTokens.length === 0) return 0
-  const candTokens = splitArtistTokens(candArtists)
+  const candTokens = splitArtistTokens(candArtists, normalizeScript)
   if (candTokens.length === 0) return -10
 
   for (const t of targetTokens) {
@@ -272,14 +311,15 @@ function scorePair(
   candTitle: string,
   candArtists: string[],
   candDurSec: number,
+  normalizeScript?: (text: string) => string,
 ): number {
   if (!INSTRUMENTAL_RE.test(targetTitle) && INSTRUMENTAL_RE.test(candTitle)) {
     return -100
   }
-  const titleScore = computeTitleScore(targetTitle, candTitle)
+  const titleScore = computeTitleScore(targetTitle, candTitle, normalizeScript)
   if (titleScore < 26) return -100
 
-  const artistScore = computeArtistScore(targetArtists, candArtists)
+  const artistScore = computeArtistScore(targetArtists, candArtists, normalizeScript)
   const durationScore = computeDurationScore(targetDurSec, candDurSec)
   const exactTitleAndDuration =
     titleScore >= 46 && targetDurSec > 0 && candDurSec > 0 && Math.abs(targetDurSec - candDurSec) <= 3
@@ -297,10 +337,19 @@ function scoreAgainstHypotheses(
   candTitle: string,
   candArtists: string[],
   candDurSec: number,
+  normalizeScript?: (text: string) => string,
 ): number {
   let best = -100
   for (const h of hypotheses) {
-    const score = scorePair(h.title, h.artists, targetDurSec, candTitle, candArtists, candDurSec)
+    const score = scorePair(
+      h.title,
+      h.artists,
+      targetDurSec,
+      candTitle,
+      candArtists,
+      candDurSec,
+      normalizeScript,
+    )
     if (score > -100) {
       best = Math.max(best, score + h.bias)
     }
@@ -503,6 +552,7 @@ function evaluateExternalCandidates(
   queryPlan: ReturnType<typeof buildTrackQueryPlan>,
   durationSec: number,
   trustedNeteaseId = 0,
+  normalizeScript?: (text: string) => string,
 ): ExternalLyricMatch[] {
   const matches: ExternalLyricMatch[] = []
   for (const cand of list) {
@@ -517,6 +567,7 @@ function evaluateExternalCandidates(
           cand.title,
           candArtists,
           cand.durationSec,
+          normalizeScript,
         )
     if (baseScore < 52) continue
     const parsed = parseRichLyric(
@@ -557,6 +608,20 @@ export async function fetchExternalLyricCandidates(
   return fetchExternalMatchesByPlan(queryPlan, effectiveDurSec, sources, neteaseId)
 }
 
+function dedupeExternalCandidates(
+  list: ExternalLyricCandidatePayload[],
+): ExternalLyricCandidatePayload[] {
+  const seen = new Set<string>()
+  const out: ExternalLyricCandidatePayload[] = []
+  for (const item of list) {
+    const key = `${item.source}|${item.format ?? ''}|${item.title}|${item.artist}|${item.lrc.length}|${item.lrc.slice(0, 48)}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(item)
+  }
+  return out
+}
+
 export async function fetchExternalUncensorData(
   song: Song,
   durationSec: number,
@@ -569,26 +634,49 @@ export async function fetchExternalUncensorData(
       ? Math.round(getSongDurationMs(song) / 1000)
       : Math.round(durationSec)
   const neteaseId = song.id > 0 ? song.id : song.neteaseId && song.neteaseId > 0 ? song.neteaseId : 0
+  const { toSimplified, tradTitle, tradArtist } = await loadScriptHelpers(
+    queryPlan.searchTitle,
+    queryPlan.searchArtist,
+  )
+  const hasTradVariant =
+    sources.lrclib && (tradTitle !== queryPlan.searchTitle || tradArtist !== queryPlan.searchArtist)
   const rawList: ExternalLyricCandidatePayload[] = []
 
   if (window.electronAPI?.scrapeExternalLyric) {
-    const res = await window.electronAPI
-      .scrapeExternalLyric({
-        title: queryPlan.searchTitle,
-        artist: queryPlan.searchArtist,
-        durationSec: effectiveDurSec,
-        neteaseId: neteaseId > 0 ? neteaseId : undefined,
-        includePlain: true,
-        sources: {
-          amll: sources.amll,
-          qq: sources.qq,
-          kugou: sources.kugou,
-          kuwo: sources.kuwo,
-          lrclib: sources.lrclib,
-        },
-      })
-      .catch(() => ({ ok: false, candidates: [] as ExternalLyricCandidatePayload[] }))
-    if (Array.isArray(res?.candidates)) rawList.push(...res.candidates)
+    const tasks: Array<Promise<{ ok: boolean; candidates: ExternalLyricCandidatePayload[] }>> = [
+      window.electronAPI
+        .scrapeExternalLyric({
+          title: queryPlan.searchTitle,
+          artist: queryPlan.searchArtist,
+          durationSec: effectiveDurSec,
+          neteaseId: neteaseId > 0 ? neteaseId : undefined,
+          includePlain: true,
+          sources: {
+            amll: sources.amll,
+            qq: sources.qq,
+            kugou: sources.kugou,
+            kuwo: sources.kuwo,
+            lrclib: sources.lrclib,
+          },
+        })
+        .catch(() => ({ ok: false, candidates: [] as ExternalLyricCandidatePayload[] })),
+    ]
+    if (hasTradVariant) {
+      tasks.push(
+        window.electronAPI
+          .scrapeExternalLyric({
+            title: tradTitle,
+            artist: tradArtist,
+            durationSec: effectiveDurSec,
+            includePlain: true,
+            sources: { amll: false, qq: false, kugou: false, kuwo: false, lrclib: true },
+          })
+          .catch(() => ({ ok: false, candidates: [] as ExternalLyricCandidatePayload[] })),
+      )
+    }
+    for (const res of await Promise.all(tasks)) {
+      if (Array.isArray(res?.candidates)) rawList.push(...res.candidates)
+    }
   } else {
     const tasks: Array<Promise<ExternalLyricCandidatePayload[]>> = []
     if (sources.amll && neteaseId > 0) {
@@ -596,12 +684,22 @@ export async function fetchExternalUncensorData(
     }
     if (sources.lrclib) {
       tasks.push(fallbackWebLrclib(queryPlan.searchTitle, queryPlan.searchArtist, true))
+      if (hasTradVariant) {
+        tasks.push(fallbackWebLrclib(tradTitle, tradArtist, true))
+      }
     }
     rawList.push(...(await Promise.all(tasks)).flat())
   }
 
-  const matches = evaluateExternalCandidates(rawList, queryPlan, effectiveDurSec, neteaseId)
-  const plainTexts = rawList
+  const deduped = dedupeExternalCandidates(rawList)
+  const matches = evaluateExternalCandidates(
+    deduped,
+    queryPlan,
+    effectiveDurSec,
+    neteaseId,
+    toSimplified,
+  )
+  const plainTexts = deduped
     .filter((c) => {
       if (c.format !== 'plain' || !c.lrc.trim()) return false
       const score = scoreAgainstHypotheses(
@@ -610,6 +708,7 @@ export async function fetchExternalUncensorData(
         c.title,
         c.artist ? [c.artist] : [],
         c.durationSec,
+        toSimplified,
       )
       return score >= 52
     })
@@ -631,6 +730,12 @@ async function fetchExternalMatchesByPlan(
     kuwo: sources.kuwo,
     lrclib: sources.lrclib,
   }
+  const { toSimplified, tradTitle, tradArtist } = await loadScriptHelpers(
+    queryPlan.searchTitle,
+    queryPlan.searchArtist,
+  )
+  const hasTradVariant =
+    sources.lrclib && (tradTitle !== queryPlan.searchTitle || tradArtist !== queryPlan.searchArtist)
 
   if (window.electronAPI?.scrapeExternalLyric) {
     const res = await window.electronAPI
@@ -647,7 +752,29 @@ async function fetchExternalMatchesByPlan(
       queryPlan,
       durationSec,
       neteaseId,
+      toSimplified,
     )
+
+    const extras: ExternalLyricMatch[] = []
+    if ((primary.length === 0 || primary[0].score < 66) && hasTradVariant) {
+      const tradRes = await window.electronAPI
+        .scrapeExternalLyric({
+          title: tradTitle,
+          artist: tradArtist,
+          durationSec,
+          sources: { amll: false, qq: false, kugou: false, kuwo: false, lrclib: true },
+        })
+        .catch(() => ({ ok: false, candidates: [] as ExternalLyricCandidatePayload[] }))
+      extras.push(
+        ...evaluateExternalCandidates(
+          Array.isArray(tradRes?.candidates) ? tradRes.candidates : [],
+          queryPlan,
+          durationSec,
+          0,
+          toSimplified,
+        ),
+      )
+    }
 
     if (
       (primary.length === 0 || primary[0].score < 66) &&
@@ -662,15 +789,17 @@ async function fetchExternalMatchesByPlan(
           sources: { ...extSources, amll: false },
         })
         .catch(() => ({ ok: false, candidates: [] as ExternalLyricCandidatePayload[] }))
-      const swapped = evaluateExternalCandidates(
-        Array.isArray(swappedRes?.candidates) ? swappedRes.candidates : [],
-        queryPlan,
-        durationSec,
-        0,
+      extras.push(
+        ...evaluateExternalCandidates(
+          Array.isArray(swappedRes?.candidates) ? swappedRes.candidates : [],
+          queryPlan,
+          durationSec,
+          0,
+          toSimplified,
+        ),
       )
-      return [...primary, ...swapped].sort((a, b) => b.score - a.score)
     }
-    return primary
+    return extras.length > 0 ? [...primary, ...extras].sort((a, b) => b.score - a.score) : primary
   }
 
   const tasks: Array<Promise<ExternalLyricCandidatePayload[]>> = []
@@ -679,10 +808,13 @@ async function fetchExternalMatchesByPlan(
   }
   if (sources.lrclib) {
     tasks.push(fallbackWebLrclib(queryPlan.searchTitle, queryPlan.searchArtist))
+    if (hasTradVariant) {
+      tasks.push(fallbackWebLrclib(tradTitle, tradArtist))
+    }
   }
   if (tasks.length === 0) return []
-  const chunks = (await Promise.all(tasks)).flat()
-  const primary = evaluateExternalCandidates(chunks, queryPlan, durationSec, neteaseId)
+  const chunks = dedupeExternalCandidates((await Promise.all(tasks)).flat())
+  const primary = evaluateExternalCandidates(chunks, queryPlan, durationSec, neteaseId, toSimplified)
   if (
     primary.length === 0 &&
     sources.lrclib &&
@@ -693,7 +825,7 @@ async function fetchExternalMatchesByPlan(
       queryPlan.swappedSearchTitle,
       queryPlan.swappedSearchArtist,
     )
-    return evaluateExternalCandidates(swappedCands, queryPlan, durationSec, 0)
+    return evaluateExternalCandidates(swappedCands, queryPlan, durationSec, 0, toSimplified)
   }
   return primary
 }

@@ -4,6 +4,12 @@ export type TextConverter = (text: string) => string
 
 let cachedConverter: TextConverter | null = null
 let loadingPromise: Promise<TextConverter | null> | null = null
+let cachedSimplifiedConverter: TextConverter | null = null
+let loadingSimplifiedPromise: Promise<TextConverter | null> | null = null
+
+export function hasHanChars(text: string): boolean {
+  return /[\u3400-\u9fff\uf900-\ufaff]/.test(text)
+}
 
 export function loadTraditionalConverter(): Promise<TextConverter | null> {
   if (cachedConverter) return Promise.resolve(cachedConverter)
@@ -20,6 +26,23 @@ export function loadTraditionalConverter(): Promise<TextConverter | null> {
       })
   }
   return loadingPromise
+}
+
+export function loadSimplifiedConverter(): Promise<TextConverter | null> {
+  if (cachedSimplifiedConverter) return Promise.resolve(cachedSimplifiedConverter)
+  if (!loadingSimplifiedPromise) {
+    loadingSimplifiedPromise = import('opencc-js/t2cn')
+      .then(({ Converter }) => {
+        const fn = Converter({ from: 't', to: 'cn' })
+        cachedSimplifiedConverter = fn
+        return fn
+      })
+      .catch(() => {
+        loadingSimplifiedPromise = null
+        return null
+      })
+  }
+  return loadingSimplifiedPromise
 }
 
 export function convertLyricText(
