@@ -1,6 +1,6 @@
 [package]
 name = "ctunes"
-version = "2.0.15"
+version = "2.0.16"
 description = "iTunes 风格网易云音乐桌面播放器"
 authors = ["Bocchichan"]
 license = "MIT"
