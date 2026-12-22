@@ -21,8 +21,10 @@ import {
   type Song,
 } from '../api/netease'
 import { scheduleLookaheadPrefetch } from '../core/imageLoader'
+import { formatDisplaySongName } from '../core/lyricUncensor'
 import { copyTextWithToast, openActionMenu, type ContextMenuEntry } from '../store/contextMenuStore'
 import { useListenTogetherStore } from '../store/listenTogetherStore'
+import { usePlayerStore } from '../store/playerStore'
 import { SmoothImage } from './SmoothImage'
 
 function formatDurationMs(ms: number): string {
@@ -130,6 +132,7 @@ export function SongTable({
   const ltInRoom = useListenTogetherStore((s) => s.inRoom)
   const ltRoomMode = useListenTogetherStore((s) => s.roomMode)
   const ltPushSong = useListenTogetherStore((s) => s.pushSong)
+  const autoUncensorLyricEnabled = usePlayerStore((s) => s.autoUncensorLyricEnabled)
 
   const currentSongIndex = useMemo(
     () => (currentSongId ? songs.findIndex((s) => s.id === currentSongId) : -1),
@@ -546,14 +549,16 @@ export function SongTable({
               </span>
               <SmoothImage
                 src={thumb}
-                alt={song.name}
+                alt={formatDisplaySongName(song.name, autoUncensorLyricEnabled)}
                 thumbSize={96}
                 wrapperClassName="am-song-cover w-10 h-10 rounded-md ring-1 ring-[var(--am-border)]"
                 className="w-full h-full object-cover"
               />
               <div className="min-w-0">
                 <div className="text-[13px] font-medium truncate flex items-center gap-1.5">
-                  <span className="truncate">{song.name}</span>
+                  <span className="truncate">
+                    {formatDisplaySongName(song.name, autoUncensorLyricEnabled)}
+                  </span>
                   {onOpenMv && (song.mv ?? song.mvid ?? 0) > 0 && (
                     <button
                       type="button"

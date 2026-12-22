@@ -1683,7 +1683,7 @@ export function SettingsView({
                 />
                 <SettingRow
                   title="歌词去码还原"
-                  description="还原原文与译文里的 ***"
+                  description="还原歌名、原文与译文里的 ***"
                   control={
                     <Switch
                       checked={autoUncensorLyricEnabled}

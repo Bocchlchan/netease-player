@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { getSongArtists, getSongCover } from '../api/netease'
 import { findActiveLyricIndex, normalizeLyricSpaces } from '../core/lyricParser'
 import { convertLyricText, convertLyricWords, useTraditionalConverter } from '../core/lyricScript'
+import { formatDisplaySongName } from '../core/lyricUncensor'
 import { usePlayerStore } from '../store/playerStore'
 import { useWasapiPlayback } from '../store/audioPrefsStore'
 import { showToastMessage } from '../store/toastStore'
@@ -9,6 +10,7 @@ import { showToastMessage } from '../store/toastStore'
 export function useDesktopIntegration() {
   const currentSong = usePlayerStore((s) => s.currentSong)
   const isPlaying = usePlayerStore((s) => s.isPlaying)
+  const autoUncensorLyricEnabled = usePlayerStore((s) => s.autoUncensorLyricEnabled)
   const traditionalLyrics = usePlayerStore((s) => s.traditionalLyrics)
   const tradConverter = useTraditionalConverter(traditionalLyrics)
   const isWasapi = useWasapiPlayback()
@@ -22,10 +24,12 @@ export function useDesktopIntegration() {
   const [desktopLyricOpen, setDesktopLyricOpen] = useState(false)
 
   useEffect(() => {
-    const title = currentSong ? currentSong.name : 'cTunes'
+    const title = currentSong
+      ? formatDisplaySongName(currentSong.name, autoUncensorLyricEnabled)
+      : 'cTunes'
     const artist = currentSong ? getSongArtists(currentSong) : ''
     window.electronAPI?.syncPlaybackState?.({ title, artist, isPlaying })
-  }, [currentSong, isPlaying])
+  }, [currentSong, isPlaying, autoUncensorLyricEnabled])
 
   // Listen outside React so each audio tick doesn't re-render the entire app.
   useEffect(() => {
@@ -151,7 +155,7 @@ export function useDesktopIntegration() {
     if (currentSong) {
       const cover = getSongCover(currentSong, '500y500')
       ms.metadata = new MediaMetadata({
-        title: currentSong.name,
+        title: formatDisplaySongName(currentSong.name, autoUncensorLyricEnabled),
         artist: getSongArtists(currentSong),
         album: currentSong.al?.name ?? currentSong.album?.name ?? '',
         artwork: cover ? [{ src: cover, sizes: '500x500', type: 'image/jpeg' }] : [],
@@ -160,7 +164,7 @@ export function useDesktopIntegration() {
       ms.metadata = null
     }
     ms.playbackState = isPlaying ? 'playing' : currentSong ? 'paused' : 'none'
-  }, [currentSong, isPlaying])
+  }, [currentSong, isPlaying, autoUncensorLyricEnabled])
 
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return

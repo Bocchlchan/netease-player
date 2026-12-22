@@ -21,6 +21,7 @@ import {
 import { getSongArtistList, getSongChorus, getSongCover, QUALITY_OPTIONS, type Song } from '../api/netease'
 import { formatAudioInfo } from '../core/audioInfo'
 import { notifyAudioClockSeek } from '../core/audioReactive'
+import { formatDisplaySongName } from '../core/lyricUncensor'
 import { useAudioEngine } from '../hooks/useAudioEngine'
 import { useAnimatedPresence } from '../hooks/useAnimatedPresence'
 import { useHifiOutput } from '../store/audioPrefsStore'
@@ -178,6 +179,10 @@ export function PlayerBar({
   }, [showQualityMenu])
 
   const currentSong = usePlayerStore((s) => s.currentSong)
+  const autoUncensorLyricEnabled = usePlayerStore((s) => s.autoUncensorLyricEnabled)
+  const displaySongName = currentSong
+    ? formatDisplaySongName(currentSong.name, autoUncensorLyricEnabled)
+    : 'cTunes'
   const isPlaying = usePlayerStore((s) => s.isPlaying)
   const isLoadingUrl = usePlayerStore((s) => s.isLoadingUrl)
   const volume = usePlayerStore((s) => s.volume)
@@ -525,7 +530,7 @@ export function PlayerBar({
             }}
             className="text-[12px] leading-tight font-medium text-[var(--am-text-primary)] truncate max-w-full"
           >
-            {currentSong ? currentSong.name : 'cTunes'}
+            {displaySongName}
           </div>
           {currentSong && (
             <div className="w-full min-w-0 overflow-hidden text-[10px] leading-tight text-[var(--am-text-muted)] text-center">

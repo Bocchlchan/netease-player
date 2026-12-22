@@ -7,6 +7,7 @@ import {
   parseRichLyric,
 } from '../src/core/lyricParser.ts'
 import {
+  formatDisplaySongName,
   mergeUncensoredFromPlainTexts,
   mergeUncensoredLyrics,
   restoreMaskedProfanity,
@@ -197,4 +198,28 @@ test('网易云 YRC 与 LRC 存在 >450ms 偏移时仍按原文对齐并保留�
     parsed.map((line) => line.translation),
     ['为我扭动', '我们见过吗？你确定不欠我一次？', '去他妈的 你不喜欢是吧？'],
   )
+})
+
+test('网易云逐字拆分星号的 YRC 行去码后仍保留逐字时间轴，并支持歌名去码显示', () => {
+  const yrc =
+    "[15570,1830](15570,60,0)F(15630,0,0)*(15630,0,0)*(15630,0,0)*(15630,0,0)*(15630,0,0)*(15630,0,0)' (15630,120,0)them (15750,300,0)hoes\n" +
+    '[27240,2070](27240,60,0)F(27300,0,0)*(27300,0,0)*(27300,0,0)* (27300,30,0)a (27330,60,0)n(27390,0,0)*(27390,0,0)*(27390,0,0)*(27390,0,0)* (27390,90,0)b(27480,160,0)*(27640,160,0)*(27800,160,0)*(27960,160,0)*'
+  const parsed = parseLrcWithTranslation('', '', '', yrc)
+  const fromPlain = mergeUncensoredFromPlainTexts(parsed, ['Fuck a nigga bitch'])
+  const final = restoreMaskedProfanity(fromPlain.lyrics).lyrics
+
+  assert.equal(final[0].text, "Fuckin' them hoes")
+  assert.equal(final[0].words?.length, 3)
+  assert.equal(final[0].words?.[0].text, "Fuckin' ")
+  assert.equal(final[0].words?.[0].start, 15.57)
+
+  assert.equal(final[1].text, 'Fuck a nigga bitch')
+  assert.equal(final[1].words?.length, 4)
+  assert.deepEqual(
+    final[1].words?.map((w) => w.text),
+    ['Fuck ', 'a ', 'nigga ', 'bitch'],
+  )
+
+  assert.equal(formatDisplaySongName('Can A n***a Hit It', true), 'Can A nigga Hit It')
+  assert.equal(formatDisplaySongName('Can A n***a Hit It', false), 'Can A n***a Hit It')
 })

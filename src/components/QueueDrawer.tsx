@@ -18,6 +18,7 @@ import {
   type UserProfile,
 } from '../api/netease'
 import { scheduleLookaheadPrefetch } from '../core/imageLoader'
+import { formatDisplaySongName } from '../core/lyricUncensor'
 import { useWasapiPlayback } from '../store/audioPrefsStore'
 import { openCopyMenu } from '../store/contextMenuStore'
 import { usePlayerStore } from '../store/playerStore'
@@ -56,6 +57,7 @@ export function QueueDrawer({
   const queue = usePlayerStore((s) => s.queue)
   const currentIndex = usePlayerStore((s) => s.currentIndex)
   const currentSong = usePlayerStore((s) => s.currentSong)
+  const autoUncensorLyricEnabled = usePlayerStore((s) => s.autoUncensorLyricEnabled)
   const isPlaying = usePlayerStore((s) => s.isPlaying)
   const isHeartbeatMode = usePlayerStore((s) => s.isHeartbeatMode)
   const automixEnabled = usePlayerStore((s) => s.automixEnabled)
@@ -530,25 +532,26 @@ export function QueueDrawer({
 
                       <div className="flex-1 min-w-0">
                         <div
-                          onContextMenu={(e) =>
+                          onContextMenu={(e) => {
+                            const displayName = formatDisplaySongName(song.name, autoUncensorLyricEnabled)
                             openCopyMenu(e, [
-                              { label: '复制歌名', value: song.name, toastLabel: '歌名' },
+                              { label: '复制歌名', value: displayName, toastLabel: '歌名' },
                               ...(artists
                                 ? [
                                     {
                                       label: '复制歌名 - 歌手',
-                                      value: `${song.name} - ${artists}`,
+                                      value: `${displayName} - ${artists}`,
                                       toastLabel: '歌曲信息',
                                     },
                                   ]
                                 : []),
                             ])
-                          }
+                          }}
                           className={`text-[13px] font-medium truncate ${
                             isActive ? 'text-[var(--am-accent)]' : 'text-[var(--am-text-primary)]'
                           }`}
                         >
-                          {song.name}
+                          {formatDisplaySongName(song.name, autoUncensorLyricEnabled)}
                         </div>
                         <div
                           onContextMenu={(e) => {

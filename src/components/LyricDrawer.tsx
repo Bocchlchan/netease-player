@@ -13,6 +13,7 @@ import { getLiveAudioPlaybackTime, notifyAudioClockSeek } from '../core/audioRea
 import { findActiveLyricIndex, isWordSyncedLyrics, normalizeLyricSpaces } from '../core/lyricParser'
 import { convertLyricText, convertLyricWords, useTraditionalConverter } from '../core/lyricScript'
 import { needsLyricTranslation } from '../core/lyricTranslator'
+import { formatDisplaySongName } from '../core/lyricUncensor'
 import { copyTextWithToast, openActionMenu, openCopyMenu } from '../store/contextMenuStore'
 import { useLyricFxStore, type LyricFxMode } from '../store/lyricFxStore'
 import { usePlayerStore } from '../store/playerStore'
@@ -90,6 +91,7 @@ export function LyricDrawer({
   const songChorus = usePlayerStore((s) => s.songChorus)
   const showTranslation = usePlayerStore((s) => s.showTranslation)
   const showRomaji = usePlayerStore((s) => s.showRomaji)
+  const autoUncensorLyricEnabled = usePlayerStore((s) => s.autoUncensorLyricEnabled)
   const traditionalLyrics = usePlayerStore((s) => s.traditionalLyrics)
   const tradConverter = useTraditionalConverter(traditionalLyrics)
   const lyricOffsetSec = usePlayerStore((s) => s.lyricOffsetSec)
@@ -112,6 +114,9 @@ export function LyricDrawer({
   const hasRomaji = lyrics.some((l) => Boolean(l.romaji))
   const canTranslateWithBing = !hasTranslation && needsLyricTranslation(lyrics)
 
+  const displaySongName = currentSong
+    ? formatDisplaySongName(currentSong.name, autoUncensorLyricEnabled)
+    : ''
   const [mounted, setMounted] = useState(open)
   const [visible, setVisible] = useState(false)
   const [fxFailedMode, setFxFailedMode] = useState<LyricFxMode | null>(null)
@@ -778,7 +783,7 @@ export function LyricDrawer({
           <div className="am-lyric-art w-full aspect-square flex justify-center">
             <LyricCoverStage
               src={cover}
-              alt={currentSong.name}
+              alt={displaySongName}
               isPlaying={isPlaying}
               drawerVisible={visible}
             />
@@ -786,12 +791,12 @@ export function LyricDrawer({
           <div
             onContextMenu={(e) =>
               openCopyMenu(e, [
-                { label: '复制歌名', value: currentSong.name, toastLabel: '歌名' },
+                { label: '复制歌名', value: displaySongName, toastLabel: '歌名' },
                 ...(artistsText
                   ? [
                       {
                         label: '复制歌名 - 歌手',
-                        value: `${currentSong.name} - ${artistsText}`,
+                        value: `${displaySongName} - ${artistsText}`,
                         toastLabel: '歌曲信息',
                       },
                     ]
@@ -801,12 +806,12 @@ export function LyricDrawer({
             className="w-full"
           >
             <MarqueeText
-              watchKey={`${currentSong.id}-${currentSong.name}`}
+              watchKey={`${currentSong.id}-${displaySongName}`}
               align="center-md-left"
               fadePx={18}
               className="w-full text-[clamp(21px,2.15vw,30px)] font-bold text-white tracking-[-0.025em] leading-tight [text-shadow:0_2px_16px_rgba(0,0,0,0.58)]"
             >
-              {currentSong.name}
+              {displaySongName}
             </MarqueeText>
           </div>
           <MarqueeText
@@ -1010,7 +1015,7 @@ export function LyricDrawer({
                             icon: 'copy',
                             onSelect: () =>
                               void copyTextWithToast(
-                                `「${displayLineText}」—— ${currentSong.name} / ${artistsText}`,
+                                `「${displayLineText}」—— ${displaySongName} / ${artistsText}`,
                                 '歌词出处',
                               ),
                           },

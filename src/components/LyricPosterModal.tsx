@@ -9,6 +9,7 @@ import {
 } from '../core/lyricPoster'
 import type { LyricLine } from '../core/lyricParser'
 import { convertLyricText, useTraditionalConverter } from '../core/lyricScript'
+import { formatDisplaySongName } from '../core/lyricUncensor'
 import { usePlayerStore } from '../store/playerStore'
 import { useAnimatedPresence } from '../hooks/useAnimatedPresence'
 import { showToastMessage } from '../store/toastStore'
@@ -49,6 +50,7 @@ export function LyricPosterModal({
   const [rendering, setRendering] = useState(false)
   const [copied, setCopied] = useState(false)
   const traditionalLyrics = usePlayerStore((s) => s.traditionalLyrics)
+  const autoUncensorLyricEnabled = usePlayerStore((s) => s.autoUncensorLyricEnabled)
   const tradConverter = useTraditionalConverter(traditionalLyrics)
 
   const songId = song?.id ?? 0
@@ -96,7 +98,7 @@ export function LyricPosterModal({
       if (cancelled) return
       setRendering(true)
       void renderLyricPosterToDataUrl({
-        songName: song.name,
+        songName: formatDisplaySongName(song.name, autoUncensorLyricEnabled),
         artistsText: getSongArtists(song),
         albumName: song.al?.name ?? song.album?.name ?? '',
         coverUrl: getSongCover(song, '400y400'),
@@ -119,7 +121,7 @@ export function LyricPosterModal({
       cancelled = true
       window.cancelAnimationFrame(frame)
     }
-  }, [open, song, selectedLines, theme, showTranslation, hasAnyTranslation, showCoverMeta])
+  }, [open, song, selectedLines, theme, showTranslation, hasAnyTranslation, showCoverMeta, autoUncensorLyricEnabled])
 
   const [cachedSong, setCachedSong] = useState(song)
   if (song && song !== cachedSong) setCachedSong(song)
@@ -156,7 +158,8 @@ export function LyricPosterModal({
 
   const handleSaveImage = async () => {
     if (!previewUrl) return
-    const safeName = `${activeSong.name}-${getSongArtists(activeSong)}-歌词卡片.png`.replace(/[\\/:*?"<>|]/g, '_')
+    const displayName = formatDisplaySongName(activeSong.name, autoUncensorLyricEnabled)
+    const safeName = `${displayName}-${getSongArtists(activeSong)}-歌词卡片.png`.replace(/[\\/:*?"<>|]/g, '_')
     if (window.electronAPI?.saveImageFile) {
       const res = await window.electronAPI.saveImageFile(previewUrl, safeName)
       if (res.ok) {
@@ -190,7 +193,7 @@ export function LyricPosterModal({
           <div className="flex items-center gap-2 min-w-0">
             <ImageIcon className="w-4 h-4 text-[var(--am-accent)] shrink-0" />
             <span className="text-sm font-semibold text-[var(--am-text-primary)] truncate">
-              歌词分享卡片 · 《{activeSong.name}》
+              歌词分享卡片 · 《{formatDisplaySongName(activeSong.name, autoUncensorLyricEnabled)}》
             </span>
           </div>
           <button

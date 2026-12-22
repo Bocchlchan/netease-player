@@ -22,6 +22,7 @@ import type { CommentTarget } from './components/CommentDrawer'
 import type { ShareTarget } from './components/ShareModal'
 import { DeferredOverlay } from './components/DeferredOverlay'
 import { uploadCloudAudioFiles } from './core/cloudUpload'
+import { formatDisplaySongName } from './core/lyricUncensor'
 import {
   AddToPlaylistModal,
   AlbumDetailView,
@@ -189,6 +190,7 @@ export default function App() {
   const currentIndex = usePlayerStore((s) => s.currentIndex)
   const downloadQuality = usePlayerStore((s) => s.downloadQuality)
   const mvMiniWindowEnabled = usePlayerStore((s) => s.mvMiniWindowEnabled)
+  const autoUncensorLyricEnabled = usePlayerStore((s) => s.autoUncensorLyricEnabled)
   const errorMsg = usePlayerStore((s) => s.errorMsg)
   const {
     clearError,
@@ -223,8 +225,10 @@ export default function App() {
   }, [goForward])
 
   useEffect(() => {
-    document.title = currentSong ? `${currentSong.name} - ${getSongArtists(currentSong)}` : 'cTunes'
-  }, [currentSong])
+    document.title = currentSong
+      ? `${formatDisplaySongName(currentSong.name, autoUncensorLyricEnabled)} - ${getSongArtists(currentSong)}`
+      : 'cTunes'
+  }, [currentSong, autoUncensorLyricEnabled])
 
   useEffect(() => {
     currentViewRef.current = view
@@ -552,10 +556,11 @@ export default function App() {
 
   const openSongComments = useCallback(
     (song: Song) => {
+      const uncensor = usePlayerStore.getState().autoUncensorLyricEnabled
       setDrawer({
         type: 'song',
         id: song.id,
-        title: song.name,
+        title: formatDisplaySongName(song.name, uncensor),
         subtitle: getSongArtists(song),
       })
     },

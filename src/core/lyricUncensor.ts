@@ -5,9 +5,11 @@ const MASK_SPLIT_RE = /([*＊]+)/
 const HAS_CONTENT_RE = /[A-Za-z0-9\u4e00-\u9fff]/
 const PUNCT_RE = /[\s,.!?;:'"“”‘’()（）[\]【】\-—–…·、，。！？；：~`]/g
 const MASKED_TOKEN_RE = /([A-Za-z][A-Za-z*＊]*[*＊]+[A-Za-z*＊'’]*|[*＊]+[A-Za-z][A-Za-z*＊'’]*)/g
+const MASK_SPAN_RE = /[A-Za-z][A-Za-z*＊]*[*＊]+[A-Za-z*＊'’]*|[*＊]+[A-Za-z][A-Za-z*＊'’]*|[*＊]{2,}/g
 
 const EXACT_PROFANITY_MAP: Readonly<Record<string, string>> = {
   'f***': 'fuck',
+  'f****': 'fuck',
   'f**k': 'fuck',
   'f*ck': 'fuck',
   'f***in': 'fuckin',
@@ -242,42 +244,176 @@ function preserveCasingAndQuote(original: string, replacement: string): string {
   return out
 }
 
-function replaceWordsByMapping(
-  words: NonNullable<LyricLine['words']>,
-  replacements: Map<string, string>,
-): NonNullable<LyricLine['words']> | null {
-  let updatedAny = false
-  const next = words.map((w) => {
-    if (!/[*＊]/.test(w.text)) return w
-    const replaced = w.text.replace(MASKED_TOKEN_RE, (tok) => {
-      const hit = replacements.get(normalizeText(tok).toLowerCase())
-      if (!hit) return tok
-      updatedAny = true
-      return preserveCasingAndQuote(tok, hit)
-    })
-    return replaced === w.text ? w : { ...w, text: replaced }
-  })
-  if (!updatedAny || next.some((w) => /[*＊]/.test(w.text))) return null
-  return next
+function encodeLiteralFragment(rawSlice: string, isStart: boolean, isEnd: boolean): string {
+  if (!rawSlice) return ''
+  const leadSpace = !isStart && /^\s/.test(rawSlice) ? '\\s+' : ''
+  const trailSpace = !isEnd && /\s$/.test(rawSlice) ? '\\s+' : ''
+  const core = normalizeText(rawSlice)
+  if (!core) {
+    return !isStart && !isEnd && /\s/.test(rawSlice) ? '\\s+' : ''
+  }
+  const escaped = escapeRegExp(core)
+    .replace(/'/g, "['’]?")
+    .replace(/,/g, ',?\\s*')
+    .replace(/\s+/g, '\\s+')
+  return leadSpace + escaped + trailSpace
 }
 
-function buildLineWithReplacement(line: LyricLine, replacement: string): LyricLine {
-  const restored: LyricLine = { ...line, text: replacement }
-  if (line.words?.length) {
-    const origTokens = normalizeText(line.text).split(/\s+/)
-    const nextTokens = normalizeText(replacement).split(/\s+/)
-    if (origTokens.length === nextTokens.length) {
-      const map = new Map<string, string>()
-      for (let i = 0; i < origTokens.length; i++) {
-        if (/[*＊]/.test(origTokens[i]) && !/[*＊]/.test(nextTokens[i])) {
-          map.set(origTokens[i].toLowerCase(), nextTokens[i])
+function buildCaptureRegexForSpans(
+  joined: string,
+  spans: Array<{ start: number; end: number; token: string }>,
+): RegExp | null {
+  if (spans.length === 0) return null
+  let pattern = '^\\s*'
+  let pos = 0
+  for (let i = 0; i < spans.length; i++) {
+    const span = spans[i]
+    pattern += encodeLiteralFragment(joined.slice(pos, span.start), i === 0, false)
+    const maxLen = Math.max(14, span.token.length + 10)
+    pattern += `([A-Za-z0-9\\u4e00-\\u9fff'’-]{1,${maxLen}}?)`
+    pos = span.end
+  }
+  pattern += encodeLiteralFragment(joined.slice(pos), false, true)
+  pattern += '[,.!?;:，。！？；：~"\']*\\s*$'
+  try {
+    return new RegExp(pattern, 'i')
+  } catch {
+    return null
+  }
+}
+
+function remapWordsToReplacement(
+  words: NonNullable<LyricLine['words']>,
+  replacement: string,
+  explicitSpanValues?: string[],
+  origText?: string,
+): NonNullable<LyricLine['words']> | null {
+  const joined = words.map((w) => w.text).join('')
+  const spans: Array<{ start: number; end: number; token: string }> = []
+  for (const m of joined.matchAll(MASK_SPAN_RE)) {
+    const start = m.index ?? 0
+    spans.push({ start, end: start + m[0].length, token: m[0] })
+  }
+  if (spans.length === 0) return words
+
+  let spanValues = explicitSpanValues
+  if (!spanValues || spanValues.length !== spans.length) {
+    const captureRe = buildCaptureRegexForSpans(joined, spans)
+    const match = captureRe ? normalizeText(replacement).match(captureRe) : null
+    if (match && match.length >= spans.length + 1) {
+      spanValues = spans.map((s, idx) => preserveCasingAndQuote(s.token, match[idx + 1]))
+    } else if (origText && origText !== joined) {
+      const origSpans: Array<{ start: number; end: number; token: string }> = []
+      for (const m of origText.matchAll(MASK_SPAN_RE)) {
+        const start = m.index ?? 0
+        origSpans.push({ start, end: start + m[0].length, token: m[0] })
+      }
+      if (origSpans.length === spans.length) {
+        const origCaptureRe = buildCaptureRegexForSpans(origText, origSpans)
+        const origMatch = origCaptureRe ? normalizeText(replacement).match(origCaptureRe) : null
+        if (origMatch && origMatch.length >= spans.length + 1) {
+          spanValues = spans.map((s, idx) => preserveCasingAndQuote(s.token, origMatch[idx + 1]))
         }
       }
-      const nextWords = map.size > 0 ? replaceWordsByMapping(line.words, map) : null
-      if (nextWords) {
-        restored.words = nextWords
-        return restored
+    }
+    if (!spanValues || spanValues.length !== spans.length) return null
+  }
+
+  // Record character offsets for every word entry so multi-chunk masks (e.g. F, *, *, *, *, *, ')
+  // collapse cleanly into a single word entry preserving the original start/end timing.
+  const ranges: Array<{ start: number; end: number }> = []
+  let cursor = 0
+  for (const w of words) {
+    ranges.push({ start: cursor, end: cursor + w.text.length })
+    cursor += w.text.length
+  }
+
+  const nextWords: NonNullable<LyricLine['words']> = []
+  let wordIdx = 0
+  for (let sIdx = 0; sIdx < spans.length; sIdx++) {
+    const span = spans[sIdx]
+    const rep = spanValues[sIdx]
+    while (wordIdx < words.length && ranges[wordIdx].end <= span.start) {
+      nextWords.push(words[wordIdx])
+      wordIdx++
+    }
+    const firstIdx = wordIdx
+    let lastIdx = firstIdx
+    while (lastIdx < words.length && ranges[lastIdx].start < span.end) {
+      lastIdx++
+    }
+    lastIdx -= 1
+    if (firstIdx > lastIdx || firstIdx >= words.length) return null
+
+    const firstRange = ranges[firstIdx]
+    const lastRange = ranges[lastIdx]
+    const prefix = span.start > firstRange.start
+      ? words[firstIdx].text.slice(0, span.start - firstRange.start)
+      : ''
+    const suffix = span.end < lastRange.end
+      ? words[lastIdx].text.slice(span.end - lastRange.start)
+      : ''
+
+    if (prefix) {
+      nextWords.push({
+        start: words[firstIdx].start,
+        duration: Math.max(0.01, words[firstIdx].duration),
+        text: prefix,
+      })
+    }
+
+    const startSec = words[firstIdx].start
+    let endSec = startSec + words[firstIdx].duration
+    for (let k = firstIdx; k <= lastIdx; k++) {
+      endSec = Math.max(endSec, words[k].start + words[k].duration)
+    }
+    // If another masked span starts inside the same last word entry, only consume up to span.end.
+    const nextSpanStart = spans[sIdx + 1]?.start ?? Infinity
+    if (nextSpanStart < lastRange.end) {
+      nextWords.push({
+        start: startSec,
+        duration: Math.max(0.01, Math.round((endSec - startSec) * 1000) / 1000),
+        text: rep,
+      })
+      words = words.map((w, i) =>
+        i === lastIdx ? { ...w, text: w.text.slice(span.end - lastRange.start) } : w,
+      )
+      ranges[lastIdx] = { start: span.end, end: lastRange.end }
+      wordIdx = lastIdx
+      continue
+    }
+
+    nextWords.push({
+      start: startSec,
+      duration: Math.max(0.01, Math.round((endSec - startSec) * 1000) / 1000),
+      text: rep + suffix,
+    })
+    wordIdx = lastIdx + 1
+  }
+  while (wordIdx < words.length) {
+    nextWords.push(words[wordIdx])
+    wordIdx++
+  }
+
+  if (nextWords.some((w) => /[*＊]/.test(w.text))) return null
+  return nextWords
+}
+
+function buildLineWithReplacement(
+  line: LyricLine,
+  replacement: string,
+  explicitSpanValues?: string[],
+): LyricLine {
+  const restored: LyricLine = { ...line, text: replacement }
+  if (line.words?.length) {
+    const joinedOrig = line.words.map((w) => w.text).join('')
+    const remapped = remapWordsToReplacement(line.words, replacement, explicitSpanValues, line.text)
+    if (remapped) {
+      restored.words = remapped
+      if (normalizeText(joinedOrig) === normalizeText(line.text)) {
+        restored.text = remapped.map((w) => w.text).join('').trim() || replacement
       }
+      return restored
     }
     delete restored.words
   }
@@ -401,6 +537,11 @@ export function restoreMaskedText(text: string): string {
   })
 }
 
+export function formatDisplaySongName(name: string, uncensorEnabled: boolean): string {
+  if (!uncensorEnabled || !name) return name
+  return restoreMaskedText(name)
+}
+
 export function restoreMaskedProfanity(
   lyrics: LyricLine[],
 ): { lyrics: LyricLine[]; restoredCount: number } {
@@ -412,7 +553,12 @@ export function restoreMaskedProfanity(
     const replaced = restoreMaskedText(line.text)
     if (replaced === line.text) return line
     restoredCount += 1
-    return buildLineWithReplacement(line, replaced)
+    const spanValues = line.words?.length
+      ? [...line.words.map((w) => w.text).join('').matchAll(MASK_SPAN_RE)].map((m) =>
+          restoreMaskedText(m[0]),
+        )
+      : undefined
+    return buildLineWithReplacement(line, replaced, spanValues)
   })
 
   return {
