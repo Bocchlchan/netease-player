@@ -119,7 +119,10 @@ fn is_allowed_download_url(raw: &str) -> bool {
     }
     matches!(
         parsed.host_str(),
-        Some("github.com") | Some("objects.githubusercontent.com")
+        Some("github.com")
+            | Some("objects.githubusercontent.com")
+            | Some("release-assets.githubusercontent.com")
+            | Some("github-releases.githubusercontent.com")
     )
 }
 
@@ -698,6 +701,18 @@ mod tests {
         ));
         assert!(is_allowed_download_url(
             "https://objects.githubusercontent.com/github-production-release-asset/foo.exe"
+        ));
+        assert!(is_allowed_download_url(
+            "https://release-assets.githubusercontent.com/github-production-release-asset/1499108326/setup.exe"
+        ));
+        assert!(is_allowed_download_url(
+            "https://github-releases.githubusercontent.com/foo/bar.exe"
+        ));
+        assert!(!is_allowed_download_url(
+            "https://release-assets.githubusercontent.com.evil.com/setup.exe"
+        ));
+        assert!(!is_allowed_download_url(
+            "https://evil-release-assets.githubusercontent.com/setup.exe"
         ));
         assert!(!is_allowed_download_url("https://example.com/cTunes.exe"));
         assert!(!is_allowed_download_url("http://github.com/cTunes.exe"));
