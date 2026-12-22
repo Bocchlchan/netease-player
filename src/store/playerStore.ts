@@ -12,7 +12,7 @@ import { createLyricSession } from './player/lyrics'
 import {
   clearLastSession, loadLastPlaying, loadLastPosition, loadLastSession, loadPreferences,
   loadRecentHistory, prependRecentSong, saveLastPlaying, saveLastPosition, saveLastSession,
-  savePreference,
+  saveLyricScrapeSources, savePreference,
 } from './player/persistence'
 import { resolveThemeAttr, resolveThemePolarity } from '../core/themes'
 import { canAutoMix, createQueueActions, queuePosition } from './player/queue'
@@ -490,6 +490,15 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       savePreference('autoScrapeLyricEnabled', enabled)
       set({ autoScrapeLyricEnabled: enabled })
       if (enabled) lyrics.autoScrape()
+    },
+    setPreferWordSyncLyricEnabled: (enabled) => {
+      savePreference('preferWordSyncLyricEnabled', enabled)
+      set({ preferWordSyncLyricEnabled: enabled })
+      if (enabled) lyrics.autoScrape()
+    },
+    setLyricScrapeSources: (sources) => {
+      saveLyricScrapeSources(sources)
+      set({ lyricScrapeSources: sources })
     },
     setLyricScrapeNotifyEnabled: (enabled) => {
       savePreference('lyricScrapeNotifyEnabled', enabled)

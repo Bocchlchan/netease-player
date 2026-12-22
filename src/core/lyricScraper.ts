@@ -4,20 +4,38 @@ import {
   getSongDurationMs,
   searchMulti,
   type ExternalLyricCandidatePayload,
+  type ExternalLyricSourceId,
   type Song,
 } from '../api/netease'
-import { parseLrcWithTranslation, type LyricLine } from './lyricParser'
+import {
+  isWordSyncedLyrics,
+  mergeAuxLyrics,
+  parseRichLyric,
+  type LyricFormat,
+  type LyricLine,
+} from './lyricParser'
 
-type LyricScrapeSourceId = 'local' | 'netease' | 'kugou' | 'lrclib'
+export type LyricScrapeSourceId = 'local' | 'amll' | 'netease' | 'qq' | 'kugou' | 'kuwo' | 'lrclib'
 export type LyricScrapeNotifyMode = 'smart' | 'app' | 'system'
 
 export type LyricScrapeSources = Record<LyricScrapeSourceId, boolean>
+
+export const LYRIC_SOURCE_OPTIONS: ReadonlyArray<{ id: LyricScrapeSourceId; label: string; wordSync?: boolean }> = [
+  { id: 'local', label: '本地文件' },
+  { id: 'amll', label: 'AMLL 逐字库', wordSync: true },
+  { id: 'netease', label: '网易云曲库', wordSync: true },
+  { id: 'qq', label: 'QQ 音乐', wordSync: true },
+  { id: 'kugou', label: '酷狗音乐', wordSync: true },
+  { id: 'kuwo', label: '酷我音乐', wordSync: true },
+  { id: 'lrclib', label: 'LRCLIB' },
+]
 
 export interface LyricScrapeResult {
   lyrics: LyricLine[]
   source: LyricScrapeSourceId
   sourceLabel: string
   hasTranslation: boolean
+  hasWordSync: boolean
 }
 
 interface TrackMatchHypothesis {
@@ -299,8 +317,38 @@ function isValidScrapedLines(lines: LyricLine[], isLocal = false): boolean {
   return true
 }
 
+function scoreLyricRichness(lines: LyricLine[]): {
+  bonus: number
+  hasWordSync: boolean
+  hasTranslation: boolean
+} {
+  const hasWordSync = isWordSyncedLyrics(lines)
+  const hasTranslation = lines.some((l) => Boolean(l.translation?.trim()))
+  const hasRomaji = lines.some((l) => Boolean(l.romaji?.trim()))
+  const bonus =
+    (hasWordSync ? 20 : 0) +
+    (hasTranslation ? 6 : 0) +
+    (hasRomaji ? 2 : 0) +
+    Math.min(6, Math.floor(lines.length / 8))
+  return { bonus, hasWordSync, hasTranslation }
+}
+
 export function hasScrapableSources(sources: LyricScrapeSources): boolean {
-  return sources.local || sources.netease || sources.kugou || sources.lrclib
+  return (
+    sources.local ||
+    sources.amll ||
+    sources.netease ||
+    sources.qq ||
+    sources.kugou ||
+    sources.kuwo ||
+    sources.lrclib
+  )
+}
+
+function hasExternalSources(
+  sources: Pick<LyricScrapeSources, ExternalLyricSourceId>,
+): boolean {
+  return sources.amll || sources.qq || sources.kugou || sources.kuwo || sources.lrclib
 }
 
 async function scrapeFromNetease(
@@ -343,17 +391,17 @@ async function scrapeFromNetease(
     for (const item of ranked) {
       const data = await getLyric(item.cand.id).catch(() => null)
       if (!data || data.pureMusic) continue
-      const parsed = parseLrcWithTranslation(data.lrc, data.tlyric, data.romalrc, data.yrc)
+      const parsed = parseRichLyric(data.lrc, undefined, data.tlyric, data.romalrc, data.yrc)
       if (!isValidScrapedLines(parsed, false)) continue
-      const hasTranslation = parsed.some((l) => Boolean(l.translation))
-      const hasRichSync = parsed.some((l) => Boolean(l.words?.length)) || hasTranslation
+      const { bonus, hasWordSync, hasTranslation } = scoreLyricRichness(parsed)
       return {
-        score: item.score + (hasRichSync ? 8 : 4),
+        score: item.score + bonus,
         result: {
           lyrics: parsed,
           source: 'netease',
           sourceLabel: '网易云曲库',
           hasTranslation,
+          hasWordSync,
         },
       }
     }
@@ -365,6 +413,7 @@ async function scrapeFromNetease(
 async function fallbackWebLrclib(
   title: string,
   artist: string,
+  includePlain = false,
 ): Promise<ExternalLyricCandidatePayload[]> {
   try {
     const url = artist
@@ -377,19 +426,66 @@ async function fallbackWebLrclib(
       artistName?: string
       duration?: number
       syncedLyrics?: string
+      plainLyrics?: string
     }>
     if (!Array.isArray(items)) return []
-    return items
-      .filter((it) => typeof it?.syncedLyrics === 'string' && it.syncedLyrics.trim())
-      .slice(0, 6)
-      .map((it) => ({
-        source: 'lrclib' as const,
-        sourceLabel: 'LRCLIB',
-        title: String(it.trackName || title),
-        artist: String(it.artistName || ''),
-        durationSec: Number(it.duration || 0),
-        lrc: String(it.syncedLyrics || ''),
-      }))
+    const out: ExternalLyricCandidatePayload[] = []
+    let plainCount = 0
+    for (const it of items.slice(0, 8)) {
+      if (typeof it?.syncedLyrics === 'string' && it.syncedLyrics.trim()) {
+        out.push({
+          source: 'lrclib' as const,
+          sourceLabel: 'LRCLIB',
+          title: String(it.trackName || title),
+          artist: String(it.artistName || ''),
+          durationSec: Number(it.duration || 0),
+          lrc: String(it.syncedLyrics || ''),
+          format: 'lrc',
+        })
+      } else if (includePlain && plainCount < 3 && typeof it?.plainLyrics === 'string' && it.plainLyrics.trim()) {
+        plainCount++
+        out.push({
+          source: 'lrclib' as const,
+          sourceLabel: 'LRCLIB',
+          title: String(it.trackName || title),
+          artist: String(it.artistName || ''),
+          durationSec: Number(it.duration || 0),
+          lrc: String(it.plainLyrics || ''),
+          format: 'plain',
+        })
+      }
+    }
+    return out
+  } catch {
+    return []
+  }
+}
+
+async function fallbackWebAmll(
+  neteaseId: number,
+  title: string,
+  artist: string,
+  durationSec: number,
+): Promise<ExternalLyricCandidatePayload[]> {
+  if (neteaseId <= 0) return []
+  try {
+    const res = await fetch(
+      `https://cdn.jsdelivr.net/gh/amll-dev/amll-ttml-db@main/ncm-lyrics/${neteaseId}.ttml`,
+    )
+    if (!res.ok) return []
+    const ttml = await res.text()
+    if (!ttml.includes('<tt') || !ttml.includes('<p')) return []
+    return [
+      {
+        source: 'amll',
+        sourceLabel: 'AMLL 逐字库',
+        title,
+        artist,
+        durationSec,
+        lrc: ttml,
+        format: 'ttml',
+      },
+    ]
   } catch {
     return []
   }
@@ -404,28 +500,39 @@ function evaluateExternalCandidates(
   list: ExternalLyricCandidatePayload[],
   queryPlan: ReturnType<typeof buildTrackQueryPlan>,
   durationSec: number,
+  trustedNeteaseId = 0,
 ): ExternalLyricMatch[] {
   const matches: ExternalLyricMatch[] = []
   for (const cand of list) {
+    if (cand.format === 'plain') continue
+    const isExactIdAmll = cand.source === 'amll' && trustedNeteaseId > 0
     const candArtists = cand.artist ? [cand.artist] : []
-    const score = scoreAgainstHypotheses(
-      queryPlan.hypotheses,
-      durationSec,
-      cand.title,
-      candArtists,
-      cand.durationSec,
+    const baseScore = isExactIdAmll
+      ? 96
+      : scoreAgainstHypotheses(
+          queryPlan.hypotheses,
+          durationSec,
+          cand.title,
+          candArtists,
+          cand.durationSec,
+        )
+    if (baseScore < 52) continue
+    const parsed = parseRichLyric(
+      cand.lrc,
+      cand.format as LyricFormat | undefined,
+      cand.tlyric ?? '',
+      cand.romalrc ?? '',
     )
-    if (score < 52) continue
-    const parsed = parseLrcWithTranslation(cand.lrc)
     if (!isValidScrapedLines(parsed, false)) continue
-    const rankScore = score + Math.min(6, Math.floor(parsed.length / 8))
+    const { bonus, hasWordSync, hasTranslation } = scoreLyricRichness(parsed)
     matches.push({
-      score: rankScore,
+      score: baseScore + bonus,
       result: {
         lyrics: parsed,
         source: cand.source,
         sourceLabel: cand.sourceLabel,
-        hasTranslation: false,
+        hasTranslation,
+        hasWordSync,
       },
     })
   }
@@ -436,23 +543,92 @@ function evaluateExternalCandidates(
 export async function fetchExternalLyricCandidates(
   song: Song,
   durationSec: number,
-  sources: Pick<LyricScrapeSources, 'kugou' | 'lrclib'>,
+  sources: Pick<LyricScrapeSources, ExternalLyricSourceId>,
 ): Promise<ExternalLyricMatch[]> {
-  if (!sources.kugou && !sources.lrclib) return []
+  if (!hasExternalSources(sources)) return []
   const queryPlan = buildTrackQueryPlan(song)
   const effectiveDurSec =
     getSongDurationMs(song) > 0
       ? Math.round(getSongDurationMs(song) / 1000)
       : Math.round(durationSec)
-  return fetchExternalMatchesByPlan(queryPlan, effectiveDurSec, sources)
+  const neteaseId = song.id > 0 ? song.id : song.neteaseId && song.neteaseId > 0 ? song.neteaseId : 0
+  return fetchExternalMatchesByPlan(queryPlan, effectiveDurSec, sources, neteaseId)
+}
+
+export async function fetchExternalUncensorData(
+  song: Song,
+  durationSec: number,
+  sources: Pick<LyricScrapeSources, ExternalLyricSourceId>,
+): Promise<{ matches: ExternalLyricMatch[]; plainTexts: string[] }> {
+  if (!hasExternalSources(sources)) return { matches: [], plainTexts: [] }
+  const queryPlan = buildTrackQueryPlan(song)
+  const effectiveDurSec =
+    getSongDurationMs(song) > 0
+      ? Math.round(getSongDurationMs(song) / 1000)
+      : Math.round(durationSec)
+  const neteaseId = song.id > 0 ? song.id : song.neteaseId && song.neteaseId > 0 ? song.neteaseId : 0
+  const rawList: ExternalLyricCandidatePayload[] = []
+
+  if (window.electronAPI?.scrapeExternalLyric) {
+    const res = await window.electronAPI
+      .scrapeExternalLyric({
+        title: queryPlan.searchTitle,
+        artist: queryPlan.searchArtist,
+        durationSec: effectiveDurSec,
+        neteaseId: neteaseId > 0 ? neteaseId : undefined,
+        includePlain: true,
+        sources: {
+          amll: sources.amll,
+          qq: sources.qq,
+          kugou: sources.kugou,
+          kuwo: sources.kuwo,
+          lrclib: sources.lrclib,
+        },
+      })
+      .catch(() => ({ ok: false, candidates: [] as ExternalLyricCandidatePayload[] }))
+    if (Array.isArray(res?.candidates)) rawList.push(...res.candidates)
+  } else {
+    const tasks: Array<Promise<ExternalLyricCandidatePayload[]>> = []
+    if (sources.amll && neteaseId > 0) {
+      tasks.push(fallbackWebAmll(neteaseId, queryPlan.searchTitle, queryPlan.searchArtist, effectiveDurSec))
+    }
+    if (sources.lrclib) {
+      tasks.push(fallbackWebLrclib(queryPlan.searchTitle, queryPlan.searchArtist, true))
+    }
+    rawList.push(...(await Promise.all(tasks)).flat())
+  }
+
+  const matches = evaluateExternalCandidates(rawList, queryPlan, effectiveDurSec, neteaseId)
+  const plainTexts = rawList
+    .filter((c) => {
+      if (c.format !== 'plain' || !c.lrc.trim()) return false
+      const score = scoreAgainstHypotheses(
+        queryPlan.hypotheses,
+        effectiveDurSec,
+        c.title,
+        c.artist ? [c.artist] : [],
+        c.durationSec,
+      )
+      return score >= 52
+    })
+    .map((c) => c.lrc)
+  return { matches, plainTexts }
 }
 
 async function fetchExternalMatchesByPlan(
   queryPlan: ReturnType<typeof buildTrackQueryPlan>,
   durationSec: number,
-  sources: Pick<LyricScrapeSources, 'kugou' | 'lrclib'>,
+  sources: Pick<LyricScrapeSources, ExternalLyricSourceId>,
+  neteaseId = 0,
 ): Promise<ExternalLyricMatch[]> {
-  if (!sources.kugou && !sources.lrclib) return []
+  if (!hasExternalSources(sources)) return []
+  const extSources = {
+    amll: sources.amll,
+    qq: sources.qq,
+    kugou: sources.kugou,
+    kuwo: sources.kuwo,
+    lrclib: sources.lrclib,
+  }
 
   if (window.electronAPI?.scrapeExternalLyric) {
     const res = await window.electronAPI
@@ -460,16 +636,15 @@ async function fetchExternalMatchesByPlan(
         title: queryPlan.searchTitle,
         artist: queryPlan.searchArtist,
         durationSec,
-        sources: {
-          kugou: sources.kugou,
-          lrclib: sources.lrclib,
-        },
+        neteaseId: neteaseId > 0 ? neteaseId : undefined,
+        sources: extSources,
       })
       .catch(() => ({ ok: false, candidates: [] as ExternalLyricCandidatePayload[] }))
     const primary = evaluateExternalCandidates(
       Array.isArray(res?.candidates) ? res.candidates : [],
       queryPlan,
       durationSec,
+      neteaseId,
     )
 
     if (
@@ -482,45 +657,52 @@ async function fetchExternalMatchesByPlan(
           title: queryPlan.swappedSearchTitle,
           artist: queryPlan.swappedSearchArtist,
           durationSec,
-          sources: {
-            kugou: sources.kugou,
-            lrclib: sources.lrclib,
-          },
+          sources: { ...extSources, amll: false },
         })
         .catch(() => ({ ok: false, candidates: [] as ExternalLyricCandidatePayload[] }))
       const swapped = evaluateExternalCandidates(
         Array.isArray(swappedRes?.candidates) ? swappedRes.candidates : [],
         queryPlan,
         durationSec,
+        0,
       )
       return [...primary, ...swapped].sort((a, b) => b.score - a.score)
     }
     return primary
   }
 
-  if (sources.lrclib) {
-    const candidates = await fallbackWebLrclib(queryPlan.searchTitle, queryPlan.searchArtist)
-    const primary = evaluateExternalCandidates(candidates, queryPlan, durationSec)
-    if (primary.length === 0 && queryPlan.swappedSearchTitle && queryPlan.swappedSearchArtist) {
-      const swappedCands = await fallbackWebLrclib(
-        queryPlan.swappedSearchTitle,
-        queryPlan.swappedSearchArtist,
-      )
-      return evaluateExternalCandidates(swappedCands, queryPlan, durationSec)
-    }
-    return primary
+  const tasks: Array<Promise<ExternalLyricCandidatePayload[]>> = []
+  if (sources.amll && neteaseId > 0) {
+    tasks.push(fallbackWebAmll(neteaseId, queryPlan.searchTitle, queryPlan.searchArtist, durationSec))
   }
-
-  return []
+  if (sources.lrclib) {
+    tasks.push(fallbackWebLrclib(queryPlan.searchTitle, queryPlan.searchArtist))
+  }
+  if (tasks.length === 0) return []
+  const chunks = (await Promise.all(tasks)).flat()
+  const primary = evaluateExternalCandidates(chunks, queryPlan, durationSec, neteaseId)
+  if (
+    primary.length === 0 &&
+    sources.lrclib &&
+    queryPlan.swappedSearchTitle &&
+    queryPlan.swappedSearchArtist
+  ) {
+    const swappedCands = await fallbackWebLrclib(
+      queryPlan.swappedSearchTitle,
+      queryPlan.swappedSearchArtist,
+    )
+    return evaluateExternalCandidates(swappedCands, queryPlan, durationSec, 0)
+  }
+  return primary
 }
 
 async function scrapeFromExternal(
   queryPlan: ReturnType<typeof buildTrackQueryPlan>,
   durationSec: number,
   sources: LyricScrapeSources,
-): Promise<{ result: LyricScrapeResult; score: number } | null> {
-  const matches = await fetchExternalMatchesByPlan(queryPlan, durationSec, sources)
-  return matches[0] ?? null
+  neteaseId = 0,
+): Promise<{ result: LyricScrapeResult; score: number }[]> {
+  return fetchExternalMatchesByPlan(queryPlan, durationSec, sources, neteaseId)
 }
 
 export async function scrapeLyricsForSong(
@@ -530,9 +712,18 @@ export async function scrapeLyricsForSong(
     durationSec?: number
     sources: LyricScrapeSources
     force?: boolean
+    preferWordSync?: boolean
+    existingLyrics?: LyricLine[]
   },
 ): Promise<LyricScrapeResult | null> {
-  const { filePath, durationSec = 0, sources, force = false } = options
+  const {
+    filePath,
+    durationSec = 0,
+    sources,
+    force = false,
+    preferWordSync = false,
+    existingLyrics,
+  } = options
   if (!hasScrapableSources(sources)) return null
 
   const queryPlan = buildTrackQueryPlan(song)
@@ -540,67 +731,115 @@ export async function scrapeLyricsForSong(
     getSongDurationMs(song) > 0
       ? Math.round(getSongDurationMs(song) / 1000)
       : Math.round(durationSec)
+  const neteaseId = song.id > 0 ? song.id : song.neteaseId && song.neteaseId > 0 ? song.neteaseId : 0
 
-  const sourceMask = `${Number(sources.local)}${Number(sources.netease)}${Number(sources.kugou)}${Number(sources.lrclib)}`
-  const cacheKey = `${song.id > 0 ? song.id : filePath || song.name}::${song.neteaseId ?? ''}::${queryPlan.searchTitle}::${queryPlan.searchArtist}::${sourceMask}`
+  const sourceMask = `${Number(sources.local)}${Number(sources.amll)}${Number(sources.netease)}${Number(sources.qq)}${Number(sources.kugou)}${Number(sources.kuwo)}${Number(sources.lrclib)}${Number(preferWordSync)}`
+  const cacheKey = `${song.id > 0 ? song.id : filePath || song.name}::${neteaseId}::${queryPlan.searchTitle}::${queryPlan.searchArtist}::${sourceMask}`
 
   if (!force && scrapeResultCache.has(cacheKey)) {
-    return scrapeResultCache.get(cacheKey) ?? null
+    const cached = scrapeResultCache.get(cacheKey) ?? null
+    if (!cached || !existingLyrics?.length) return cached
+    const merged = mergeAuxLyrics(cached.lyrics, existingLyrics)
+    return {
+      ...cached,
+      lyrics: merged,
+      hasTranslation: merged.some((line) => Boolean(line.translation?.trim())),
+    }
   }
 
+  let localFallback: LyricScrapeResult | null = null
   if (sources.local && filePath && window.electronAPI?.readLocalLrc) {
     const localRes = await window.electronAPI.readLocalLrc(filePath).catch(() => null)
     if (localRes?.ok && localRes.lrc) {
-      const parsed = parseLrcWithTranslation(localRes.lrc)
+      const parsed = parseRichLyric(localRes.lrc, localRes.format as LyricFormat | undefined)
       if (isValidScrapedLines(parsed, true)) {
+        const hasWordSync = isWordSyncedLyrics(parsed)
         const result: LyricScrapeResult = {
           lyrics: parsed,
           source: 'local',
-          sourceLabel: '本地 LRC',
-          hasTranslation: false,
+          sourceLabel: hasWordSync ? `本地 ${(localRes.format ?? 'LRC').toUpperCase()}` : '本地 LRC',
+          hasTranslation: parsed.some((line) => Boolean(line.translation?.trim())),
+          hasWordSync,
         }
-        scrapeResultCache.set(cacheKey, result)
-        return result
+        if (hasWordSync || !preferWordSync) {
+          scrapeResultCache.set(cacheKey, result)
+          return result
+        }
+        localFallback = result
       }
     }
   }
 
   // A managed download may keep the original song ID even without embedded lyrics.
+  let neteaseIdFallback: LyricScrapeResult | null = null
   if (sources.netease && song.id < 0 && song.neteaseId && song.neteaseId > 0) {
     const data = await getLyric(song.neteaseId).catch(() => null)
     if (data?.pureMusic) return null
     if (data) {
-      const lyrics = parseLrcWithTranslation(data.lrc, data.tlyric, data.romalrc, data.yrc)
+      const lyrics = parseRichLyric(data.lrc, undefined, data.tlyric, data.romalrc, data.yrc)
       if (lyrics.length) {
+        const hasWordSync = isWordSyncedLyrics(lyrics)
         const result: LyricScrapeResult = {
-          lyrics, source: 'netease', sourceLabel: '网易云曲库',
-          hasTranslation: lyrics.some((line) => Boolean(line.translation)),
+          lyrics,
+          source: 'netease',
+          sourceLabel: '网易云曲库',
+          hasTranslation: lyrics.some((line) => Boolean(line.translation?.trim())),
+          hasWordSync,
         }
-        scrapeResultCache.set(cacheKey, result)
-        return result
+        if (hasWordSync || !preferWordSync) {
+          scrapeResultCache.set(cacheKey, result)
+          return result
+        }
+        neteaseIdFallback = result
       }
     }
   }
 
-  const onlineTasks: Array<Promise<{ result: LyricScrapeResult; score: number } | null>> = []
+  const onlineTasks: Array<Promise<Array<{ result: LyricScrapeResult; score: number }>>> = []
   if (sources.netease) {
-    onlineTasks.push(scrapeFromNetease(song, queryPlan, effectiveDurSec))
+    onlineTasks.push(
+      scrapeFromNetease(song, queryPlan, effectiveDurSec).then((hit) => (hit ? [hit] : [])),
+    )
   }
-  if (sources.kugou || sources.lrclib) {
-    onlineTasks.push(scrapeFromExternal(queryPlan, effectiveDurSec, sources))
+  if (hasExternalSources(sources)) {
+    onlineTasks.push(scrapeFromExternal(queryPlan, effectiveDurSec, sources, neteaseId))
   }
 
   const settled = await Promise.allSettled(onlineTasks)
-  let winner: { result: LyricScrapeResult; score: number } | null = null
+  const pool: Array<{ result: LyricScrapeResult; score: number }> = []
   for (const entry of settled) {
-    if (entry.status === 'fulfilled' && entry.value) {
-      if (!winner || entry.value.score > winner.score) {
-        winner = entry.value
-      }
+    if (entry.status === 'fulfilled' && entry.value.length > 0) {
+      pool.push(...entry.value)
     }
   }
+  pool.sort((a, b) => b.score - a.score)
 
-  const finalResult = winner?.result ?? null
+  let winner: { result: LyricScrapeResult; score: number } | null = null
+  if (preferWordSync) {
+    winner = pool.find((entry) => entry.result.hasWordSync && entry.score >= 80) ?? null
+  } else {
+    winner = pool[0] ?? null
+  }
+
+  let finalResult = winner?.result ?? localFallback ?? neteaseIdFallback ?? null
+  if (finalResult) {
+    // Preserve translations/romaji from existing lyrics or other matched candidates when missing.
+    let merged = finalResult.lyrics
+    const auxSources = [
+      ...(existingLyrics?.length ? [existingLyrics] : []),
+      ...(neteaseIdFallback?.lyrics ? [neteaseIdFallback.lyrics] : []),
+      ...pool.slice(0, 4).map((p) => p.result.lyrics),
+    ]
+    for (const aux of auxSources) {
+      if (aux === finalResult.lyrics) continue
+      merged = mergeAuxLyrics(merged, aux)
+    }
+    finalResult = {
+      ...finalResult,
+      lyrics: merged,
+      hasTranslation: merged.some((line) => Boolean(line.translation?.trim())),
+    }
+  }
   scrapeResultCache.set(cacheKey, finalResult)
   return finalResult
 }

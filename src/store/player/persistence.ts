@@ -23,6 +23,7 @@ const keys = {
   automixEnabled: 'automix',
   mvMiniWindowEnabled: 'mv_mini_window',
   autoScrapeLyricEnabled: 'auto_scrape_lyric',
+  preferWordSyncLyricEnabled: 'prefer_word_sync_lyric',
   lyricScrapeNotifyEnabled: 'lyric_scrape_notify',
   autoTranslateLyricEnabled: 'auto_translate_lyric',
   autoUncensorLyricEnabled: 'auto_uncensor_lyric',
@@ -61,10 +62,17 @@ function readLyricSources(): LyricScrapeSources {
   }
   return {
     local: sources.local !== false,
+    amll: sources.amll !== false,
     netease: sources.netease !== false,
+    qq: sources.qq !== false,
     kugou: sources.kugou !== false,
+    kuwo: sources.kuwo !== false,
     lrclib: sources.lrclib !== false,
   }
+}
+
+export function saveLyricScrapeSources(sources: LyricScrapeSources): void {
+  write('lyric_scrape_sources', JSON.stringify(sources))
 }
 
 export function loadPreferences() {
@@ -101,6 +109,7 @@ export function loadPreferences() {
     automixEnabled: read(keys.automixEnabled) !== 'false',
     mvMiniWindowEnabled: read(keys.mvMiniWindowEnabled) !== 'false',
     autoScrapeLyricEnabled: read(keys.autoScrapeLyricEnabled) !== 'false',
+    preferWordSyncLyricEnabled: read(keys.preferWordSyncLyricEnabled) !== 'false',
     lyricScrapeNotifyEnabled: read(keys.lyricScrapeNotifyEnabled) !== 'false',
     autoTranslateLyricEnabled: read(keys.autoTranslateLyricEnabled) !== 'false',
     autoUncensorLyricEnabled: read(keys.autoUncensorLyricEnabled) !== 'false',

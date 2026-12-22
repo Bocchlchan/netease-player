@@ -85,13 +85,18 @@ export interface HifiSpectrumPayload {
   energy: number
 }
 
+export type ExternalLyricSourceId = 'amll' | 'qq' | 'kugou' | 'kuwo' | 'lrclib'
+
 export interface ExternalLyricCandidatePayload {
-  source: 'kugou' | 'lrclib'
+  source: ExternalLyricSourceId
   sourceLabel: string
   title: string
   artist: string
   durationSec: number
   lrc: string
+  format?: 'lrc' | 'krc' | 'qrc' | 'lrcx' | 'ttml' | 'plain'
+  tlyric?: string
+  romalrc?: string
 }
 
 export interface BingTranslationItem {

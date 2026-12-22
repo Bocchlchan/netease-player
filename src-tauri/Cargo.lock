@@ -725,13 +725,14 @@ dependencies = [
 
 [[package]]
 name = "ctunes"
-version = "2.0.19"
+version = "2.0.20"
 dependencies = [
  "aes",
  "base64 0.22.1",
  "cipher",
  "ecb",
  "encoding_rs",
+ "flate2",
  "futures-util",
  "hex",
  "http",

@@ -1,6 +1,6 @@
 [package]
 name = "ctunes"
-version = "2.0.19"
+version = "2.0.20"
 description = "iTunes 风格网易云音乐桌面播放器"
 authors = ["Bocchichan"]
 license = "MIT"
@@ -30,6 +30,7 @@ md-5 = "0.10"
 sha2 = "0.10"
 hex = "0.4"
 base64 = "0.22"
+flate2 = "1"
 rand = "0.8"
 url = "2"
 percent-encoding = "2"

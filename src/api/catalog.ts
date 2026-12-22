@@ -232,11 +232,37 @@ export async function getLyric(
       yrv: 0,
     })
     if (data.lrc?.lyric || data.yrc?.lyric || data.pureMusic || data.nolyric) {
+      let yrc = data.yrc?.lyric ?? ''
+      let tlyric = data.tlyric?.lyric ?? ''
+      let romalrc = data.romalrc?.lyric ?? ''
+      let lrc = data.lrc?.lyric ?? ''
+      // Web API often omits word-by-word YRC; try the desktop/mobile EAPI endpoint when available.
+      if (!yrc && !data.pureMusic && !data.nolyric && window.electronAPI?.neteaseEapiPost) {
+        try {
+          const eapi = (await window.electronAPI.neteaseEapiPost(
+            'interface.music.163.com',
+            '/eapi/song/lyric/v1',
+            { id, cp: false, tv: 0, lv: 0, rv: 0, kv: 0, yv: 0, ytv: 0, yrv: 0 },
+            { os: 'pc', useWatchman: false },
+          )) as {
+            lrc?: { lyric?: string }
+            tlyric?: { lyric?: string }
+            romalrc?: { lyric?: string }
+            yrc?: { lyric?: string }
+          } | null
+          if (eapi?.yrc?.lyric) yrc = eapi.yrc.lyric
+          if (!lrc && eapi?.lrc?.lyric) lrc = eapi.lrc.lyric
+          if (!tlyric && eapi?.tlyric?.lyric) tlyric = eapi.tlyric.lyric
+          if (!romalrc && eapi?.romalrc?.lyric) romalrc = eapi.romalrc.lyric
+        } catch {
+          // Keep the weapi lyric result if EAPI is unavailable.
+        }
+      }
       return {
-        lrc: data.lrc?.lyric ?? '',
-        tlyric: data.tlyric?.lyric ?? '',
-        romalrc: data.romalrc?.lyric ?? '',
-        yrc: data.yrc?.lyric ?? '',
+        lrc,
+        tlyric,
+        romalrc,
+        yrc,
         pureMusic: Boolean(data.pureMusic || data.nolyric),
       }
     }

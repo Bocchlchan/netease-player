@@ -1,15 +1,18 @@
 use crate::config::AppState;
 use crate::library::{get_local_music_dirs_for_app, is_path_in_allowed_dirs};
+use crate::lyrics_crypto::{
+    decrypt_kugou_krc, decrypt_kuwo_lrcx, decrypt_qq_qrc, encode_kuwo_lrc_query,
+};
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
 use encoding_rs::{GB18030, UTF_16BE, UTF_16LE};
 use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, State};
 
 #[derive(Debug, Clone, Serialize)]
@@ -19,12 +22,17 @@ pub struct LocalLrcResult {
     pub lrc: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub format: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScrapeSources {
+    pub amll: Option<bool>,
+    pub qq: Option<bool>,
     pub kugou: Option<bool>,
+    pub kuwo: Option<bool>,
     pub lrclib: Option<bool>,
 }
 
@@ -34,6 +42,8 @@ pub struct ScrapeParams {
     pub title: Option<String>,
     pub artist: Option<String>,
     pub duration_sec: Option<f64>,
+    pub netease_id: Option<i64>,
+    pub include_plain: Option<bool>,
     pub sources: Option<ScrapeSources>,
 }
 
@@ -46,6 +56,12 @@ pub struct ExternalLyricCandidate {
     pub artist: String,
     pub duration_sec: f64,
     pub lrc: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub format: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tlyric: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub romalrc: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -113,7 +129,11 @@ fn unescape_lrc_entities(text: &str) -> String {
         .replace("&gt;", ">")
 }
 
-async fn fetch_json_with_timeout(client: &reqwest::Client, url: &str, timeout_ms: u64) -> Option<Value> {
+async fn fetch_json_with_timeout(
+    client: &reqwest::Client,
+    url: &str,
+    timeout_ms: u64,
+) -> Option<Value> {
     let res = client
         .get(url)
         .timeout(Duration::from_millis(timeout_ms))
@@ -127,8 +147,423 @@ async fn fetch_json_with_timeout(client: &reqwest::Client, url: &str, timeout_ms
     res.json::<Value>().await.ok()
 }
 
+async fn fetch_text_with_timeout(
+    client: &reqwest::Client,
+    url: &str,
+    timeout_ms: u64,
+) -> Option<String> {
+    let res = client
+        .get(url)
+        .timeout(Duration::from_millis(timeout_ms))
+        .header("User-Agent", "cTunes/1.0.0")
+        .send()
+        .await
+        .ok()?;
+    if !res.status().is_success() {
+        return None;
+    }
+    res.text().await.ok()
+}
+
 fn enc_param(raw: &str) -> String {
     utf8_percent_encode(raw, NON_ALPHANUMERIC).to_string()
+}
+
+fn compact_lower(raw: &str) -> String {
+    raw.to_lowercase()
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect()
+}
+
+fn json_nonzero_flag(val: Option<&Value>) -> bool {
+    match val {
+        Some(Value::Number(n)) => n.as_i64().unwrap_or(0) != 0,
+        Some(Value::String(s)) => {
+            let trimmed = s.trim();
+            !trimmed.is_empty() && trimmed != "0"
+        }
+        _ => false,
+    }
+}
+
+fn decode_b64_utf8(raw: &str) -> Option<String> {
+    let decoded = BASE64.decode(raw.trim()).ok()?;
+    let text = String::from_utf8_lossy(&decoded).trim_start_matches('\u{feff}').to_string();
+    if text.trim().is_empty() {
+        None
+    } else {
+        Some(text)
+    }
+}
+
+fn extract_amll_meta(ttml: &str, key: &str) -> Option<String> {
+    let needle = format!("key=\"{key}\" value=\"");
+    let start = ttml.find(&needle)? + needle.len();
+    let end = ttml[start..].find('"')?;
+    let val = unescape_lrc_entities(&ttml[start..start + end]).trim().to_string();
+    if val.is_empty() { None } else { Some(val) }
+}
+
+fn parse_ttml_dur_sec(ttml: &str) -> f64 {
+    let Some(start) = ttml.find("<body") else {
+        return 0.0;
+    };
+    let head = &ttml[start..];
+    let Some(d_pos) = head.find("dur=\"") else {
+        return 0.0;
+    };
+    let rest = &head[d_pos + 5..];
+    let Some(end) = rest.find('"') else {
+        return 0.0;
+    };
+    let raw = rest[..end].trim().trim_end_matches('s');
+    let parts: Vec<f64> = raw
+        .split(':')
+        .filter_map(|p| p.parse::<f64>().ok())
+        .collect();
+    match parts.as_slice() {
+        [s] => *s,
+        [m, s] => m * 60.0 + s,
+        [h, m, s] => h * 3600.0 + m * 60.0 + s,
+        _ => 0.0,
+    }
+}
+
+async fn fetch_amll_ttml_by_path(
+    client: &reqwest::Client,
+    rel_path: &str,
+    fallback_title: &str,
+    fallback_artist: &str,
+    fallback_dur_sec: f64,
+) -> Option<ExternalLyricCandidate> {
+    let url = format!("https://cdn.jsdelivr.net/gh/amll-dev/amll-ttml-db@main/{rel_path}");
+    let ttml = fetch_text_with_timeout(client, &url, 4200).await?;
+    if !ttml.contains("<tt") || !ttml.contains("<p") {
+        return None;
+    }
+    let meta_dur = parse_ttml_dur_sec(&ttml);
+    Some(ExternalLyricCandidate {
+        source: "amll".into(),
+        source_label: "AMLL 逐字库".into(),
+        title: extract_amll_meta(&ttml, "musicName").unwrap_or_else(|| fallback_title.to_string()),
+        artist: extract_amll_meta(&ttml, "artists").unwrap_or_else(|| fallback_artist.to_string()),
+        duration_sec: if meta_dur > 0.0 { meta_dur } else { fallback_dur_sec },
+        lrc: ttml,
+        format: Some("ttml".into()),
+        tlyric: None,
+        romalrc: None,
+    })
+}
+
+async fn scrape_amll(
+    client: &reqwest::Client,
+    netease_id: i64,
+    title: &str,
+    artist: &str,
+    duration_sec: f64,
+) -> Vec<ExternalLyricCandidate> {
+    if netease_id <= 0 {
+        return vec![];
+    }
+    match fetch_amll_ttml_by_path(
+        client,
+        &format!("ncm-lyrics/{netease_id}.ttml"),
+        title,
+        artist,
+        duration_sec,
+    )
+    .await
+    {
+        Some(cand) => vec![cand],
+        None => vec![],
+    }
+}
+
+async fn scrape_qq(
+    client: &reqwest::Client,
+    title: &str,
+    artist: &str,
+    duration_sec: f64,
+    include_amll_qq: bool,
+) -> Vec<ExternalLyricCandidate> {
+    let keyword = [title, artist]
+        .iter()
+        .copied()
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    if keyword.is_empty() {
+        return vec![];
+    }
+
+    let search_id = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos()
+        .to_string();
+    let search_body = json!({
+        "comm": { "ct": 11, "cv": "1003006", "v": "1003006", "tmeAppID": "qqmusic" },
+        "req": {
+            "module": "music.search.SearchCgiService",
+            "method": "DoSearchForQQMusicDesktop",
+            "param": {
+                "query": keyword,
+                "num_per_page": 6,
+                "page_num": 1,
+                "search_type": 0,
+                "grp": 1,
+                "searchid": search_id,
+            }
+        }
+    });
+
+    struct QqSongItem {
+        id: i64,
+        mid: String,
+        name: String,
+        singer: String,
+        duration_sec: f64,
+    }
+
+    let mut songs: Vec<QqSongItem> = Vec::new();
+    if let Ok(resp) = client
+        .post("https://u.y.qq.com/cgi-bin/musicu.fcg")
+        .timeout(Duration::from_millis(4500))
+        .header("Content-Type", "application/json")
+        .header("Cookie", "tmeLoginType=-1;")
+        .header("User-Agent", "okhttp/3.14.9")
+        .json(&search_body)
+        .send()
+        .await
+    {
+        if resp.status().is_success() {
+            if let Ok(data) = resp.json::<Value>().await {
+                if let Some(list) = data
+                    .pointer("/req/data/body/song/list")
+                    .and_then(|v| v.as_array())
+                {
+                    for item in list {
+                        let id = item.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
+                        let mid = item
+                            .get("mid")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .to_string();
+                        if mid.is_empty() {
+                            continue;
+                        }
+                        let singer = item
+                            .get("singer")
+                            .and_then(|v| v.as_array())
+                            .map(|arr| {
+                                arr.iter()
+                                    .filter_map(|s| s.get("name").and_then(|n| n.as_str()))
+                                    .collect::<Vec<_>>()
+                                    .join("/")
+                            })
+                            .unwrap_or_default();
+                        songs.push(QqSongItem {
+                            id,
+                            mid,
+                            name: item
+                                .get("name")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or(title)
+                                .to_string(),
+                            singer,
+                            duration_sec: item
+                                .get("interval")
+                                .and_then(|v| v.as_f64())
+                                .unwrap_or(0.0),
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    if songs.is_empty() {
+        let sb_url = format!(
+            "https://c.y.qq.com/splcloud/fcgi-bin/smartbox_new.fcg?key={}&format=json",
+            enc_param(&keyword)
+        );
+        if let Ok(resp) = client
+            .get(&sb_url)
+            .timeout(Duration::from_millis(4000))
+            .header("Referer", "https://y.qq.com/")
+            .header("User-Agent", "Mozilla/5.0")
+            .send()
+            .await
+        {
+            if resp.status().is_success() {
+                if let Ok(data) = resp.json::<Value>().await {
+                    if let Some(list) = data
+                        .pointer("/data/song/itemlist")
+                        .and_then(|v| v.as_array())
+                    {
+                        for item in list {
+                            let id = item
+                                .get("id")
+                                .and_then(|v| v.as_i64().or_else(|| v.as_str()?.parse().ok()))
+                                .unwrap_or(0);
+                            let mid = item
+                                .get("mid")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .to_string();
+                            if mid.is_empty() {
+                                continue;
+                            }
+                            songs.push(QqSongItem {
+                                id,
+                                mid,
+                                name: item
+                                    .get("name")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or(title)
+                                    .to_string(),
+                                singer: item
+                                    .get("singer")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("")
+                                    .to_string(),
+                                duration_sec: 0.0,
+                            });
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if songs.is_empty() {
+        return vec![];
+    }
+
+    let norm_artist = compact_lower(artist);
+    let mut ranked: Vec<(QqSongItem, f64)> = songs
+        .into_iter()
+        .map(|item| {
+            let dur_penalty = if duration_sec > 0.0 && item.duration_sec > 0.0 {
+                (item.duration_sec - duration_sec).abs()
+            } else {
+                0.0
+            };
+            let singer_norm = compact_lower(&item.singer);
+            let artist_matched = !norm_artist.is_empty()
+                && !singer_norm.is_empty()
+                && (singer_norm.contains(&norm_artist) || norm_artist.contains(&singer_norm));
+            let cost = dur_penalty - if artist_matched { 1000.0 } else { 0.0 };
+            (item, cost)
+        })
+        .collect();
+    ranked.sort_by(|a, b| a.1.total_cmp(&b.1));
+    ranked.truncate(3);
+
+    let mut results = Vec::new();
+    for (idx, (item, _)) in ranked.into_iter().enumerate() {
+        if include_amll_qq && idx == 0 && item.id > 0 {
+            if let Some(amll_qq) = fetch_amll_ttml_by_path(
+                client,
+                &format!("qq-lyrics/{}.ttml", item.id),
+                &item.name,
+                &item.singer,
+                item.duration_sec,
+            )
+            .await
+            {
+                results.push(amll_qq);
+            }
+        }
+
+        let payload = json!({
+            "comm": { "ct": 11, "cv": "1003006", "v": "1003006", "tmeAppID": "qqmusic" },
+            "lyric": {
+                "module": "music.musichallSong.PlayLyricInfo",
+                "method": "GetPlayLyricInfo",
+                "param": {
+                    "songID": item.id.max(0),
+                    "songMID": item.mid,
+                    "qrc": 1,
+                    "qrc_t": 0,
+                    "roma": 1,
+                    "roma_t": 0,
+                    "trans": 1,
+                    "trans_t": 0,
+                    "crypt": 1,
+                    "lrc_t": 0,
+                    "type": 0,
+                }
+            }
+        });
+        let Ok(resp) = client
+            .post("https://u.y.qq.com/cgi-bin/musicu.fcg")
+            .timeout(Duration::from_millis(4500))
+            .header("Content-Type", "application/json")
+            .header("Cookie", "tmeLoginType=-1;")
+            .header("User-Agent", "okhttp/3.14.9")
+            .json(&payload)
+            .send()
+            .await
+        else {
+            continue;
+        };
+        if !resp.status().is_success() {
+            continue;
+        }
+        let Ok(data) = resp.json::<Value>().await else {
+            continue;
+        };
+        let Some(ld) = data.pointer("/lyric/data") else {
+            continue;
+        };
+
+        let raw_lyric = ld.get("lyric").and_then(|v| v.as_str()).unwrap_or("");
+        let is_qrc = json_nonzero_flag(ld.get("qrc_t"));
+        let decoded_lyric = if !raw_lyric.is_empty() {
+            decrypt_qq_qrc(raw_lyric).or_else(|| decode_b64_utf8(raw_lyric))
+        } else {
+            None
+        };
+        let Some(lyric_text) = decoded_lyric.filter(|s| !s.trim().is_empty()) else {
+            continue;
+        };
+
+        let format = if is_qrc || lyric_text.contains("LyricContent=") {
+            "qrc"
+        } else {
+            "lrc"
+        };
+
+        let tlyric = ld
+            .get("trans")
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty() && json_nonzero_flag(ld.get("trans_t")))
+            .and_then(|s| decrypt_qq_qrc(s).or_else(|| decode_b64_utf8(s)));
+        let romalrc = ld
+            .get("roma")
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty() && json_nonzero_flag(ld.get("roma_t")))
+            .and_then(|s| decrypt_qq_qrc(s).or_else(|| decode_b64_utf8(s)));
+
+        results.push(ExternalLyricCandidate {
+            source: "qq".into(),
+            source_label: "QQ 音乐".into(),
+            title: item.name,
+            artist: item.singer,
+            duration_sec: item.duration_sec,
+            lrc: lyric_text,
+            format: Some(format.into()),
+            tlyric,
+            romalrc,
+        });
+        if format == "qrc" && results.len() >= 2 {
+            break;
+        }
+    }
+
+    results
 }
 
 async fn scrape_kugou(
@@ -150,7 +585,7 @@ async fn scrape_kugou(
         "https://mobileservice.kugou.com/api/v3/search/song?format=json&keyword={}&page=1&pagesize=8&showtype=1",
         enc_param(&keyword)
     );
-    let Some(search_data) = fetch_json_with_timeout(client, &search_url, 4800).await else {
+    let Some(search_data) = fetch_json_with_timeout(client, &search_url, 4500).await else {
         return vec![];
     };
     let Some(list) = search_data
@@ -161,11 +596,7 @@ async fn scrape_kugou(
         return vec![];
     };
 
-    let norm_artist: String = artist
-        .to_lowercase()
-        .chars()
-        .filter(|c| !c.is_whitespace())
-        .collect();
+    let norm_artist = compact_lower(artist);
     let mut ranked: Vec<(&Value, f64)> = list
         .iter()
         .filter(|item| item.get("hash").and_then(|h| h.as_str()).is_some_and(|s| !s.is_empty()))
@@ -176,22 +607,16 @@ async fn scrape_kugou(
             } else {
                 0.0
             };
-            let singer_norm: String = item
-                .get("singername")
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_lowercase()
-                .chars()
-                .filter(|c| !c.is_whitespace())
-                .collect();
-            let song_norm: String = item
-                .get("songname")
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_lowercase()
-                .chars()
-                .filter(|c| !c.is_whitespace())
-                .collect();
+            let singer_norm = compact_lower(
+                item.get("singername")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(""),
+            );
+            let song_norm = compact_lower(
+                item.get("songname")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(""),
+            );
             let artist_matched = !norm_artist.is_empty()
                 && (singer_norm.contains(&norm_artist)
                     || norm_artist.contains(&singer_norm)
@@ -213,7 +638,7 @@ async fn scrape_kugou(
             enc_param(&keyword),
             enc_param(hash)
         );
-        let Some(cand_data) = fetch_json_with_timeout(client, &cand_url, 4800).await else {
+        let Some(cand_data) = fetch_json_with_timeout(client, &cand_url, 4500).await else {
             continue;
         };
         let Some(cands) = cand_data.get("candidates").and_then(|c| c.as_array()) else {
@@ -231,24 +656,41 @@ async fn scrape_kugou(
             if id.is_empty() || accesskey.is_empty() {
                 continue;
             }
-            let dl_url = format!(
-                "https://lyrics.kugou.com/download?ver=1&client=pc&id={}&accesskey={}&fmt=lrc&charset=utf8",
+
+            // Try word-by-word KRC first, then fall back to plain LRC.
+            let krc_url = format!(
+                "https://lyrics.kugou.com/download?ver=1&client=pc&id={}&accesskey={}&fmt=krc&charset=utf8",
                 enc_param(&id),
                 enc_param(accesskey)
             );
-            let Some(dl_data) = fetch_json_with_timeout(client, &dl_url, 4800).await else {
-                continue;
-            };
-            let Some(content_b64) = dl_data.get("content").and_then(|v| v.as_str()) else {
-                continue;
-            };
-            let Ok(decoded) = BASE64.decode(content_b64.trim()) else {
-                continue;
-            };
-            let raw_lrc = unescape_lrc_entities(&String::from_utf8_lossy(&decoded));
-            if raw_lrc.trim().is_empty() {
-                continue;
+            let mut picked: Option<(String, &'static str)> = None;
+            if let Some(dl_data) = fetch_json_with_timeout(client, &krc_url, 4500).await {
+                if let Some(content_b64) = dl_data.get("content").and_then(|v| v.as_str()) {
+                    if let Some(krc_text) = decrypt_kugou_krc(content_b64) {
+                        picked = Some((krc_text, "krc"));
+                    }
+                }
             }
+            if picked.is_none() {
+                let lrc_url = format!(
+                    "https://lyrics.kugou.com/download?ver=1&client=pc&id={}&accesskey={}&fmt=lrc&charset=utf8",
+                    enc_param(&id),
+                    enc_param(accesskey)
+                );
+                if let Some(dl_data) = fetch_json_with_timeout(client, &lrc_url, 4500).await {
+                    if let Some(content_b64) = dl_data.get("content").and_then(|v| v.as_str()) {
+                        if let Ok(decoded) = BASE64.decode(content_b64.trim()) {
+                            let raw_lrc = unescape_lrc_entities(&String::from_utf8_lossy(&decoded));
+                            if !raw_lrc.trim().is_empty() {
+                                picked = Some((raw_lrc, "lrc"));
+                            }
+                        }
+                    }
+                }
+            }
+            let Some((lyric_text, format)) = picked else {
+                continue;
+            };
             let cand_dur = cand
                 .get("duration")
                 .and_then(|d| d.as_f64())
@@ -270,8 +712,159 @@ async fn scrape_kugou(
                     .unwrap_or(artist)
                     .to_string(),
                 duration_sec: if dur_sec > 0.0 { dur_sec } else { cand_dur },
-                lrc: raw_lrc,
+                lrc: lyric_text,
+                format: Some(format.into()),
+                tlyric: None,
+                romalrc: None,
             });
+            break;
+        }
+    }
+    results
+}
+
+fn format_lrc_timestamp(sec: f64) -> String {
+    let total_cs = (sec.max(0.0) * 100.0).round() as u64;
+    let min = total_cs / 6000;
+    let rem_s = (total_cs % 6000) / 100;
+    let cs = total_cs % 100;
+    format!("[{min:02}:{rem_s:02}.{cs:02}]")
+}
+
+async fn scrape_kuwo(
+    client: &reqwest::Client,
+    title: &str,
+    artist: &str,
+    duration_sec: f64,
+) -> Vec<ExternalLyricCandidate> {
+    let keyword = [title, artist]
+        .iter()
+        .copied()
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    if keyword.is_empty() {
+        return vec![];
+    }
+    let search_url = format!(
+        "https://search.kuwo.cn/r.s?client=kt&all={}&pn=0&rn=6&vipver=1&ft=music&encoding=utf8&rformat=json&mobi=1",
+        enc_param(&keyword)
+    );
+    let Some(search_text) = fetch_text_with_timeout(client, &search_url, 4500).await else {
+        return vec![];
+    };
+    let search_data: Value = serde_json::from_str(&search_text)
+        .or_else(|_| serde_json::from_str(&search_text.replace('\'', "\"")))
+        .unwrap_or(Value::Null);
+    let Some(list) = search_data.get("abslist").and_then(|v| v.as_array()) else {
+        return vec![];
+    };
+
+    let norm_artist = compact_lower(artist);
+    let mut ranked: Vec<(&Value, String, f64, f64)> = list
+        .iter()
+        .filter_map(|item| {
+            let raw_rid = item
+                .get("DC_TARGETID")
+                .or_else(|| item.get("MUSICRID"))
+                .and_then(|v| v.as_str())?;
+            let rid = raw_rid.trim_start_matches("MUSIC_").trim().to_string();
+            if rid.is_empty() || !rid.chars().all(|c| c.is_ascii_digit()) {
+                return None;
+            }
+            let dur = item
+                .get("DURATION")
+                .and_then(|v| v.as_str()?.parse::<f64>().ok().or_else(|| v.as_f64()))
+                .unwrap_or(0.0);
+            let dur_penalty = if duration_sec > 0.0 && dur > 0.0 {
+                (dur - duration_sec).abs()
+            } else {
+                0.0
+            };
+            let singer_norm = compact_lower(
+                item.get("ARTIST").and_then(|v| v.as_str()).unwrap_or(""),
+            );
+            let artist_matched = !norm_artist.is_empty()
+                && !singer_norm.is_empty()
+                && (singer_norm.contains(&norm_artist) || norm_artist.contains(&singer_norm));
+            let cost = dur_penalty - if artist_matched { 1000.0 } else { 0.0 };
+            Some((item, rid, dur, cost))
+        })
+        .collect();
+    ranked.sort_by(|a, b| a.3.total_cmp(&b.3));
+    ranked.truncate(3);
+
+    let mut results = Vec::new();
+    for (item, rid, dur_sec, _) in ranked {
+        let mut picked: Option<(String, &'static str)> = None;
+        let query = encode_kuwo_lrc_query(&rid);
+        let lrcx_url = format!("https://newlyric.kuwo.cn/newlyric.lrc?{query}");
+        if let Ok(resp) = client
+            .get(&lrcx_url)
+            .timeout(Duration::from_millis(4500))
+            .header("User-Agent", "cTunes/1.0.0")
+            .send()
+            .await
+        {
+            if resp.status().is_success() {
+                if let Ok(bytes) = resp.bytes().await {
+                    if let Some(decoded) = decrypt_kuwo_lrcx(&bytes) {
+                        let fmt = if decoded.contains("[kuwo:") { "lrcx" } else { "lrc" };
+                        picked = Some((decoded, fmt));
+                    }
+                }
+            }
+        }
+        if picked.is_none() {
+            let api_url = format!("https://www.kuwo.cn/openapi/v1/www/lyric/getlyric?musicId={rid}");
+            if let Some(data) = fetch_json_with_timeout(client, &api_url, 4200).await {
+                if let Some(lrclist) = data.pointer("/data/lrclist").and_then(|v| v.as_array()) {
+                    let lines: Vec<String> = lrclist
+                        .iter()
+                        .filter_map(|entry| {
+                            let text = entry.get("lineLyric")?.as_str()?.trim();
+                            let t = entry
+                                .get("time")
+                                .and_then(|v| v.as_str()?.parse::<f64>().ok().or_else(|| v.as_f64()))?;
+                            if text.is_empty() {
+                                None
+                            } else {
+                                Some(format!("{}{}", format_lrc_timestamp(t), text))
+                            }
+                        })
+                        .collect();
+                    if !lines.is_empty() {
+                        picked = Some((lines.join("\n"), "lrc"));
+                    }
+                }
+            }
+        }
+        let Some((lyric_text, format)) = picked else {
+            continue;
+        };
+        let song_name = item
+            .get("SONGNAME")
+            .or_else(|| item.get("NAME"))
+            .and_then(|v| v.as_str())
+            .map(unescape_lrc_entities)
+            .unwrap_or_else(|| title.to_string());
+        let singer = item
+            .get("ARTIST")
+            .and_then(|v| v.as_str())
+            .map(unescape_lrc_entities)
+            .unwrap_or_else(|| artist.to_string());
+        results.push(ExternalLyricCandidate {
+            source: "kuwo".into(),
+            source_label: "酷我音乐".into(),
+            title: song_name,
+            artist: singer,
+            duration_sec: dur_sec,
+            lrc: lyric_text,
+            format: Some(format.into()),
+            tlyric: None,
+            romalrc: None,
+        });
+        if format == "lrcx" && results.len() >= 2 {
             break;
         }
     }
@@ -282,6 +875,7 @@ async fn scrape_lrclib(
     client: &reqwest::Client,
     title: &str,
     artist: &str,
+    include_plain: bool,
 ) -> Vec<ExternalLyricCandidate> {
     if title.is_empty() {
         return vec![];
@@ -303,7 +897,9 @@ async fn scrape_lrclib(
     urls.push(format!("https://lrclib.net/api/search?q={}", enc_param(&q)));
 
     let mut seen_ids = HashSet::new();
+    let mut seen_plain_ids = HashSet::new();
     let mut results = Vec::new();
+    let mut plain_count = 0usize;
     for url in urls {
         let Some(data) = fetch_json_with_timeout(client, &url, 4800).await else {
             continue;
@@ -312,34 +908,61 @@ async fn scrape_lrclib(
             continue;
         };
         for item in list.iter().take(8) {
-            let Some(synced) = item.get("syncedLyrics").and_then(|v| v.as_str()) else {
-                continue;
-            };
-            if synced.trim().is_empty() {
-                continue;
-            }
             let id = item.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
-            if id != 0 && !seen_ids.insert(id) {
-                continue;
+            let track_name = item
+                .get("trackName")
+                .and_then(|v| v.as_str())
+                .unwrap_or(title)
+                .to_string();
+            let artist_name = item
+                .get("artistName")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let duration_sec = item.get("duration").and_then(|v| v.as_f64()).unwrap_or(0.0);
+
+            if let Some(synced) = item
+                .get("syncedLyrics")
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.trim().is_empty())
+            {
+                if id == 0 || seen_ids.insert(id) {
+                    results.push(ExternalLyricCandidate {
+                        source: "lrclib".into(),
+                        source_label: "LRCLIB".into(),
+                        title: track_name.clone(),
+                        artist: artist_name.clone(),
+                        duration_sec,
+                        lrc: unescape_lrc_entities(synced),
+                        format: Some("lrc".into()),
+                        tlyric: None,
+                        romalrc: None,
+                    });
+                }
+            } else if include_plain && plain_count < 3 {
+                if let Some(plain) = item
+                    .get("plainLyrics")
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.trim().is_empty())
+                {
+                    if id == 0 || seen_plain_ids.insert(id) {
+                        plain_count += 1;
+                        results.push(ExternalLyricCandidate {
+                            source: "lrclib".into(),
+                            source_label: "LRCLIB".into(),
+                            title: track_name,
+                            artist: artist_name,
+                            duration_sec,
+                            lrc: unescape_lrc_entities(plain),
+                            format: Some("plain".into()),
+                            tlyric: None,
+                            romalrc: None,
+                        });
+                    }
+                }
             }
-            results.push(ExternalLyricCandidate {
-                source: "lrclib".into(),
-                source_label: "LRCLIB".into(),
-                title: item
-                    .get("trackName")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or(title)
-                    .to_string(),
-                artist: item
-                    .get("artistName")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_string(),
-                duration_sec: item.get("duration").and_then(|v| v.as_f64()).unwrap_or(0.0),
-                lrc: unescape_lrc_entities(synced),
-            });
         }
-        if results.len() >= 3 {
+        if results.len() >= if include_plain { 5 } else { 3 } {
             break;
         }
     }
@@ -403,71 +1026,68 @@ pub fn lyric_read_local_lrc(
     state: State<'_, AppState>,
     audio_path: String,
 ) -> LocalLrcResult {
+    let empty = LocalLrcResult {
+        ok: false,
+        lrc: String::new(),
+        file_name: None,
+        format: None,
+    };
     if audio_path.is_empty() {
-        return LocalLrcResult {
-            ok: false,
-            lrc: String::new(),
-            file_name: None,
-        };
+        return empty;
     }
     let resolved = Path::new(&audio_path);
     let Some(parent) = resolved.parent() else {
-        return LocalLrcResult {
-            ok: false,
-            lrc: String::new(),
-            file_name: None,
-        };
+        return empty;
     };
     let allowed = get_local_music_dirs_for_app(&app, &state);
     if !is_path_in_allowed_dirs(resolved, &allowed) {
-        return LocalLrcResult {
-            ok: false,
-            lrc: String::new(),
-            file_name: None,
-        };
+        return empty;
     }
     let stem = resolved
         .file_stem()
         .and_then(|s| s.to_str())
         .unwrap_or("");
-    let direct = parent.join(format!("{stem}.lrc"));
-    let target = if direct.exists() {
-        Some(direct)
-    } else {
-        let lower_name = format!("{stem}.lrc").to_lowercase();
-        fs::read_dir(parent).ok().and_then(|entries| {
-            entries.flatten().find_map(|e| {
-                if e.file_type().ok()?.is_file()
-                    && e.file_name().to_string_lossy().to_lowercase() == lower_name
-                {
-                    Some(e.path())
-                } else {
-                    None
-                }
-            })
+    // Prefer word-by-word sidecar formats before plain LRC.
+    const EXTS: &[(&str, &str)] = &[
+        ("ttml", "ttml"),
+        ("yrc", "yrc"),
+        ("krc", "krc"),
+        ("qrc", "qrc"),
+        ("lrc", "lrc"),
+    ];
+    let dir_files: Vec<_> = fs::read_dir(parent)
+        .ok()
+        .map(|entries| {
+            entries
+                .flatten()
+                .filter(|e| e.file_type().ok().is_some_and(|t| t.is_file()))
+                .map(|e| (e.file_name().to_string_lossy().to_lowercase(), e.path()))
+                .collect()
         })
-    };
-    let Some(target_path) = target else {
-        return LocalLrcResult {
-            ok: false,
-            lrc: String::new(),
-            file_name: None,
-        };
+        .unwrap_or_default();
+
+    let mut target: Option<(std::path::PathBuf, &'static str)> = None;
+    for &(ext, fmt) in EXTS {
+        let direct = parent.join(format!("{stem}.{ext}"));
+        if direct.exists() {
+            target = Some((direct, fmt));
+            break;
+        }
+        let lower_name = format!("{stem}.{ext}").to_lowercase();
+        if let Some((_, p)) = dir_files.iter().find(|(n, _)| *n == lower_name) {
+            target = Some((p.clone(), fmt));
+            break;
+        }
+    }
+    let Some((target_path, fmt)) = target else {
+        return empty;
     };
     let Ok(buf) = fs::read(&target_path) else {
-        return LocalLrcResult {
-            ok: false,
-            lrc: String::new(),
-            file_name: None,
-        };
+        return empty;
     };
     let lrc = decode_lrc_bytes(&buf).trim().to_string();
     if lrc.is_empty() {
-        LocalLrcResult {
-            ok: false,
-            lrc: String::new(),
-            file_name: None,
-        }
+        empty
     } else {
         LocalLrcResult {
             ok: true,
@@ -475,6 +1095,7 @@ pub fn lyric_read_local_lrc(
             file_name: target_path
                 .file_name()
                 .map(|n| n.to_string_lossy().to_string()),
+            format: Some(fmt.into()),
         }
     }
 }
@@ -487,37 +1108,69 @@ pub async fn lyric_scrape_external(
     let title = params.title.unwrap_or_default().trim().to_string();
     let artist = params.artist.unwrap_or_default().trim().to_string();
     let duration_sec = params.duration_sec.unwrap_or(0.0);
-    if title.is_empty() {
+    let netease_id = params.netease_id.unwrap_or(0);
+    if title.is_empty() && netease_id <= 0 {
         return Ok(ScrapeResult {
             ok: true,
             candidates: vec![],
         });
     }
     let sources = params.sources.unwrap_or(ScrapeSources {
+        amll: Some(true),
+        qq: Some(true),
         kugou: Some(true),
+        kuwo: Some(true),
         lrclib: Some(true),
     });
     let client = state.http.read().unwrap().clone();
+    let use_amll = sources.amll.unwrap_or(true);
+    let use_qq = sources.qq.unwrap_or(true);
     let use_kugou = sources.kugou.unwrap_or(true);
+    let use_kuwo = sources.kuwo.unwrap_or(true);
     let use_lrclib = sources.lrclib.unwrap_or(true);
+    let include_plain = params.include_plain.unwrap_or(false);
 
-    let (k_res, l_res) = tokio::join!(
+    let (amll_res, qq_res, k_res, kw_res, l_res) = tokio::join!(
         async {
-            if use_kugou {
+            if use_amll {
+                scrape_amll(&client, netease_id, &title, &artist, duration_sec).await
+            } else {
+                vec![]
+            }
+        },
+        async {
+            if use_qq && !title.is_empty() {
+                scrape_qq(&client, &title, &artist, duration_sec, use_amll).await
+            } else {
+                vec![]
+            }
+        },
+        async {
+            if use_kugou && !title.is_empty() {
                 scrape_kugou(&client, &title, &artist, duration_sec).await
             } else {
                 vec![]
             }
         },
         async {
-            if use_lrclib {
-                scrape_lrclib(&client, &title, &artist).await
+            if use_kuwo && !title.is_empty() {
+                scrape_kuwo(&client, &title, &artist, duration_sec).await
+            } else {
+                vec![]
+            }
+        },
+        async {
+            if use_lrclib && !title.is_empty() {
+                scrape_lrclib(&client, &title, &artist, include_plain).await
             } else {
                 vec![]
             }
         }
     );
-    let mut candidates = k_res;
+    let mut candidates = amll_res;
+    candidates.extend(qq_res);
+    candidates.extend(k_res);
+    candidates.extend(kw_res);
     candidates.extend(l_res);
     Ok(ScrapeResult {
         ok: true,
@@ -583,5 +1236,17 @@ mod tests {
         assert_eq!(decode_lrc_bytes(&be), "[00:00]本地歌词");
         assert_eq!(decode_lrc_bytes("[00:01]Hello".as_bytes()), "[00:01]Hello");
     }
-}
 
+    #[test]
+    fn formats_lrc_timestamps_and_parses_ttml_dur() {
+        assert_eq!(format_lrc_timestamp(65.23), "[01:05.23]");
+        assert_eq!(parse_ttml_dur_sec("<body dur=\"4:12.160\">"), 252.16);
+        assert_eq!(
+            extract_amll_meta(
+                "<amll:meta key=\"musicName\" value=\"A &amp; B\"/>",
+                "musicName"
+            ),
+            Some("A & B".into())
+        );
+    }
+}

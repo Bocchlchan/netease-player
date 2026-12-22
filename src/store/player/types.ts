@@ -10,6 +10,7 @@ import type {
 } from '../../api/types'
 import type { AdaptiveTheme } from '../../core/colorExtractor'
 import type { LyricLine } from '../../core/lyricParser'
+import type { LyricScrapeSources } from '../../core/lyricScraper'
 import type { ResolvedTheme, ThemeMode } from '../../core/themes'
 import type { PlayerPreferences, StartupPlayMode } from './persistence'
 
@@ -120,11 +121,17 @@ export interface PlayerState extends PlayerPreferences {
   setAutomixEnabled: (enabled: boolean) => void
   setMvMiniWindowEnabled: (enabled: boolean) => void
   setAutoScrapeLyricEnabled: (enabled: boolean) => void
+  setPreferWordSyncLyricEnabled: (enabled: boolean) => void
+  setLyricScrapeSources: (sources: LyricScrapeSources) => void
   setLyricScrapeNotifyEnabled: (enabled: boolean) => void
   setAutoTranslateLyricEnabled: (enabled: boolean) => void
   setAutoUncensorLyricEnabled: (enabled: boolean) => void
   setTraditionalLyrics: (enabled: boolean) => void
-  scrapeCurrentSongLyrics: (options?: { force?: boolean; notify?: boolean }) => Promise<boolean>
+  scrapeCurrentSongLyrics: (options?: {
+    force?: boolean
+    notify?: boolean
+    preferWordSync?: boolean
+  }) => Promise<boolean>
   translateCurrentSongLyrics: (options?: { manual?: boolean }) => Promise<boolean>
   uncensorCurrentSongLyrics: (options?: { manual?: boolean }) => Promise<boolean>
   setIsAutomixing: (mixing: boolean) => void

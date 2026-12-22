@@ -10,7 +10,7 @@ import {
 } from '../api/netease'
 import { formatAudioInfo } from '../core/audioInfo'
 import { getLiveAudioPlaybackTime, notifyAudioClockSeek } from '../core/audioReactive'
-import { findActiveLyricIndex, normalizeLyricSpaces } from '../core/lyricParser'
+import { findActiveLyricIndex, isWordSyncedLyrics, normalizeLyricSpaces } from '../core/lyricParser'
 import { convertLyricText, convertLyricWords, useTraditionalConverter } from '../core/lyricScript'
 import { needsLyricTranslation } from '../core/lyricTranslator'
 import { copyTextWithToast, openActionMenu, openCopyMenu } from '../store/contextMenuStore'
@@ -681,14 +681,25 @@ export function LyricDrawer({
               <span>评论</span>
             </button>
           )}
-          {lyrics.length > 0 && scrapedLyricSource && (
+          {lyrics.length > 0 && (scrapedLyricSource || !isWordSyncedLyrics(lyrics)) && (
             <button
+              disabled={isScrapingLyric}
               onClick={() => void scrapeCurrentSongLyrics({ force: true, notify: true })}
-              title="歌词由刮削器自动补全，点击重新匹配"
-              className="h-7 px-2.5 rounded-full inline-flex items-center gap-1 text-[11px] font-medium am-press cursor-pointer transition text-white/65 hover:text-white/95 hover:bg-white/[0.06] focus:outline-none"
+              title={
+                scrapedLyricSource
+                  ? '歌词由刮削器补全，点击重新匹配'
+                  : '当前为逐行歌词，点击尝试从多源匹配逐字歌词'
+              }
+              className="h-7 px-2.5 rounded-full inline-flex items-center gap-1 text-[11px] font-medium am-press cursor-pointer transition text-white/65 hover:text-white/95 hover:bg-white/[0.06] focus:outline-none disabled:opacity-50"
             >
               <Search className="w-3 h-3" />
-              <span>{isScrapingLyric ? '匹配中...' : `刮削·${scrapedLyricSource}`}</span>
+              <span>
+                {isScrapingLyric
+                  ? '匹配中...'
+                  : scrapedLyricSource
+                    ? `刮削·${scrapedLyricSource}${isWordSyncedLyrics(lyrics) ? '·逐字' : ''}`
+                    : '补全逐字'}
+              </span>
             </button>
           )}
           {hasTranslation ? (

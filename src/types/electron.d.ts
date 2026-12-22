@@ -175,12 +175,20 @@ declare global {
       openExternal?: (url: string) => Promise<boolean>
       readLocalLrc?: (
         audioPath: string,
-      ) => Promise<{ ok: boolean; lrc: string; fileName?: string }>
+      ) => Promise<{ ok: boolean; lrc: string; fileName?: string; format?: string }>
       scrapeExternalLyric?: (params: {
         title: string
         artist: string
         durationSec: number
-        sources: { kugou?: boolean; lrclib?: boolean }
+        neteaseId?: number
+        includePlain?: boolean
+        sources: {
+          amll?: boolean
+          qq?: boolean
+          kugou?: boolean
+          kuwo?: boolean
+          lrclib?: boolean
+        }
       }) => Promise<{ ok: boolean; candidates: ExternalLyricCandidatePayload[] }>
       translateLyricsBing?: (params: {
         texts: string[]

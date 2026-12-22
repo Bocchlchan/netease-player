@@ -38,6 +38,7 @@ import { useAnimatedPresence } from '../hooks/useAnimatedPresence'
 import { useAudioPrefsStore, useHifiOutput, useWasapiPlayback } from '../store/audioPrefsStore'
 import { FX_ENGINE_LIST, FX_GROUPS, useLyricFxStore } from '../store/lyricFxStore'
 import { THEME_PRESETS, getThemeLabel } from '../core/themes'
+import { LYRIC_SOURCE_OPTIONS, type LyricScrapeSourceId } from '../core/lyricScraper'
 import { UI_SCALE_PRESETS } from '../core/dpr'
 import { usePlayerStore, type StartupPlayMode, type ThemeMode } from '../store/playerStore'
 import { showToastMessage } from '../store/toastStore'
@@ -487,6 +488,8 @@ export function SettingsView({
   const automixEnabled = usePlayerStore((s) => s.automixEnabled)
   const mvMiniWindowEnabled = usePlayerStore((s) => s.mvMiniWindowEnabled)
   const autoScrapeLyricEnabled = usePlayerStore((s) => s.autoScrapeLyricEnabled)
+  const preferWordSyncLyricEnabled = usePlayerStore((s) => s.preferWordSyncLyricEnabled)
+  const lyricScrapeSources = usePlayerStore((s) => s.lyricScrapeSources)
   const lyricScrapeNotifyEnabled = usePlayerStore((s) => s.lyricScrapeNotifyEnabled)
   const autoTranslateLyricEnabled = usePlayerStore((s) => s.autoTranslateLyricEnabled)
   const autoUncensorLyricEnabled = usePlayerStore((s) => s.autoUncensorLyricEnabled)
@@ -504,6 +507,8 @@ export function SettingsView({
     setAutomixEnabled,
     setMvMiniWindowEnabled,
     setAutoScrapeLyricEnabled,
+    setPreferWordSyncLyricEnabled,
+    setLyricScrapeSources,
     setLyricScrapeNotifyEnabled,
     setAutoTranslateLyricEnabled,
     setAutoUncensorLyricEnabled,
@@ -537,6 +542,16 @@ export function SettingsView({
     const next = !autoScrapeLyricEnabled
     setAutoScrapeLyricEnabled(next)
     showToastMessage(next ? '已开启自动刮削歌词' : '已关闭自动刮削歌词')
+  }
+  const onTogglePreferWordSyncLyric = () => {
+    const next = !preferWordSyncLyricEnabled
+    setPreferWordSyncLyricEnabled(next)
+    showToastMessage(next ? '已开启优先匹配逐字歌词' : '已关闭自动补全逐字歌词')
+  }
+  const onToggleLyricSource = (id: LyricScrapeSourceId, label: string) => {
+    const next = { ...lyricScrapeSources, [id]: !lyricScrapeSources[id] }
+    setLyricScrapeSources(next)
+    showToastMessage(`${next[id] ? '已启用' : '已停用'}歌词源：${label}`)
   }
   const onToggleLyricScrapeNotify = () => {
     const next = !lyricScrapeNotifyEnabled
@@ -1588,7 +1603,7 @@ export function SettingsView({
               <SettingGroup label="刮削与翻译">
                 <SettingRow
                   title="自动刮削歌词"
-                  description="无歌词时自动匹配"
+                  description="无歌词时自动多源匹配"
                   control={
                     <Switch
                       checked={autoScrapeLyricEnabled}
@@ -1597,6 +1612,53 @@ export function SettingsView({
                     />
                   }
                 />
+                <SettingRow
+                  title="优先逐字歌词"
+                  description="仅逐行歌词时自动尝试升级为逐字（保留原译文）"
+                  control={
+                    <Switch
+                      checked={preferWordSyncLyricEnabled}
+                      disabled={!autoScrapeLyricEnabled}
+                      label="优先逐字歌词"
+                      onToggle={onTogglePreferWordSyncLyric}
+                    />
+                  }
+                />
+                <div className="px-4 py-3 flex flex-col gap-2.5 border-t border-[var(--am-border-subtle)]">
+                  <div>
+                    <div className="text-[13px] font-medium text-[var(--am-text-primary)]">
+                      歌词刮削来源
+                    </div>
+                    <div className="text-[11px] text-[var(--am-text-tertiary)] mt-0.5">
+                      带「字」标记的来源支持逐字时间轴
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5" role="group" aria-label="歌词刮削来源">
+                    {LYRIC_SOURCE_OPTIONS.map((opt) => {
+                      const active = lyricScrapeSources[opt.id]
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => onToggleLyricSource(opt.id, opt.label)}
+                          className={`h-7 px-2.5 rounded-full text-[11px] font-medium inline-flex items-center gap-1 border am-press cursor-pointer transition ${
+                            active
+                              ? 'bg-[var(--am-accent)]/16 border-[var(--am-accent)]/45 text-[var(--am-text-primary)]'
+                              : 'bg-[var(--am-bg-surface)] border-[var(--am-border)] text-[var(--am-text-tertiary)] hover:text-[var(--am-text-secondary)]'
+                          }`}
+                        >
+                          <span>{opt.label}</span>
+                          {opt.wordSync && (
+                            <span className="text-[9px] leading-none px-1 py-0.5 rounded bg-[var(--am-text-primary)]/10 text-[var(--am-text-secondary)]">
+                              字
+                            </span>
+                          )}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
                 <SettingRow
                   title="找到歌词发送通知"
                   description="匹配成功后提醒"

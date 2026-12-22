@@ -1,8 +1,8 @@
 import type { Song } from '../../api/types'
-import { parseLrcWithTranslation, type LyricLine } from '../../core/lyricParser'
+import { isWordSyncedLyrics, mergeAuxLyrics, parseLrcWithTranslation, type LyricLine } from '../../core/lyricParser'
 import { localOffsetKey } from '../../core/lyricOffsetStore'
 import {
-  fetchExternalLyricCandidates,
+  fetchExternalUncensorData,
   hasScrapableSources,
   scrapeLyricsForSong,
   type LyricScrapeNotifyMode,
@@ -18,7 +18,9 @@ import {
   getMaskedTranslationIndices,
   hasMaskedLyrics,
   isMaskedLyricLine,
+  mergeUncensoredFromPlainTexts,
   mergeUncensoredLyrics,
+  restoreMaskedProfanity,
 } from '../../core/lyricUncensor'
 import { showToastMessage } from '../toastStore'
 import type { PlayerGet, PlayerSet, PlayerState } from './types'
@@ -28,8 +30,10 @@ function dispatchLyricFoundNotification(
   result: LyricScrapeResult,
   _mode: LyricScrapeNotifyMode,
 ): void {
-  const detail = result.hasTranslation ? `${result.sourceLabel} · 含翻译` : result.sourceLabel
-  showToastMessage(`已为《${song.name}》找到歌词（${detail}）`)
+  const parts = [result.sourceLabel]
+  if (result.hasWordSync) parts.push('逐字')
+  if (result.hasTranslation) parts.push('含翻译')
+  showToastMessage(`已为《${song.name}》找到歌词（${parts.join(' · ')}）`)
 }
 
 export function createLyricSession(set: PlayerSet, get: PlayerGet) {
@@ -81,9 +85,14 @@ export function createLyricSession(set: PlayerSet, get: PlayerGet) {
 
   function autoScrape() {
     const state = get()
-    if (state.currentSong && !activePureMusicFlag && state.autoScrapeLyricEnabled &&
-        !state.isScrapingLyric && !state.isLoadingUrl && state.lyrics.length === 0) {
+    if (!state.currentSong || activePureMusicFlag || !state.autoScrapeLyricEnabled ||
+        state.isScrapingLyric || state.isLoadingUrl) {
+      return
+    }
+    if (state.lyrics.length === 0) {
       void state.scrapeCurrentSongLyrics()
+    } else if (state.preferWordSyncLyricEnabled && !isWordSyncedLyrics(state.lyrics)) {
+      void state.scrapeCurrentSongLyrics({ preferWordSync: true, notify: false })
     }
   }
 
@@ -100,6 +109,7 @@ export function createLyricSession(set: PlayerSet, get: PlayerGet) {
     if (get().lyrics.length) {
       autoUncensor()
       autoTranslate()
+      autoScrape()
     } else {
       autoScrape()
     }
@@ -111,6 +121,7 @@ export function createLyricSession(set: PlayerSet, get: PlayerGet) {
   > = {
     scrapeCurrentSongLyrics: async (options) => {
       const force = Boolean(options?.force)
+      const preferWordSync = Boolean(options?.preferWordSync)
       const allowNotify = options?.notify !== false
       const st = get()
       const targetSong = st.currentSong
@@ -125,7 +136,9 @@ export function createLyricSession(set: PlayerSet, get: PlayerGet) {
       const expectedSongId = targetSong.id
       const filePath = targetSong.id < 0 ? activeLocalFilePath : null
 
-      set({ isScrapingLyric: true, isTranslatingLyric: false })
+      // Keep line-by-line lyrics visible while silently searching for a word-synced upgrade.
+      const silentUpgrade = preferWordSync && !force && st.lyrics.length > 0
+      set(silentUpgrade ? { isScrapingLyric: true } : { isScrapingLyric: true, isTranslatingLyric: false })
       try {
         if (targetSong.id < 0 && get().duration <= 0) {
           await new Promise((resolve) => window.setTimeout(resolve, 90))
@@ -140,6 +153,8 @@ export function createLyricSession(set: PlayerSet, get: PlayerGet) {
           durationSec: latest.duration,
           sources: latest.lyricScrapeSources,
           force,
+          preferWordSync,
+          existingLyrics: latest.lyrics,
         })
 
         const currentState = get()
@@ -147,20 +162,28 @@ export function createLyricSession(set: PlayerSet, get: PlayerGet) {
           return false
         }
 
-        if (result && result.lyrics.length > 0) {
+        if (result && result.lyrics.length > 0 && (!silentUpgrade || result.hasWordSync)) {
           activePureMusicFlag = false
           rawLyricsSnapshot = null
+          const nextLyrics = silentUpgrade
+            ? mergeAuxLyrics(result.lyrics, currentState.lyrics)
+            : result.lyrics
+          const hasTranslation = nextLyrics.some((line) => Boolean(line.translation?.trim()))
           set({
-            lyrics: result.lyrics,
+            lyrics: nextLyrics,
             isScrapingLyric: false,
             scrapedLyricSource: result.sourceLabel,
             bingTranslated: false,
           })
           if (allowNotify && (currentState.lyricScrapeNotifyEnabled || force)) {
-            dispatchLyricFoundNotification(targetSong, result, currentState.lyricScrapeNotifyMode)
+            dispatchLyricFoundNotification(
+              targetSong,
+              { ...result, lyrics: nextLyrics, hasTranslation },
+              currentState.lyricScrapeNotifyMode,
+            )
           }
           autoUncensor()
-          if (!result.hasTranslation) autoTranslate()
+          if (!hasTranslation) autoTranslate()
           return true
         }
 
@@ -257,8 +280,11 @@ export function createLyricSession(set: PlayerSet, get: PlayerGet) {
         const usedSources = new Set<string>()
 
         if (baseLyrics.some((line) => isMaskedLyricLine(line.text))) {
-          const matches = await fetchExternalLyricCandidates(targetSong, st.duration, {
+          const { matches, plainTexts } = await fetchExternalUncensorData(targetSong, st.duration, {
+            amll: st.lyricScrapeSources.amll,
+            qq: st.lyricScrapeSources.qq,
             kugou: st.lyricScrapeSources.kugou,
+            kuwo: st.lyricScrapeSources.kuwo,
             lrclib: st.lyricScrapeSources.lrclib,
           })
           if (!isCurrent()) return false
@@ -269,6 +295,22 @@ export function createLyricSession(set: PlayerSet, get: PlayerGet) {
               merged = res.lyrics
               totalTextRestored += res.restoredCount
               usedSources.add(match.result.sourceLabel)
+            }
+          }
+          if (merged.some((line) => isMaskedLyricLine(line.text)) && plainTexts.length > 0) {
+            const plainRes = mergeUncensoredFromPlainTexts(merged, plainTexts)
+            if (plainRes.restoredCount > 0) {
+              merged = plainRes.lyrics
+              totalTextRestored += plainRes.restoredCount
+              usedSources.add('LRCLIB 纯文本')
+            }
+          }
+          if (merged.some((line) => isMaskedLyricLine(line.text))) {
+            const dictRes = restoreMaskedProfanity(merged)
+            if (dictRes.restoredCount > 0) {
+              merged = dictRes.lyrics
+              totalTextRestored += dictRes.restoredCount
+              usedSources.add('词形还原')
             }
           }
         }

@@ -8,6 +8,7 @@ mod hifi_audio;
 mod hifi_dsp;
 mod library;
 mod lyrics;
+mod lyrics_crypto;
 mod netease;
 mod taskbar;
 mod updater;

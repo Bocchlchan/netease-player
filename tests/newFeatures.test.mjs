@@ -1021,7 +1021,7 @@ test('lyricUncensor detects masked lines and restores them cleanly with offset a
   assert.equal(merged.lyrics[2].text, 'I do not give a fuck')
   assert.equal(merged.lyrics[2].translation, '我才不**在乎')
   assert.equal(merged.lyrics[2].romaji, 'test')
-  assert.equal(merged.lyrics[2].words, undefined)
+  assert.deepEqual(merged.lyrics[2].words, [{ start: 18, duration: 1, text: 'fuck' }])
   assert.equal(merged.lyrics[3].text, '别他妈说话')
   assert.equal(merged.lyrics[3].translation, '别瞎说')
   // Translation is still masked until applyRestoredTranslations runs.
