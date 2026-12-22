@@ -18,20 +18,23 @@ permissions:
 jobs:
   build:
     name: Build macOS (${{ matrix.target }})
-    runs-on: macos-15
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
-        target: [aarch64-apple-darwin, x86_64-apple-darwin]
+        include:
+          - target: aarch64-apple-darwin
+            runner: macos-15
+          - target: x86_64-apple-darwin
+            runner: macos-15-intel
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: ${{ startsWith(github.ref, 'refs/tags/mac-sync-v') && '0' || '1' }}
       - name: Check sync tag belongs to mac
         if: startsWith(github.ref, 'refs/tags/mac-sync-v')
         run: |
-          git fetch origin refs/heads/mac
-          git merge-base --is-ancestor HEAD FETCH_HEAD
+          git merge-base --is-ancestor HEAD refs/remotes/origin/mac
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -60,9 +63,16 @@ jobs:
             fs.writeFileSync(path, fs.readFileSync(path, 'utf8').replace(pattern, (_, prefix) => prefix + version))
           }
           JS
-      - run: npm run lint
-      - run: npm test
-      - run: npm run test:rust
+      - name: Run lint and tests
+        shell: bash
+        env:
+          CARGO_PROFILE_TEST_DEBUG: "0"
+        run: |
+          npm run test:rust &
+          rust_pid=$!
+          npm run lint
+          npm test
+          wait "$rust_pid"
       - name: Build DMG
         run: |
           if [ -n "$SIGN_IDENTITY" ]; then
@@ -87,6 +97,7 @@ jobs:
         with:
           name: cTunes-${{ matrix.target }}
           path: src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+          compression-level: 0
           if-no-files-found: error
           retention-days: 14
 
