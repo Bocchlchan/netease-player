@@ -74,6 +74,17 @@ npm run build
 - Mac 构建工作流在 `mac` 分支生成两个架构的安装包供测试；`mac-v<版本号>` 保持独立发布。
 - Windows 先发布正式且可编辑的 `v<版本号>` Release。经 Windows 维护者启用发版提示后，发布说明和 Assets 中的提示文件会指向最近一次正式 Mac 更新。
 - Mac 验收后给 `mac` 提交打 `mac-sync-v<版本号>` 标签。推送标签后，两份 DMG 会追加到同版本的现有 Release；两份都确认上传后，工作流才移除 Mac 暂未更新的提示。如果最新一次同步和上一次同步之间有仅发布 Windows 的版本，其 Mac 提示会链接到前后两个已同步的版本。Windows 安装包和其他发布说明保留。
+
+GitHub 托管机器排队时，可以在安装了 Xcode、Node 和双架构 Rust 工具链的 Apple Silicon Mac 上处理已推送的同步标签：
+
+```bash
+repo_root=$(git rev-parse --show-toplevel)
+release_dir=$(mktemp -d)
+caffeinate -i bash .github/scripts/build-macos-local.sh mac-sync-v2.0.35 "$release_dir/release" &&
+  (cd "$release_dir" && GH_REPO=Bocchlchan/netease-player GITHUB_REF_NAME=mac-sync-v2.0.35 node "$repo_root/.github/scripts/sync-macos-release.mjs")
+```
+
+本机构建串行执行检查和打包，降低编译优先级并复用 Cargo 缓存。两个 DMG 均通过磁盘镜像、版本、签名和架构校验后才写入输出目录。Intel 版在 Apple Silicon 上交叉编译，运行测试使用本机架构。
 - 正式公开分发时可配置 GitHub Actions 的 `APPLE_CERTIFICATE`、`APPLE_CERTIFICATE_PASSWORD`、`APPLE_SIGNING_IDENTITY`、`APPLE_ID`、`APPLE_PASSWORD`、`APPLE_TEAM_ID`，完成 Developer ID 签名和 Apple 公证；没有这些凭据时使用本地测试用签名。
 
 ## 离线测试
