@@ -604,7 +604,7 @@ export function ProfileView({
         const list = notesState.uid === user.userId ? notesState.list : []
         const isInitialLoading = notesState.loading && list.length === 0
         return (
-          <section className="space-y-4 max-w-3xl">
+          <section className="space-y-4">
             {isInitialLoading ? (
               <div className="py-16 flex items-center justify-center gap-2 text-xs text-[var(--am-text-muted)]">
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -629,7 +629,7 @@ export function ProfileView({
               </div>
             ) : (
               <>
-                <div className="space-y-4">
+                <div className="columns-1 lg:columns-2 2xl:columns-3 gap-4">
                   {list.map((ev, evIdx) => {
                     const threadId = ev.info?.threadId
                     const isLiked = threadId
@@ -639,19 +639,20 @@ export function ProfileView({
                       ? (likedOverrides[threadId]?.count ?? (ev.info?.likedCount ?? 0))
                       : 0
                     return (
-                      <DynamicEventCard
-                        key={ev.id}
-                        ev={ev}
-                        idx={evIdx}
-                        isLiked={isLiked}
-                        likeCount={likeCount}
-                        onLike={(item) => void handleLikeEvent(item)}
-                        onPlaySong={onPlaySong}
-                        onOpenAlbum={onOpenAlbum}
-                        onOpenPlaylist={onOpenPlaylist}
-                        onOpenUserProfile={onOpenUserProfile}
-                        onOpenComments={onOpenComments}
-                      />
+                      <div key={ev.id} className="break-inside-avoid mb-4">
+                        <DynamicEventCard
+                          ev={ev}
+                          idx={evIdx}
+                          isLiked={isLiked}
+                          likeCount={likeCount}
+                          onLike={(item) => void handleLikeEvent(item)}
+                          onPlaySong={onPlaySong}
+                          onOpenAlbum={onOpenAlbum}
+                          onOpenPlaylist={onOpenPlaylist}
+                          onOpenUserProfile={onOpenUserProfile}
+                          onOpenComments={onOpenComments}
+                        />
+                      </div>
                     )
                   })}
                 </div>

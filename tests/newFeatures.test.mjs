@@ -1076,3 +1076,22 @@ test('formatSearchErrorMessage explains Netease -462/50000005 risk-control block
   assert.equal(formatSearchErrorMessage(400, '参数错误', true), '参数错误（错误码 400）')
   assert.match(formatSearchErrorMessage(405, '', true), /405/)
 })
+
+test('buildEventPicCandidates prefers originUrl thumbnail before squareUrl and deduplicates fallbacks', async () => {
+  const { buildEventPicCandidates } = await server.ssrLoadModule('/src/components/DynamicEventCard.tsx')
+  const list = buildEventPicCandidates(
+    {
+      originUrl: 'http://p1.music.126.net/origin/1.jpg',
+      pcSquareUrl: 'http://p1.music.126.net/pcsq/2.jpg',
+      squareUrl: 'http://p1.music.126.net/sq/3.jpg',
+      rectangleUrl: 'http://p1.music.126.net/rect/4.jpg',
+    },
+    '480y480',
+  )
+  assert.equal(list[0], 'https://p1.music.126.net/origin/1.jpg?imageView=1&thumbnail=480y480&quality=75&type=webp')
+  assert.equal(list[1], 'https://p1.music.126.net/pcsq/2.jpg?imageView=1&thumbnail=480y480&quality=75&type=webp')
+  assert.equal(list[2], 'https://p1.music.126.net/sq/3.jpg?imageView=1&thumbnail=480y480&quality=75&type=webp')
+  assert.equal(list[3], 'https://p1.music.126.net/rect/4.jpg?imageView=1&thumbnail=480y480&quality=75&type=webp')
+  assert.equal(list[4], 'https://p1.music.126.net/origin/1.jpg')
+  assert.equal(list.length, 8)
+})

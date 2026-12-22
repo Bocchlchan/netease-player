@@ -17,6 +17,7 @@ interface SmoothImageProps extends Omit<React.ImgHTMLAttributes<HTMLImageElement
   priority?: ImagePriority
   deferMs?: number
   thumbSize?: number
+  onImageError?: () => void
 }
 
 interface ZoneState {
@@ -110,6 +111,7 @@ function SmoothImageInner({
   deferMs,
   thumbSize,
   decoding = 'async',
+  onImageError,
   ...rest
 }: SmoothImageProps) {
   const wrapperRef = useRef<HTMLDivElement | null>(null)
@@ -228,6 +230,7 @@ function SmoothImageInner({
           }
           markImageFailed(src)
           setFailed(true)
+          onImageError?.()
         })
 
       if (prevCtrl) {
@@ -249,7 +252,7 @@ function SmoothImageInner({
     } else {
       timerRef.current = window.setTimeout(startFetch, delay)
     }
-  }, [src, resolvedSrc, failed, directFallback, zone, priority, deferMs, effectiveThumbSize])
+  }, [src, resolvedSrc, failed, directFallback, zone, priority, deferMs, effectiveThumbSize, onImageError])
 
   useEffect(() => {
     return () => {
@@ -293,6 +296,7 @@ function SmoothImageInner({
           onError={() => {
             markImageFailed(src)
             setFailed(true)
+            onImageError?.()
           }}
           className={`transition-opacity duration-200 ease-out ${
             loaded ? 'opacity-100' : 'opacity-0'

@@ -473,7 +473,12 @@ export interface DynamicEventItem {
     commentCount?: number
     shareCount?: number
   }
-  pics?: Array<{ originUrl?: string; squareUrl?: string }>
+  pics?: Array<{
+    originUrl?: string
+    squareUrl?: string
+    pcSquareUrl?: string
+    rectangleUrl?: string
+  }>
 }
 
 export interface PrivateMsgConversation {

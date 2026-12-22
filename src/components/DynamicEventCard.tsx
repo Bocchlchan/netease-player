@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { MessageSquare, Play, ThumbsUp } from 'lucide-react'
 import {
   getSongArtists,
@@ -7,8 +8,62 @@ import {
   type PlaylistSummary,
   type Song,
 } from '../api/netease'
+import { isImageMarkedFailed } from '../core/imageLoader'
 import type { CommentTarget } from './CommentDrawer'
 import { SmoothImage } from './SmoothImage'
+
+export function buildEventPicCandidates(
+  pic: NonNullable<DynamicEventItem['pics']>[number],
+  param: string,
+): string[] {
+  const rawList = [pic.originUrl, pic.pcSquareUrl, pic.squareUrl, pic.rectangleUrl].filter(
+    (u): u is string => Boolean(u && u.trim()),
+  )
+  const out: string[] = []
+  const seen = new Set<string>()
+  const push = (u?: string) => {
+    if (!u || seen.has(u)) return
+    seen.add(u)
+    out.push(u)
+  }
+  for (const raw of rawList) {
+    push(normalizeImgUrl(raw, param))
+  }
+  for (const raw of rawList) {
+    push(raw.replace(/^http:\/\//, 'https://'))
+  }
+  return out
+}
+
+function EventPicImage({
+  pic,
+  param,
+  thumbSize,
+}: {
+  pic: NonNullable<DynamicEventItem['pics']>[number]
+  param: string
+  thumbSize: number
+}) {
+  const candidates = buildEventPicCandidates(pic, param)
+  const [idx, setIdx] = useState(() => {
+    const firstAlive = candidates.findIndex((u) => !isImageMarkedFailed(u))
+    return firstAlive >= 0 ? firstAlive : 0
+  })
+  const src = candidates[idx] ?? ''
+
+  return (
+    <SmoothImage
+      src={src}
+      alt="动态图片"
+      thumbSize={thumbSize}
+      wrapperClassName="aspect-square rounded-xl overflow-hidden ring-1 ring-[var(--am-border-subtle)]"
+      className="w-full h-full object-cover"
+      onImageError={() => {
+        setIdx((prev) => (prev + 1 < candidates.length ? prev + 1 : prev))
+      }}
+    />
+  )
+}
 
 export function DynamicEventCard({
   ev,
@@ -38,12 +93,33 @@ export function DynamicEventCard({
     song?: Song
     album?: Album
     playlist?: PlaylistSummary
+    event?: DynamicEventItem
   } = {}
   try {
     parsed = JSON.parse(ev.json) as typeof parsed
   } catch {
     // ignore malformed json
   }
+  let forwardedMsg = ''
+  let forwardedNick = ''
+  if (parsed.event && typeof parsed.event === 'object' && parsed.event.json) {
+    forwardedNick = parsed.event.user?.nickname ?? ''
+    try {
+      const inner = JSON.parse(parsed.event.json) as { msg?: string }
+      forwardedMsg = typeof inner.msg === 'string' ? inner.msg : ''
+    } catch {
+      // ignore malformed forwarded json
+    }
+  }
+  const hasVisibleBody = Boolean(
+    parsed.msg ||
+      parsed.song ||
+      parsed.album ||
+      parsed.playlist ||
+      (ev.pics && ev.pics.length > 0) ||
+      forwardedMsg ||
+      forwardedNick,
+  )
   const threadId = ev.info?.threadId
   const dt = new Date(ev.eventTime)
   const timeText = `${dt.getMonth() + 1}月${dt.getDate()}日 ${String(dt.getHours()).padStart(
@@ -162,26 +238,35 @@ export function DynamicEventCard({
         </button>
       )}
 
+      {(forwardedNick || forwardedMsg) ? (
+        <div className="p-3 rounded-xl bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)] text-xs text-[var(--am-text-muted)] space-y-1 leading-relaxed">
+          {forwardedNick && (
+            <div className="font-medium text-[var(--am-text-secondary)]">@{forwardedNick}</div>
+          )}
+          {forwardedMsg && <p className="whitespace-pre-wrap select-text">{forwardedMsg}</p>}
+        </div>
+      ) : !hasVisibleBody && ev.type === 22 ? (
+        <div className="px-3 py-2.5 rounded-xl bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)] text-xs text-[var(--am-text-faint)]">
+          转发的原动态已删除或暂不可见
+        </div>
+      ) : null}
+
       {ev.pics && ev.pics.length > 0 && (
         <div
           className={
             ev.pics.length === 1
-              ? 'max-w-[260px]'
+              ? 'w-full max-w-[320px]'
               : ev.pics.length === 2 || ev.pics.length === 4
-                ? 'grid grid-cols-2 gap-2 max-w-sm'
-                : 'grid grid-cols-3 gap-2 max-w-md'
+                ? 'grid grid-cols-2 gap-2'
+                : 'grid grid-cols-3 gap-2'
           }
         >
           {ev.pics.slice(0, 6).map((pic, picIdx) => (
-            <SmoothImage
-              key={picIdx}
-              src={normalizeImgUrl(
-                pic.squareUrl ?? pic.originUrl,
-                ev.pics?.length === 1 ? '400y400' : '240y240',
-              )}
-              alt=""
-              wrapperClassName="aspect-square rounded-xl overflow-hidden ring-1 ring-[var(--am-border-subtle)]"
-              className="w-full h-full object-cover"
+            <EventPicImage
+              key={`${ev.id}-${picIdx}`}
+              pic={pic}
+              param={ev.pics?.length === 1 ? '480y480' : '240y240'}
+              thumbSize={ev.pics?.length === 1 ? 400 : 240}
             />
           ))}
         </div>
