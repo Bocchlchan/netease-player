@@ -88,8 +88,18 @@ export function useAudioEngine() {
   const outputEngine = useAudioPrefsStore((s) => s.outputEngine)
   const wasapiDeviceId = useAudioPrefsStore((s) => s.wasapiDeviceId)
   const fadeOnPause = useAudioPrefsStore((s) => s.fadeOnPause)
-  const isHifiEngine = outputEngine !== 'webview' && Boolean(window.electronAPI?.hifiPlay)
-  const hifiEngineKey = isHifiEngine ? `${outputEngine}|${wasapiDeviceId}` : 'webview'
+  const actualLevel = usePlayerStore((s) => s.actualLevel)
+  const audioType = usePlayerStore((s) => s.audioInfo?.type)
+  const isDolbyTrack =
+    actualLevel === 'dolby' ||
+    audioType === 'MP4' ||
+    audioType === 'EC3' ||
+    audioType === 'EAC3'
+  const isHifiEngine =
+    Boolean(window.electronAPI?.hifiPlay) && (outputEngine !== 'webview' || isDolbyTrack)
+  const hifiEngineKey = isHifiEngine
+    ? `${outputEngine === 'webview' ? 'wasapi-shared' : outputEngine}|${wasapiDeviceId}`
+    : 'webview'
   const {
     setIsAutomixing,
     setIsPlaying,

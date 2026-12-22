@@ -82,6 +82,18 @@ function normalizeForDupCheck(text: string): string {
     .replace(/[^\p{L}\p{N}]/gu, '')
 }
 
+export async function translateLinesWithBing(texts: string[]): Promise<string[] | null> {
+  if (texts.length === 0) return []
+  const items = await fetchBingItems(texts)
+  if (!items || items.length !== texts.length) return null
+  return items.map((entry, idx) => {
+    const translated = String(entry?.text || '').trim()
+    const src = texts[idx]?.trim() ?? ''
+    if (!translated || normalizeForDupCheck(translated) === normalizeForDupCheck(src)) return ''
+    return translated
+  })
+}
+
 async function fetchBingItems(texts: string[]): Promise<BingTranslationItem[] | null> {
   if (window.electronAPI?.translateLyricsBing) {
     const res = await window.electronAPI

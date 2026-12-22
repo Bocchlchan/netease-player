@@ -115,7 +115,7 @@ export async function getSongUrl(
 
   const shouldTryEapi =
     Boolean(window.electronAPI?.neteaseEapiPost) &&
-    (level === 'sky' || level === 'jymaster' || level === 'jyeffect') &&
+    (level === 'sky' || level === 'jymaster' || level === 'jyeffect' || level === 'dolby') &&
     (!best.url || best.level !== level)
 
   if (shouldTryEapi && window.electronAPI?.neteaseEapiPost) {

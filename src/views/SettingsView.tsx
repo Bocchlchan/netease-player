@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   AlignLeft,
   Check,
@@ -148,6 +149,42 @@ function Switch({
   )
 }
 
+interface FloatingMenuPlacement {
+  left: number
+  top?: number
+  bottom?: number
+  width: number
+  maxHeight: number
+  openUp: boolean
+}
+
+function computeFloatingMenuPlacement(
+  trigger: HTMLElement,
+  width: number,
+  desiredHeight: number,
+): FloatingMenuPlacement {
+  const rect = trigger.getBoundingClientRect()
+  const margin = 12
+  const gap = 6
+  const spaceBelow = window.innerHeight - rect.bottom - margin - gap
+  const spaceAbove = rect.top - margin - gap
+  const openUp = spaceBelow < Math.min(240, desiredHeight) && spaceAbove > spaceBelow
+  const available = Math.max(120, openUp ? spaceAbove : spaceBelow)
+  const clampedWidth = Math.min(window.innerWidth - margin * 2, width)
+  const left = Math.max(
+    margin,
+    Math.min(rect.right - clampedWidth, window.innerWidth - clampedWidth - margin),
+  )
+  return {
+    left,
+    top: openUp ? undefined : rect.bottom + gap,
+    bottom: openUp ? window.innerHeight - rect.top + gap : undefined,
+    width: clampedWidth,
+    maxHeight: Math.min(desiredHeight, available),
+    openUp,
+  }
+}
+
 function QualitySelect({
   value,
   onChange,
@@ -156,33 +193,64 @@ function QualitySelect({
   onChange: (q: AudioQualityLevel, label: string) => void
 }) {
   const [open, setOpen] = useState(false)
+  const [placement, setPlacement] = useState<FloatingMenuPlacement | null>(null)
   const menu = useAnimatedPresence(open, 160)
   const wrapRef = useRef<HTMLDivElement | null>(null)
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const menuRef = useRef<HTMLDivElement | null>(null)
   const activeOption = QUALITY_OPTIONS.find((q) => q.value === value) ?? QUALITY_OPTIONS[2]
+
+  const toggleOpen = () => {
+    if (!open && triggerRef.current) {
+      setPlacement(
+        computeFloatingMenuPlacement(
+          triggerRef.current,
+          208,
+          QUALITY_OPTIONS.length * 32 + 12,
+        ),
+      )
+    }
+    setOpen((v) => !v)
+  }
 
   useEffect(() => {
     if (!open) return
     const close = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
-        setOpen(false)
-      }
+      const target = e.target as Node
+      if (wrapRef.current?.contains(target) || menuRef.current?.contains(target)) return
+      setOpen(false)
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
+      if (e.key === 'Escape') {
+        setOpen(false)
+        triggerRef.current?.focus()
+      }
     }
+    const onScroll = (e: Event) => {
+      if (menuRef.current?.contains(e.target as Node)) return
+      setOpen(false)
+    }
+    const onResize = () => setOpen(false)
     window.addEventListener('mousedown', close)
     window.addEventListener('keydown', onKey)
+    window.addEventListener('scroll', onScroll, true)
+    window.addEventListener('resize', onResize)
     return () => {
       window.removeEventListener('mousedown', close)
       window.removeEventListener('keydown', onKey)
+      window.removeEventListener('scroll', onScroll, true)
+      window.removeEventListener('resize', onResize)
     }
   }, [open])
 
   return (
     <div ref={wrapRef} className="relative">
       <button
+        ref={triggerRef}
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={toggleOpen}
+        aria-haspopup="listbox"
+        aria-expanded={open}
         className="h-8 min-w-[164px] px-3 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-medium text-[var(--am-text-primary)] inline-flex items-center justify-between gap-2 cursor-pointer transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(var(--am-accent-rgb),0.55)]"
       >
         <span className="truncate">{activeOption.label}</span>
@@ -193,42 +261,53 @@ function QualitySelect({
         />
       </button>
 
-      {menu.rendered && (
-        <div
-          className={`absolute right-0 top-full mt-1.5 z-40 w-52 p-1 rounded-xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] ${
-            menu.closing ? 'am-popover-exit' : 'am-popover-enter'
-          }`}
-        >
-          {QUALITY_OPTIONS.map((opt) => {
-            const selected = opt.value === value
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => {
-                  onChange(opt.value, opt.label)
-                  setOpen(false)
-                }}
-                className={`w-full px-2.5 py-1.5 rounded-lg flex items-center justify-between gap-2 text-xs text-left cursor-pointer transition ${
-                  selected
-                    ? 'bg-[var(--am-seg-track)] text-[var(--am-text-primary)] font-semibold'
-                    : 'text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
-                }`}
-              >
-                <span className="truncate flex items-center gap-1.5">
-                  <span>{opt.label}</span>
-                  {opt.badge && (
-                    <span className="px-1 py-[1px] rounded text-[9px] font-semibold bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)] text-[var(--am-text-muted)]">
-                      {opt.badge}
-                    </span>
-                  )}
-                </span>
-                {selected && <Check className="w-3.5 h-3.5 text-[var(--am-accent)] shrink-0" />}
-              </button>
-            )
-          })}
-        </div>
-      )}
+      {menu.rendered &&
+        placement &&
+        createPortal(
+          <div
+            ref={menuRef}
+            style={{
+              left: placement.left,
+              top: placement.top,
+              bottom: placement.bottom,
+              width: placement.width,
+              maxHeight: placement.maxHeight,
+            }}
+            className={`fixed z-[90] overflow-y-auto p-1 rounded-xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] ${
+              placement.openUp ? 'origin-bottom-right' : 'origin-top-right'
+            } ${menu.closing ? 'am-popover-exit' : 'am-popover-enter'}`}
+          >
+            {QUALITY_OPTIONS.map((opt) => {
+              const selected = opt.value === value
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => {
+                    onChange(opt.value, opt.label)
+                    setOpen(false)
+                  }}
+                  className={`w-full px-2.5 py-1.5 rounded-lg flex items-center justify-between gap-2 text-xs text-left cursor-pointer transition ${
+                    selected
+                      ? 'bg-[var(--am-seg-track)] text-[var(--am-text-primary)] font-semibold'
+                      : 'text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
+                  }`}
+                >
+                  <span className="truncate flex items-center gap-1.5">
+                    <span>{opt.label}</span>
+                    {opt.badge && (
+                      <span className="px-1 py-[1px] rounded text-[9px] font-semibold bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)] text-[var(--am-text-muted)]">
+                        {opt.badge}
+                      </span>
+                    )}
+                  </span>
+                  {selected && <Check className="w-3.5 h-3.5 text-[var(--am-accent)] shrink-0" />}
+                </button>
+              )
+            })}
+          </div>,
+          document.body,
+        )}
     </div>
   )
 }
@@ -245,8 +324,11 @@ function AudioOutputSelect({
   onChange: (deviceId: string, label: string) => void
 }) {
   const [open, setOpen] = useState(false)
+  const [placement, setPlacement] = useState<FloatingMenuPlacement | null>(null)
   const menu = useAnimatedPresence(open, 160)
   const wrapRef = useRef<HTMLDivElement | null>(null)
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const menuRef = useRef<HTMLDivElement | null>(null)
   const realOptions = devices
     .filter((d) => d.deviceId && d.deviceId !== 'default')
     .map((dev, idx) => ({ id: dev.deviceId, label: dev.label || `输出设备 ${idx + 1}` }))
@@ -259,30 +341,58 @@ function AudioOutputSelect({
   ]
   const activeOption = options.find((opt) => opt.id === value) ?? options[0]
 
+  const toggleOpen = () => {
+    if (!open && triggerRef.current) {
+      setPlacement(
+        computeFloatingMenuPlacement(
+          triggerRef.current,
+          256,
+          Math.min(240, Math.max(88, options.length * 32 + 12)),
+        ),
+      )
+    }
+    setOpen((v) => !v)
+  }
+
   useEffect(() => {
     if (!open) return
     const close = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
-        setOpen(false)
-      }
+      const target = e.target as Node
+      if (wrapRef.current?.contains(target) || menuRef.current?.contains(target)) return
+      setOpen(false)
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
+      if (e.key === 'Escape') {
+        setOpen(false)
+        triggerRef.current?.focus()
+      }
     }
+    const onScroll = (e: Event) => {
+      if (menuRef.current?.contains(e.target as Node)) return
+      setOpen(false)
+    }
+    const onResize = () => setOpen(false)
     window.addEventListener('mousedown', close)
     window.addEventListener('keydown', onKey)
+    window.addEventListener('scroll', onScroll, true)
+    window.addEventListener('resize', onResize)
     return () => {
       window.removeEventListener('mousedown', close)
       window.removeEventListener('keydown', onKey)
+      window.removeEventListener('scroll', onScroll, true)
+      window.removeEventListener('resize', onResize)
     }
   }, [open])
 
   return (
     <div ref={wrapRef} className="relative">
       <button
+        ref={triggerRef}
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={toggleOpen}
         aria-label="音频输出设备"
+        aria-haspopup="listbox"
+        aria-expanded={open}
         className="h-8 min-w-[164px] max-w-[230px] px-3 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-medium text-[var(--am-text-primary)] inline-flex items-center justify-between gap-2 cursor-pointer transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(var(--am-accent-rgb),0.55)]"
       >
         <span className="truncate">{activeOption.label}</span>
@@ -293,41 +403,52 @@ function AudioOutputSelect({
         />
       </button>
 
-      {menu.rendered && (
-        <div
-          className={`absolute right-0 top-full mt-1.5 z-40 w-64 max-h-60 flex flex-col overflow-hidden rounded-xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] ${
-            menu.closing ? 'am-popover-exit' : 'am-popover-enter'
-          }`}
-        >
+      {menu.rendered &&
+        placement &&
+        createPortal(
           <div
-            className={`min-h-0 flex-1 overflow-y-auto my-1.5 mr-1 pl-1 pr-0.5 ${
-              options.length > 6 ? 'pt-3 pb-5 am-fade-y-tight' : ''
-            }`}
+            ref={menuRef}
+            style={{
+              left: placement.left,
+              top: placement.top,
+              bottom: placement.bottom,
+              width: placement.width,
+              maxHeight: placement.maxHeight,
+            }}
+            className={`fixed z-[90] flex flex-col overflow-hidden rounded-xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] ${
+              placement.openUp ? 'origin-bottom-right' : 'origin-top-right'
+            } ${menu.closing ? 'am-popover-exit' : 'am-popover-enter'}`}
           >
-            {options.map((opt) => {
-              const selected = opt.id === activeOption.id
-              return (
-                <button
-                  key={opt.id || 'default'}
-                  type="button"
-                  onClick={() => {
-                    onChange(opt.id, opt.label)
-                    setOpen(false)
-                  }}
-                  className={`w-full px-2.5 py-1.5 rounded-lg flex items-center justify-between gap-2 text-xs text-left cursor-pointer transition ${
-                    selected
-                      ? 'bg-[var(--am-seg-track)] text-[var(--am-text-primary)] font-semibold'
-                      : 'text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
-                  }`}
-                >
-                  <span className="truncate">{opt.label}</span>
-                  {selected && <Check className="w-3.5 h-3.5 text-[var(--am-accent)] shrink-0" />}
-                </button>
-              )
-            })}
-          </div>
-        </div>
-      )}
+            <div
+              className={`min-h-0 flex-1 overflow-y-auto my-1.5 mr-1 pl-1 pr-0.5 ${
+                options.length > 6 ? 'pt-3 pb-5 am-fade-y-tight' : ''
+              }`}
+            >
+              {options.map((opt) => {
+                const selected = opt.id === activeOption.id
+                return (
+                  <button
+                    key={opt.id || 'default'}
+                    type="button"
+                    onClick={() => {
+                      onChange(opt.id, opt.label)
+                      setOpen(false)
+                    }}
+                    className={`w-full px-2.5 py-1.5 rounded-lg flex items-center justify-between gap-2 text-xs text-left cursor-pointer transition ${
+                      selected
+                        ? 'bg-[var(--am-seg-track)] text-[var(--am-text-primary)] font-semibold'
+                        : 'text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
+                    }`}
+                  >
+                    <span className="truncate">{opt.label}</span>
+                    {selected && <Check className="w-3.5 h-3.5 text-[var(--am-accent)] shrink-0" />}
+                  </button>
+                )
+              })}
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   )
 }
@@ -1499,7 +1620,7 @@ export function SettingsView({
                 />
                 <SettingRow
                   title="歌词去码还原"
-                  description="自动用外部词库还原 ***"
+                  description="还原原文与译文里的 ***"
                   control={
                     <Switch
                       checked={autoUncensorLyricEnabled}
@@ -1517,7 +1638,11 @@ export function SettingsView({
               <SettingGroup label="音频">
                 <SettingRow
                   title="默认播放音质"
-                  description="同步顶栏音质设置"
+                  description={
+                    activeHifi?.decodeLabel
+                      ? `同步顶栏音质设置 · 当前解码：${activeHifi.decodeLabel}`
+                      : '同步顶栏音质设置'
+                  }
                   control={<QualitySelect value={quality} onChange={setQuality} />}
                 />
                 <SettingRow

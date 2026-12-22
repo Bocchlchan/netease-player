@@ -24,6 +24,8 @@ pub struct HifiStatus {
     pub output_bit_depth: u16,
     pub output_container_bits: u16,
     pub output_format: String,
+    pub decode_mode: String, // "hardware" | "software" | "unknown" | ""
+    pub decoder_name: String,
     pub bit_perfect: bool,
     pub is_playing: bool,
     pub position_sec: f64,
@@ -115,6 +117,8 @@ fn audio_client(
 
 #[cfg(windows)]
 mod decoder;
+#[cfg(windows)]
+mod mf_decoder;
 
 #[cfg(windows)]
 mod output;
@@ -155,17 +159,23 @@ mod imp {
     type Loading = Receiver<Result<DecodedTrack, String>>;
 
     // Only the latest receiver is retained. Superseded loads cannot start playback.
-    fn load_track(client: reqwest::Client, source: String, local: bool, id: String) -> Loading {
+    fn load_track(
+        client: reqwest::Client,
+        source: String,
+        local: bool,
+        id: String,
+    ) -> Loading {
         let (tx, rx) = mpsc::channel();
         tauri::async_runtime::spawn_blocking(move || {
-            let result = DecodedTrack::open(client, &source, local, id).and_then(|mut track| {
-                if !track.decode_next_packet() {
-                    return Err(track
-                        .decode_error
-                        .unwrap_or_else(|| "音频中没有可播放的内容".into()));
-                }
-                Ok(track)
-            });
+            let result =
+                DecodedTrack::open(client, &source, local, id).and_then(|mut track| {
+                    if !track.decode_next_packet() {
+                        return Err(track
+                            .decode_error
+                            .unwrap_or_else(|| "音频中没有可播放的内容".into()));
+                    }
+                    Ok(track)
+                });
             let _ = tx.send(result);
         });
         rx
@@ -199,6 +209,7 @@ mod imp {
         fn notify(&mut self, error: Option<String>) {
             self.time_emit = Instant::now();
             let status = if let (Some(t), Some(o)) = (&self.track, &self.output) {
+                let (decode_mode, decoder_name) = t.decode_info();
                 HifiStatus {
                     active: true,
                     mode: if o.format.exclusive {
@@ -215,6 +226,8 @@ mod imp {
                     output_bit_depth: o.reported.get_validbitspersample(),
                     output_container_bits: o.reported.get_bitspersample(),
                     output_format: o.format_label(),
+                    decode_mode: decode_mode.into(),
+                    decoder_name,
                     bit_perfect: t.bit_perfect(
                         &o.format,
                         self.prefs.bit_perfect,
@@ -255,8 +268,12 @@ mod imp {
                 }
                 EngineCmd::Preload { req, client } => {
                     if self.track.is_some() && req.for_track_id == self.prefs.track_id {
-                        self.preload =
-                            Some(load_track(client, req.source, req.is_local, req.track_id));
+                        self.preload = Some(load_track(
+                            client,
+                            req.source,
+                            req.is_local,
+                            req.track_id,
+                        ));
                     }
                     return Ok(());
                 }

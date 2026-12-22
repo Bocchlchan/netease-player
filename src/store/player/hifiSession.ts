@@ -33,7 +33,7 @@ export function createHifiSession(reports: ReturnType<typeof createPlayReports>)
     next = null
     clearExternalPlaybackClock()
     clearExternalSpectrum()
-    if (!keepError) prefs().setHifiStatus(null)
+    if (!keepError) prefs().setHifiStatus(null, true)
     released = Promise.resolve(window.electronAPI?.hifiStop?.()).catch(() => {
       showToastMessage('释放音频设备失败，请检查当前输出设备')
     })
@@ -54,7 +54,7 @@ export function createHifiSession(reports: ReturnType<typeof createPlayReports>)
     const trackId = crypto.randomUUID()
     current = trackId
     next = null
-    setHifiStatus(null)
+    setHifiStatus(null, true)
     clearExternalSpectrum()
     setExternalPlaybackClock(startSec, false)
     notifyAudioClockSeek(startSec)
@@ -91,7 +91,7 @@ export function createHifiSession(reports: ReturnType<typeof createPlayReports>)
 
   function onState(status: HifiStatus) {
     if (!current || status.trackId !== current) return
-    prefs().setHifiStatus(status)
+    prefs().setHifiStatus(status, true)
     if (!status.active) return
     const state = player()
     if (status.durationSec > 0) state.setDuration(status.durationSec)

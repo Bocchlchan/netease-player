@@ -336,7 +336,9 @@ export function PlayerBar({
           <button
             aria-expanded={showQualityMenu}
             onClick={() => setShowQualityMenu((v) => !v)}
-            title={audioMetaLine || '切换音质'}
+            title={
+              [audioMetaLine, activeHifi?.decodeLabel].filter(Boolean).join(' · ') || '切换音质'
+            }
             className="h-7 px-2.5 rounded-md text-[11px] font-medium border border-[var(--am-border)] bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-secondary)] am-press cursor-pointer inline-flex items-center gap-1 whitespace-nowrap shrink-0"
           >
             <span className="max-w-20 truncate">{currentQualityLabel}</span>
@@ -367,12 +369,30 @@ export function PlayerBar({
                     <span className="font-semibold text-[var(--am-text-primary)]">
                       {activeHifi.mode}
                     </span>
-                    {activeHifi.bitPerfect && (
-                      <span className="px-1.5 py-[1px] rounded-full border border-[rgba(var(--am-accent-rgb),0.45)] text-[9px] font-semibold text-[var(--am-accent)]">
-                        Bit-Perfect
-                      </span>
-                    )}
+                    <div className="flex items-center gap-1 shrink-0">
+                      {activeHifi.decodeTag && (
+                        <span
+                          className={`px-1.5 py-[1px] rounded-full border text-[9px] font-semibold ${
+                            activeHifi.decodeMode === 'hardware'
+                              ? 'border-[rgba(var(--am-accent-rgb),0.5)] bg-[rgba(var(--am-accent-rgb),0.1)] text-[var(--am-accent)]'
+                              : 'border-[var(--am-border)] text-[var(--am-text-secondary)]'
+                          }`}
+                        >
+                          {activeHifi.decodeTag}
+                        </span>
+                      )}
+                      {activeHifi.bitPerfect && (
+                        <span className="px-1.5 py-[1px] rounded-full border border-[rgba(var(--am-accent-rgb),0.45)] text-[9px] font-semibold text-[var(--am-accent)]">
+                          Bit-Perfect
+                        </span>
+                      )}
+                    </div>
                   </div>
+                  {activeHifi.decoderName && (
+                    <div className="text-[var(--am-text-muted)] truncate" title={activeHifi.decodeLabel}>
+                      解码：{activeHifi.decodeLabel}
+                    </div>
+                  )}
                   {activeHifi.deviceName && (
                     <div className="text-[var(--am-text-muted)] truncate" title={activeHifi.deviceName}>
                       {activeHifi.deviceName}

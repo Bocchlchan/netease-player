@@ -62,7 +62,7 @@ interface AudioPrefsStore extends AudioPrefsData {
   setOutputEngine: (mode: OutputEngineMode) => void
   setWasapiDevice: (id: string, label?: string) => void
   setBitPerfect: (enabled: boolean) => void
-  setHifiStatus: (status: HifiStatus | null) => void
+  setHifiStatus: (status: HifiStatus | null, allowFallback?: boolean) => void
 }
 
 const initial = loadPrefs()
@@ -107,8 +107,8 @@ export const useAudioPrefsStore = create<AudioPrefsStore>((set, get) => {
         void window.electronAPI?.hifiSetBitPerfect?.(bitPerfect)
       }
     },
-    setHifiStatus: (hifiStatus) => {
-      if (get().outputEngine !== 'webview') set({ hifiStatus })
+    setHifiStatus: (hifiStatus, allowFallback = false) => {
+      if (get().outputEngine !== 'webview' || allowFallback) set({ hifiStatus })
     },
   }
 })
@@ -125,6 +125,11 @@ export function selectHifiOutput({ hifiStatus: status }: AudioPrefsStore) {
   const mode = exclusive ? 'WASAPI 独占' : 'WASAPI 共享'
   const signal = formatSignal(status.outputSampleRate, status.outputBitDepth, status.outputFormat)
   const output = exclusive ? signal : `Windows 混音 ${signal}`
+  const decodeMode = status.decodeMode || ''
+  const decoderName = status.decoderName || ''
+  const decodeTag =
+    decodeMode === 'hardware' ? '硬解' : decodeMode === 'software' ? '软解' : ''
+  const decodeLabel = [decodeTag, decoderName].filter(Boolean).join(' · ')
   return {
     mode,
     output,
@@ -132,6 +137,10 @@ export function selectHifiOutput({ hifiStatus: status }: AudioPrefsStore) {
     summary: [mode, output, status.bitPerfect && 'Bit-Perfect'].filter(Boolean).join(' · '),
     bitPerfect: status.bitPerfect,
     deviceName: status.deviceName,
+    decodeMode,
+    decoderName,
+    decodeTag,
+    decodeLabel,
     warning: status.warning,
   }
 }

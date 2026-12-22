@@ -70,6 +70,8 @@ export interface HifiStatus {
   outputBitDepth: number
   outputContainerBits: number
   outputFormat: string
+  decodeMode?: 'hardware' | 'software' | 'unknown' | ''
+  decoderName?: string
   bitPerfect: boolean
   isPlaying: boolean
   positionSec: number

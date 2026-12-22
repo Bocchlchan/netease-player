@@ -28,7 +28,43 @@ export function isMaskedLyricLine(text: string): boolean {
 }
 
 export function hasMaskedLyrics(lyrics: LyricLine[]): boolean {
-  return lyrics.some((line) => isMaskedLyricLine(line.text))
+  return lyrics.some(
+    (line) => isMaskedLyricLine(line.text) || (Boolean(line.translation) && isMaskedLyricLine(line.translation!)),
+  )
+}
+
+export function getMaskedTranslationIndices(lyrics: LyricLine[]): number[] {
+  const indices: number[] = []
+  for (let i = 0; i < lyrics.length; i++) {
+    const tr = lyrics[i]?.translation
+    if (tr && isMaskedLyricLine(tr)) indices.push(i)
+  }
+  return indices
+}
+
+export function applyRestoredTranslations(
+  lyrics: LyricLine[],
+  indices: number[],
+  translations: string[],
+): { lyrics: LyricLine[]; restoredCount: number } {
+  if (indices.length === 0 || translations.length === 0) {
+    return { lyrics, restoredCount: 0 }
+  }
+  const updates = new Map<number, string>()
+  const limit = Math.min(indices.length, translations.length)
+  for (let i = 0; i < limit; i++) {
+    const idx = indices[i]
+    const next = translations[i]?.trim()
+    const orig = lyrics[idx]?.translation?.trim() ?? ''
+    if (!next || next === orig || isMaskedLyricLine(next)) continue
+    updates.set(idx, next)
+  }
+  if (updates.size === 0) return { lyrics, restoredCount: 0 }
+  const nextLyrics = lyrics.map((line, idx) => {
+    const replacement = updates.get(idx)
+    return replacement ? { ...line, translation: replacement } : line
+  })
+  return { lyrics: nextLyrics, restoredCount: updates.size }
 }
 
 function buildMaskRegex(origText: string): RegExp | null {

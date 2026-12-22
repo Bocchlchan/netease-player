@@ -8,8 +8,18 @@ import {
   type LyricScrapeNotifyMode,
   type LyricScrapeResult,
 } from '../../core/lyricScraper'
-import { needsLyricTranslation, translateLyricsWithBing } from '../../core/lyricTranslator'
-import { hasMaskedLyrics, mergeUncensoredLyrics } from '../../core/lyricUncensor'
+import {
+  needsLyricTranslation,
+  translateLinesWithBing,
+  translateLyricsWithBing,
+} from '../../core/lyricTranslator'
+import {
+  applyRestoredTranslations,
+  getMaskedTranslationIndices,
+  hasMaskedLyrics,
+  isMaskedLyricLine,
+  mergeUncensoredLyrics,
+} from '../../core/lyricUncensor'
 import { showToastMessage } from '../toastStore'
 import type { PlayerGet, PlayerSet, PlayerState } from './types'
 
@@ -26,11 +36,13 @@ export function createLyricSession(set: PlayerSet, get: PlayerGet) {
   let lyricSessionSeq = 0
   let activeLocalFilePath: string | null = null
   let activePureMusicFlag = false
+  let rawLyricsSnapshot: LyricLine[] | null = null
 
   function reset(lyrics: LyricLine[] = [], pureMusic = false, filePath: string | null = null) {
     lyricSessionSeq += 1
     activeLocalFilePath = filePath
     activePureMusicFlag = pureMusic
+    rawLyricsSnapshot = null
     return {
       lyrics,
       isScrapingLyric: false,
@@ -52,6 +64,13 @@ export function createLyricSession(set: PlayerSet, get: PlayerGet) {
     if (state.currentSong && state.autoUncensorLyricEnabled && hasMaskedLyrics(state.lyrics)) {
       void state.uncensorCurrentSongLyrics()
     }
+  }
+
+  function revertUncensor() {
+    if (!rawLyricsSnapshot) return
+    const snapshot = rawLyricsSnapshot
+    rawLyricsSnapshot = null
+    set({ lyrics: snapshot })
   }
 
   function autoScrape() {
@@ -216,40 +235,73 @@ export function createLyricSession(set: PlayerSet, get: PlayerGet) {
       const expectedSeq = lyricSessionSeq
       const expectedSongId = targetSong.id
       try {
-        const matches = await fetchExternalLyricCandidates(targetSong, st.duration, {
-          kugou: st.lyricScrapeSources.kugou,
-          lrclib: st.lyricScrapeSources.lrclib,
-        })
-        const latest = get()
-        if (lyricSessionSeq !== expectedSeq || latest.currentSong?.id !== expectedSongId) {
-          return false
-        }
-        if (matches.length === 0) {
-          if (manual) showToastMessage('暂未找到可用于还原的外部歌词')
-          return false
-        }
-
-        let merged = latest.lyrics
-        let totalRestored = 0
+        const baseLyrics = st.lyrics
+        let merged = baseLyrics
+        let totalTextRestored = 0
+        let totalTransRestored = 0
         const usedSources = new Set<string>()
-        for (const match of matches) {
-          if (!hasMaskedLyrics(merged)) break
-          const res = mergeUncensoredLyrics(merged, match.result.lyrics)
-          if (res.restoredCount > 0) {
-            merged = res.lyrics
-            totalRestored += res.restoredCount
-            usedSources.add(match.result.sourceLabel)
+
+        if (baseLyrics.some((line) => isMaskedLyricLine(line.text))) {
+          const matches = await fetchExternalLyricCandidates(targetSong, st.duration, {
+            kugou: st.lyricScrapeSources.kugou,
+            lrclib: st.lyricScrapeSources.lrclib,
+          })
+          const latestAfterText = get()
+          if (lyricSessionSeq !== expectedSeq || latestAfterText.currentSong?.id !== expectedSongId) {
+            return false
+          }
+          for (const match of matches) {
+            if (!merged.some((line) => isMaskedLyricLine(line.text))) break
+            const res = mergeUncensoredLyrics(merged, match.result.lyrics)
+            if (res.restoredCount > 0) {
+              merged = res.lyrics
+              totalTextRestored += res.restoredCount
+              usedSources.add(match.result.sourceLabel)
+            }
           }
         }
 
+        const maskedTransIndices = getMaskedTranslationIndices(merged)
+        if (maskedTransIndices.length > 0 && window.electronAPI?.translateLyricsBing) {
+          const eligibleIndices: number[] = []
+          const sourceTexts: string[] = []
+          for (const idx of maskedTransIndices) {
+            const src = merged[idx]?.text?.trim() ?? ''
+            if (src && !isMaskedLyricLine(src)) {
+              eligibleIndices.push(idx)
+              sourceTexts.push(src)
+            }
+          }
+          if (sourceTexts.length > 0) {
+            const translated = await translateLinesWithBing(sourceTexts)
+            const latestAfterTrans = get()
+            if (
+              lyricSessionSeq !== expectedSeq ||
+              latestAfterTrans.currentSong?.id !== expectedSongId
+            ) {
+              return false
+            }
+            if (translated) {
+              const applied = applyRestoredTranslations(merged, eligibleIndices, translated)
+              if (applied.restoredCount > 0) {
+                merged = applied.lyrics
+                totalTransRestored += applied.restoredCount
+                usedSources.add('必应翻译')
+              }
+            }
+          }
+        }
+
+        const totalRestored = totalTextRestored + totalTransRestored
         if (totalRestored > 0) {
+          if (!rawLyricsSnapshot) rawLyricsSnapshot = baseLyrics
           set({ lyrics: merged })
           if (manual) {
-            showToastMessage(`已还原 ${totalRestored} 句打码歌词（${[...usedSources].join(' / ')}）`)
+            showToastMessage(`已还原 ${totalRestored} 处打码歌词（${[...usedSources].join(' / ')}）`)
           }
           return true
         }
-        if (manual) showToastMessage('外部歌词暂未匹配到可还原的词句')
+        if (manual) showToastMessage('暂未匹配到可还原的词句或译文')
         return false
       } catch {
         if (manual) showToastMessage('歌词去码还原失败，请稍后重试')
@@ -259,5 +311,14 @@ export function createLyricSession(set: PlayerSet, get: PlayerGet) {
   }
 
   const offsetKey = () => activeLocalFilePath ? localOffsetKey(activeLocalFilePath) : get().currentSong?.id
-  return { actions, reset, onTrackReady, autoScrape, autoTranslate, autoUncensor, offsetKey }
+  return {
+    actions,
+    reset,
+    onTrackReady,
+    autoScrape,
+    autoTranslate,
+    autoUncensor,
+    revertUncensor,
+    offsetKey,
+  }
 }

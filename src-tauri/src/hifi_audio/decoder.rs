@@ -1,3 +1,4 @@
+use super::mf_decoder::MfTrack;
 use super::output::StreamFormat;
 use super::stream::{start_http_stream, StreamHandle};
 use super::HifiPlayRequest;
@@ -14,28 +15,38 @@ use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
 use symphonia::core::units::{Time, TimeBase};
 
-pub(super) struct DecodedTrack {
-    pub track_id_str: String,
+struct SymphoniaTrack {
     format: Box<dyn FormatReader>,
     decoder: Box<dyn Decoder>,
     audio_track_id: u32,
     time_base: Option<TimeBase>,
+    samples: SampleBuffer<f64>,
+    _stream_handle: Option<StreamHandle>,
+}
+
+enum TrackBackend {
+    Symphonia(SymphoniaTrack),
+    MediaFoundation(MfTrack),
+}
+
+pub(super) struct DecodedTrack {
+    pub track_id_str: String,
+    backend: TrackBackend,
     pub sample_rate: u32,
     pub channels: usize,
     pub bit_depth: u16,
     lossless_pcm: bool,
     pub duration_sec: f64,
-    samples: SampleBuffer<f64>,
+    mf_samples: Vec<f64>,
     sample_pos: usize,
     layout: Channels,
     eof: bool,
     pub decode_error: Option<String>,
     frames_played: u64,
-    _stream_handle: Option<StreamHandle>,
 }
 
 impl DecodedTrack {
-    pub fn open(
+    fn open_symphonia(
         client: reqwest::Client,
         source: &str,
         is_local: bool,
@@ -106,23 +117,89 @@ impl DecodedTrack {
 
         Ok(Self {
             track_id_str,
-            format,
-            decoder,
-            audio_track_id,
-            time_base,
+            backend: TrackBackend::Symphonia(SymphoniaTrack {
+                format,
+                decoder,
+                audio_track_id,
+                time_base,
+                samples: SampleBuffer::new(0, SignalSpec::new(sample_rate, layout)),
+                _stream_handle: stream_handle,
+            }),
             sample_rate,
             channels,
             bit_depth,
             lossless_pcm: is_integer_lossless(&cp),
             duration_sec,
-            samples: SampleBuffer::new(0, SignalSpec::new(sample_rate, layout)),
+            mf_samples: Vec::new(),
             sample_pos: 0,
             layout,
             eof: false,
             decode_error: None,
             frames_played: 0,
-            _stream_handle: stream_handle,
         })
+    }
+
+    pub fn open(
+        client: reqwest::Client,
+        source: &str,
+        is_local: bool,
+        track_id_str: String,
+    ) -> Result<Self, String> {
+        let sym_err = match Self::open_symphonia(client, source, is_local, track_id_str.clone()) {
+            Ok(track) => return Ok(track),
+            Err(err) => err,
+        };
+
+        // Fallback: Windows Media Foundation (supports OEM Dolby Digital Plus / Atmos JOC).
+        let mf_err = match MfTrack::open(source) {
+            Ok(mf) => {
+                let sample_rate = mf.sample_rate;
+                let layout = mf.layout;
+                let channels = (mf.raw_channels as usize).clamp(1, 2);
+                let bit_depth = mf.bit_depth;
+                let duration_sec = mf.duration_sec;
+
+                return Ok(Self {
+                    track_id_str,
+                    backend: TrackBackend::MediaFoundation(mf),
+                    sample_rate,
+                    channels,
+                    bit_depth,
+                    lossless_pcm: false,
+                    duration_sec,
+                    mf_samples: Vec::new(),
+                    sample_pos: 0,
+                    layout,
+                    eof: false,
+                    decode_error: None,
+                    frames_played: 0,
+                });
+            }
+            Err(err) => err,
+        };
+
+        Err(format!("{sym_err}；系统解码失败: {mf_err}"))
+    }
+
+    fn samples_len(&self) -> usize {
+        match &self.backend {
+            TrackBackend::Symphonia(s) => s.samples.len(),
+            TrackBackend::MediaFoundation(_) => self.mf_samples.len(),
+        }
+    }
+
+    fn samples_slice(&self) -> &[f64] {
+        match &self.backend {
+            TrackBackend::Symphonia(s) => s.samples.samples(),
+            TrackBackend::MediaFoundation(_) => &self.mf_samples,
+        }
+    }
+
+    pub fn decode_info(&self) -> (&'static str, String) {
+        match &self.backend {
+            TrackBackend::Symphonia(_) => ("software", "Symphonia".to_string()),
+            TrackBackend::MediaFoundation(mf) => (mf.decode_mode, mf.decoder_name.clone()),
+        }
     }
 
     pub fn bit_perfect(&self, out: &StreamFormat, requested: bool, volume: f64) -> bool {
@@ -143,28 +220,42 @@ impl DecodedTrack {
         } else {
             safe
         };
-        let seeked = self.format.seek(
-            SeekMode::Accurate,
-            SeekTo::Time {
-                time: Time::from(clamped),
-                track_id: Some(self.audio_track_id),
-            },
-        );
-        if let Ok(res) = seeked {
-            self.decoder.reset();
-            self.samples.clear();
-            self.sample_pos = 0;
-            self.eof = false;
-            self.decode_error = None;
-            if let Some(tb) = self.time_base {
-                let t = tb.calc_time(res.actual_ts);
-                self.frames_played = ((t.seconds as f64 + t.frac) * self.sample_rate as f64) as u64;
-            } else {
-                self.frames_played = (clamped * self.sample_rate as f64) as u64;
+        match &mut self.backend {
+            TrackBackend::Symphonia(s) => {
+                let seeked = s.format.seek(
+                    SeekMode::Accurate,
+                    SeekTo::Time {
+                        time: Time::from(clamped),
+                        track_id: Some(s.audio_track_id),
+                    },
+                );
+                if let Ok(res) = seeked {
+                    s.decoder.reset();
+                    s.samples.clear();
+                    self.sample_pos = 0;
+                    self.eof = false;
+                    self.decode_error = None;
+                    if let Some(tb) = s.time_base {
+                        let t = tb.calc_time(res.actual_ts);
+                        self.frames_played =
+                            ((t.seconds as f64 + t.frac) * self.sample_rate as f64) as u64;
+                    } else {
+                        self.frames_played = (clamped * self.sample_rate as f64) as u64;
+                    }
+                    return Ok(());
+                }
+                Err("定位失败".into())
             }
-            return Ok(());
+            TrackBackend::MediaFoundation(mf) => {
+                mf.seek(clamped)?;
+                self.mf_samples.clear();
+                self.sample_pos = 0;
+                self.eof = false;
+                self.decode_error = None;
+                self.frames_played = (clamped * self.sample_rate as f64) as u64;
+                Ok(())
+            }
         }
-        Err("定位失败".into())
     }
 
     pub fn position_sec(&self) -> f64 {
@@ -178,52 +269,70 @@ impl DecodedTrack {
         if self.eof {
             return false;
         }
-        loop {
-            let packet = match self.format.next_packet() {
-                Ok(p) => p,
-                Err(SymphoniaError::IoError(e)) if e.kind() == io::ErrorKind::UnexpectedEof => {
-                    self.eof = true;
-                    return false;
-                }
-                Err(SymphoniaError::ResetRequired) => {
-                    self.decoder.reset();
-                    continue;
-                }
-                Err(err) => {
-                    self.decode_error = Some(format!("读取音频失败：{err}"));
-                    self.eof = true;
-                    return false;
-                }
-            };
-            if packet.track_id() != self.audio_track_id {
-                continue;
-            }
-            match self.decoder.decode(&packet) {
-                Ok(decoded) => {
-                    let spec = *decoded.spec();
-                    if decoded.frames() == 0 || spec.channels.is_empty() {
-                        continue;
-                    }
-                    if spec.rate != self.sample_rate {
-                        self.decode_error = Some("音频采样率发生变化，请重新播放".into());
+        match &mut self.backend {
+            TrackBackend::Symphonia(s) => loop {
+                let packet = match s.format.next_packet() {
+                    Ok(p) => p,
+                    Err(SymphoniaError::IoError(e)) if e.kind() == io::ErrorKind::UnexpectedEof => {
                         self.eof = true;
                         return false;
                     }
-                    self.lossless_pcm &= spec.channels == self.layout;
-                    self.layout = spec.channels;
-                    if self.samples.capacity() < decoded.frames() * self.layout.count() {
-                        self.samples = SampleBuffer::new(decoded.capacity() as u64, spec);
+                    Err(SymphoniaError::ResetRequired) => {
+                        s.decoder.reset();
+                        continue;
                     }
-                    self.samples.copy_interleaved_ref(decoded);
+                    Err(err) => {
+                        self.decode_error = Some(format!("读取音频失败：{err}"));
+                        self.eof = true;
+                        return false;
+                    }
+                };
+                if packet.track_id() != s.audio_track_id {
+                    continue;
+                }
+                match s.decoder.decode(&packet) {
+                    Ok(decoded) => {
+                        let spec = *decoded.spec();
+                        if decoded.frames() == 0 || spec.channels.is_empty() {
+                            continue;
+                        }
+                        if spec.rate != self.sample_rate {
+                            self.decode_error = Some("音频采样率发生变化，请重新播放".into());
+                            self.eof = true;
+                            return false;
+                        }
+                        self.lossless_pcm &= spec.channels == self.layout;
+                        self.layout = spec.channels;
+                        if s.samples.capacity() < decoded.frames() * self.layout.count() {
+                            s.samples = SampleBuffer::new(decoded.capacity() as u64, spec);
+                        }
+                        s.samples.copy_interleaved_ref(decoded);
+                        self.sample_pos = 0;
+                        return true;
+                    }
+                    Err(err) => {
+                        self.decode_error = Some(format!("解码音频失败：{err}"));
+                        self.eof = true;
+                        return false;
+                    }
+                }
+            },
+            TrackBackend::MediaFoundation(mf) => match mf.decode_next(&mut self.mf_samples) {
+                Ok(true) => {
+                    self.layout = mf.layout;
                     self.sample_pos = 0;
-                    return true;
+                    true
+                }
+                Ok(false) => {
+                    self.eof = true;
+                    false
                 }
                 Err(err) => {
-                    self.decode_error = Some(format!("解码音频失败：{err}"));
+                    self.decode_error = Some(err);
                     self.eof = true;
-                    return false;
+                    false
                 }
-            }
+            },
         }
     }
 }
@@ -254,27 +363,32 @@ fn is_integer_lossless(cp: &symphonia::core::codecs::CodecParameters) -> bool {
         )
 }
 
-// Keep the centre and surrounds audible, with headroom for their sum.
+// ITU-R BS.775 / Dolby Lo/Ro downmix (matches FFmpeg / PotPlayer default matrix):
+// keep front L/R at unity gain with a soft peak ceiling above 0.92 to avoid clipping
+// instead of dividing the whole mix by the channel weight sum (~-9 to -11 dB).
 fn downmix(layout: Channels, samples: &[f64]) -> [f64; 2] {
     use std::f64::consts::FRAC_1_SQRT_2 as K;
     let mut mix = [0.0; 2];
-    let mut weight = [0.0_f64; 2];
     for (channel, &sample) in layout.iter().zip(samples) {
         let gains = match channel {
             Channels::FRONT_LEFT => [1.0, 0.0],
             Channels::FRONT_RIGHT => [0.0, 1.0],
             Channels::REAR_LEFT | Channels::SIDE_LEFT => [K, 0.0],
             Channels::REAR_RIGHT | Channels::SIDE_RIGHT => [0.0, K],
-            Channels::LFE1 | Channels::LFE2 => [0.5, 0.5],
+            Channels::LFE1 | Channels::LFE2 => [0.0, 0.0],
             _ => [K, K],
         };
-        for i in 0..2 {
-            mix[i] += sample * gains[i];
-            weight[i] += gains[i];
-        }
+        mix[0] += sample * gains[0];
+        mix[1] += sample * gains[1];
     }
-    let headroom = weight[0].max(weight[1]).max(1.0);
-    mix.map(|v| v / headroom)
+    mix.map(|v| {
+        let a = v.abs();
+        if a <= 0.92 {
+            v
+        } else {
+            v.signum() * (0.92 + 0.08 * ((a - 0.92) / 0.08).tanh())
+        }
+    })
 }
 
 pub(super) struct Renderer {
@@ -310,12 +424,12 @@ impl Renderer {
         let frame_tmp = &mut [0.0; 2][..out.channels];
         raw_out.reserve(frames_needed * out.block_align);
         for written in 0..frames_needed {
-            if track.sample_pos >= track.samples.len() && !track.decode_next_packet() {
+            if track.sample_pos >= track.samples_len() && !track.decode_next_packet() {
                 return written;
             }
             let start = track.sample_pos;
             track.sample_pos += track.layout.count();
-            let src = &track.samples.samples()[start..track.sample_pos];
+            let src = &track.samples_slice()[start..track.sample_pos];
             let folded;
             let frame = if src.len() > 2 {
                 folded = downmix(track.layout, src);
@@ -420,8 +534,11 @@ mod pcm_tests {
     #[test]
     fn surround_fold_preserves_center_and_headroom() {
         let layout = Layout::FivePointOne.into_channels();
+        let [fl, fr] = downmix(layout, &[0.5, 0., 0., 0., 0., 0.]);
+        assert!((fl - 0.5).abs() < 1e-9 && fr == 0.0);
         let [l, r] = downmix(layout, &[0., 0., 1., 0., 0., 0.]);
-        assert!(l > 0.0 && l == r);
-        assert!(downmix(layout, &[1.; 6]).iter().all(|&s| s <= 1.0));
+        assert!((l - std::f64::consts::FRAC_1_SQRT_2).abs() < 1e-9 && l == r);
+        assert!(downmix(layout, &[1.; 6]).iter().all(|&s| s > 0.92 && s <= 1.0));
+        assert!(downmix(layout, &[-1.; 6]).iter().all(|&s| s < -0.92 && s >= -1.0));
     }
 }

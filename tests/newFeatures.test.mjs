@@ -975,8 +975,13 @@ test('inbox read state watermarks clear unread counts persistently until newer m
 })
 
 test('lyricUncensor detects masked lines and restores them cleanly with offset alignment', async () => {
-  const { isMaskedLyricLine, hasMaskedLyrics, mergeUncensoredLyrics } =
-    await server.ssrLoadModule('/src/core/lyricUncensor.ts')
+  const {
+    isMaskedLyricLine,
+    hasMaskedLyrics,
+    getMaskedTranslationIndices,
+    applyRestoredTranslations,
+    mergeUncensoredLyrics,
+  } = await server.ssrLoadModule('/src/core/lyricUncensor.ts')
 
   assert.equal(isMaskedLyricLine('I do not give a f***'), true)
   assert.equal(isMaskedLyricLine('f*ck that noise'), true)
@@ -993,13 +998,14 @@ test('lyricUncensor detects masked lines and restores them cleanly with offset a
     {
       time: 18,
       text: 'I do not give a f***',
-      translation: '我才不在乎',
+      translation: '我才不**在乎',
       romaji: 'test',
       words: [{ start: 18, duration: 1, text: 'f***' }],
     },
     { time: 22, text: '别**说话', translation: '别瞎说' },
   ]
   assert.equal(hasMaskedLyrics(original), true)
+  assert.deepEqual(getMaskedTranslationIndices(original), [2])
 
   const external = [
     { time: 11.2, text: 'We stay up all night' },
@@ -1013,12 +1019,21 @@ test('lyricUncensor detects masked lines and restores them cleanly with offset a
   assert.equal(merged.restoredCount, 2)
   assert.equal(merged.lyrics[0].text, 'We stay up all night')
   assert.equal(merged.lyrics[2].text, 'I do not give a fuck')
-  assert.equal(merged.lyrics[2].translation, '我才不在乎')
+  assert.equal(merged.lyrics[2].translation, '我才不**在乎')
   assert.equal(merged.lyrics[2].romaji, 'test')
   assert.equal(merged.lyrics[2].words, undefined)
   assert.equal(merged.lyrics[3].text, '别他妈说话')
   assert.equal(merged.lyrics[3].translation, '别瞎说')
-  assert.equal(hasMaskedLyrics(merged.lyrics), false)
+  // Translation is still masked until applyRestoredTranslations runs.
+  assert.equal(hasMaskedLyrics(merged.lyrics), true)
+
+  const stillMasked = applyRestoredTranslations(merged.lyrics, [2], ['我才不**在乎'])
+  assert.equal(stillMasked.restoredCount, 0)
+
+  const transRestored = applyRestoredTranslations(merged.lyrics, [2], ['我才不在乎'])
+  assert.equal(transRestored.restoredCount, 1)
+  assert.equal(transRestored.lyrics[2].translation, '我才不在乎')
+  assert.equal(hasMaskedLyrics(transRestored.lyrics), false)
 
   const badExt = [{ time: 18, text: 'Completely different song lyric here' }]
   const untouched = mergeUncensoredLyrics(original, badExt)
