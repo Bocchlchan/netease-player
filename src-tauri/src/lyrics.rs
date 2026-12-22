@@ -731,6 +731,86 @@ fn format_lrc_timestamp(sec: f64) -> String {
     format!("[{min:02}:{rem_s:02}.{cs:02}]")
 }
 
+fn is_kuwo_translation_notice(text: &str) -> bool {
+    let trimmed = text.trim();
+    trimmed.starts_with("以下歌词翻译由") && trimmed.ends_with("提供")
+}
+
+fn parse_kuwo_lrclist_entries(entries: &[(f64, String)]) -> (String, Option<String>) {
+    if entries.is_empty() {
+        return (String::new(), None);
+    }
+    let mut dup_pairs = 0usize;
+    let mut i = 1usize;
+    while i + 1 < entries.len() {
+        if (entries[i].0 - entries[i + 1].0).abs() < 0.005 {
+            dup_pairs += 1;
+            i += 2;
+        } else {
+            i += 1;
+        }
+    }
+    if dup_pairs >= 3 && dup_pairs * 2 >= entries.len() / 2 {
+        let mut orig_lines: Vec<(f64, String)> = Vec::new();
+        let mut trans_lines: Vec<String> = Vec::new();
+        let mut idx = 0usize;
+        while idx < entries.len() {
+            if idx > 0
+                && idx + 1 < entries.len()
+                && (entries[idx].0 - entries[idx + 1].0).abs() < 0.005
+            {
+                if let Some((prev_time, _)) = orig_lines.last() {
+                    let tr = entries[idx].1.trim();
+                    if !tr.is_empty() && !is_kuwo_translation_notice(tr) {
+                        trans_lines.push(format!("{}{}", format_lrc_timestamp(*prev_time), tr));
+                    }
+                }
+                let next_orig = entries[idx + 1].1.trim();
+                if !next_orig.is_empty() {
+                    orig_lines.push((entries[idx + 1].0, next_orig.to_string()));
+                }
+                idx += 2;
+                continue;
+            }
+            if idx + 1 == entries.len() && orig_lines.len() > trans_lines.len() {
+                if let Some((prev_time, _)) = orig_lines.last() {
+                    let tr = entries[idx].1.trim();
+                    if !tr.is_empty() && !is_kuwo_translation_notice(tr) {
+                        trans_lines.push(format!("{}{}", format_lrc_timestamp(*prev_time), tr));
+                    }
+                }
+                break;
+            }
+            let text = entries[idx].1.trim();
+            if !text.is_empty() {
+                orig_lines.push((entries[idx].0, text.to_string()));
+            }
+            idx += 1;
+        }
+        let lrc = orig_lines
+            .into_iter()
+            .map(|(t, s)| format!("{}{}", format_lrc_timestamp(t), s))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let tlyric = (!trans_lines.is_empty()).then(|| trans_lines.join("\n"));
+        return (lrc, tlyric);
+    }
+
+    let lrc = entries
+        .iter()
+        .filter_map(|(t, s)| {
+            let trimmed = s.trim();
+            if trimmed.is_empty() {
+                None
+            } else {
+                Some(format!("{}{}", format_lrc_timestamp(*t), trimmed))
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    (lrc, None)
+}
+
 async fn scrape_kuwo(
     client: &reqwest::Client,
     title: &str,
@@ -796,7 +876,7 @@ async fn scrape_kuwo(
 
     let mut results = Vec::new();
     for (item, rid, dur_sec, _) in ranked {
-        let mut picked: Option<(String, &'static str)> = None;
+        let mut picked: Option<(String, &'static str, Option<String>)> = None;
         let query = encode_kuwo_lrc_query(&rid);
         let lrcx_url = format!("https://newlyric.kuwo.cn/newlyric.lrc?{query}");
         if let Ok(resp) = client
@@ -810,7 +890,7 @@ async fn scrape_kuwo(
                 if let Ok(bytes) = resp.bytes().await {
                     if let Some(decoded) = decrypt_kuwo_lrcx(&bytes) {
                         let fmt = if decoded.contains("[kuwo:") { "lrcx" } else { "lrc" };
-                        picked = Some((decoded, fmt));
+                        picked = Some((decoded, fmt, None));
                     }
                 }
             }
@@ -819,27 +899,24 @@ async fn scrape_kuwo(
             let api_url = format!("https://www.kuwo.cn/openapi/v1/www/lyric/getlyric?musicId={rid}");
             if let Some(data) = fetch_json_with_timeout(client, &api_url, 4200).await {
                 if let Some(lrclist) = data.pointer("/data/lrclist").and_then(|v| v.as_array()) {
-                    let lines: Vec<String> = lrclist
+                    let entries: Vec<(f64, String)> = lrclist
                         .iter()
                         .filter_map(|entry| {
                             let text = entry.get("lineLyric")?.as_str()?.trim();
                             let t = entry
                                 .get("time")
                                 .and_then(|v| v.as_str()?.parse::<f64>().ok().or_else(|| v.as_f64()))?;
-                            if text.is_empty() {
-                                None
-                            } else {
-                                Some(format!("{}{}", format_lrc_timestamp(t), text))
-                            }
+                            Some((t, text.to_string()))
                         })
                         .collect();
-                    if !lines.is_empty() {
-                        picked = Some((lines.join("\n"), "lrc"));
+                    let (lrc, tlyric) = parse_kuwo_lrclist_entries(&entries);
+                    if !lrc.is_empty() {
+                        picked = Some((lrc, "lrc", tlyric));
                     }
                 }
             }
         }
-        let Some((lyric_text, format)) = picked else {
+        let Some((lyric_text, format, tlyric)) = picked else {
             continue;
         };
         let song_name = item
@@ -861,7 +938,7 @@ async fn scrape_kuwo(
             duration_sec: dur_sec,
             lrc: lyric_text,
             format: Some(format.into()),
-            tlyric: None,
+            tlyric,
             romalrc: None,
         });
         if format == "lrcx" && results.len() >= 2 {
@@ -1247,6 +1324,29 @@ mod tests {
                 "musicName"
             ),
             Some("A & B".into())
+        );
+    }
+
+    #[test]
+    fn splits_interleaved_kuwo_lrclist_translations() {
+        let entries = vec![
+            (0.0, "FORFEIT - 2hollis".to_string()),
+            (4.7, "以下歌词翻译由文曲大模型提供".to_string()),
+            (4.7, "Done done done".to_string()),
+            (6.94, "结束 结束 结束".to_string()),
+            (6.94, "Two".to_string()),
+            (12.8, "二".to_string()),
+            (12.8, "For-for-for-forfeit".to_string()),
+            (15.57, "放-放-放-放弃".to_string()),
+        ];
+        let (lrc, tlyric) = parse_kuwo_lrclist_entries(&entries);
+        assert_eq!(
+            lrc,
+            "[00:00.00]FORFEIT - 2hollis\n[00:04.70]Done done done\n[00:06.94]Two\n[00:12.80]For-for-for-forfeit"
+        );
+        assert_eq!(
+            tlyric.as_deref(),
+            Some("[00:04.70]结束 结束 结束\n[00:06.94]二\n[00:12.80]放-放-放-放弃")
         );
     }
 }
