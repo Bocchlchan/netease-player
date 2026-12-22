@@ -15,18 +15,15 @@ pub struct HifiOutputDevice {
 #[serde(rename_all = "camelCase")]
 pub struct HifiStatus {
     pub active: bool,
-    pub mode: String, // "idle" | "exclusive" | "shared"
+    pub mode: String,
     pub track_id: String,
     pub device_name: String,
     pub source_sample_rate: u32,
     pub source_bit_depth: u16,
-    pub output_sample_rate: u32,
-    pub output_bit_depth: u16,
-    pub output_container_bits: u16,
-    pub output_format: String,
+    pub device_sample_rate: Option<u32>,
+    pub pcm_sample_rate: u32,
     pub decode_mode: String, // "hardware" | "software" | "unknown" | ""
     pub decoder_name: String,
-    pub bit_perfect: bool,
     pub is_playing: bool,
     pub position_sec: f64,
     pub duration_sec: f64,
@@ -51,9 +48,7 @@ pub struct HifiPlayRequest {
     pub source: String,
     pub is_local: bool,
     pub track_id: String,
-    pub mode: String, // "exclusive" | "shared"
     pub device_id: String,
-    pub bit_perfect: bool,
     pub volume: f64,
     pub start_sec: f64,
     pub eq_enabled: bool,
@@ -99,7 +94,6 @@ enum EngineCmd {
         enabled: bool,
         gains: [f64; EQ_BAND_COUNT],
     },
-    SetBitPerfect(bool),
     SetLoudness(bool),
 }
 
@@ -115,43 +109,19 @@ fn audio_client(
     Ok(state.http.read().unwrap().clone())
 }
 
-#[cfg(windows)]
 mod decoder;
-#[cfg(windows)]
-mod mf_decoder;
-
-#[cfg(windows)]
+#[path = "hifi_audio/coreaudio.rs"]
 mod output;
-#[cfg(windows)]
 mod stream;
 
-#[cfg(windows)]
 mod imp {
     use super::decoder::{DecodedTrack, Renderer};
-    use super::output::{open_output, WasapiOutput};
+    use super::output::{open_output, DeviceRate, Output};
     use super::*;
     use std::sync::mpsc::{self, Receiver, Sender};
     use std::sync::Mutex;
     use std::time::{Duration, Instant};
     use tauri::Emitter;
-    use wasapi::*;
-
-    // The guard is thread-affine, even though a decoded track can move between MTA threads.
-    struct ComGuard(std::marker::PhantomData<*mut ()>);
-
-    impl ComGuard {
-        fn enter() -> Result<Self, String> {
-            initialize_mta().ok().map_err(|e| format!("COM 初始化失败: {e}"))?;
-            Ok(Self(std::marker::PhantomData))
-        }
-    }
-
-    impl Drop for ComGuard {
-        fn drop(&mut self) {
-            // SAFETY: enter succeeded once on this thread and the guard is !Send.
-            unsafe { deinitialize() };
-        }
-    }
 
     pub(super) fn send(app: &AppHandle, cmd: EngineCmd) -> Result<(), String> {
         static ENGINE: Mutex<Option<Sender<EngineCmd>>> = Mutex::new(None);
@@ -164,19 +134,10 @@ mod imp {
         }
         let (tx, rx) = mpsc::channel();
         let app = app.clone();
-        let (ready, init) = mpsc::channel();
         std::thread::Builder::new()
-            .name("ctunes-wasapi".into())
-            .spawn(move || match ComGuard::enter() {
-                Ok(_com) => {
-                    if ready.send(Ok(())).is_ok() {
-                        engine_loop(app, rx);
-                    }
-                }
-                Err(message) => { let _ = ready.send(Err(message)); }
-            })
+            .name("ctunes-audio".into())
+            .spawn(move || engine_loop(app, rx))
             .map_err(|e| format!("无法启动音频线程：{e}"))?;
-        init.recv().map_err(|e| e.to_string())??;
         tx.send(cmd).map_err(|e| e.to_string())?;
         *slot = Some(tx);
         Ok(())
@@ -185,30 +146,17 @@ mod imp {
     type Loading = Receiver<Result<DecodedTrack, String>>;
 
     // Only the latest receiver is retained. Superseded loads cannot start playback.
-    fn load_track(
-        client: reqwest::Client,
-        source: String,
-        local: bool,
-        id: String,
-    ) -> Loading {
+    fn load_track(client: reqwest::Client, source: String, local: bool, id: String) -> Loading {
         let (tx, rx) = mpsc::channel();
         tauri::async_runtime::spawn_blocking(move || {
-            let _com = match ComGuard::enter() {
-                Ok(guard) => guard,
-                Err(err) => {
-                    let _ = tx.send(Err(err));
-                    return;
+            let result = DecodedTrack::open(client, &source, local, id).and_then(|mut track| {
+                if !track.decode_next_packet() {
+                    return Err(track
+                        .decode_error
+                        .unwrap_or_else(|| "音频中没有可播放的内容".into()));
                 }
-            };
-            let result =
-                DecodedTrack::open(client, &source, local, id).and_then(|mut track| {
-                    if !track.decode_next_packet() {
-                        return Err(track
-                            .decode_error
-                            .unwrap_or_else(|| "音频中没有可播放的内容".into()));
-                    }
-                    Ok(track)
-                });
+                Ok(track)
+            });
             let _ = tx.send(result);
         });
         rx
@@ -220,7 +168,8 @@ mod imp {
         loading: Option<Loading>,
         preload: Option<Loading>,
         track: Option<DecodedTrack>,
-        output: Option<WasapiOutput>,
+        output: Option<Output>,
+        device_rate: Option<DeviceRate>,
         playing: bool,
         renderer: Renderer,
         raw: Vec<u8>,
@@ -231,7 +180,7 @@ mod imp {
     impl Engine {
         fn stop(&mut self) {
             if let Some(out) = self.output.take() {
-                let _ = out.client.stop_stream();
+                let _ = out.stop();
             }
             self.track = None;
             self.loading = None;
@@ -243,34 +192,25 @@ mod imp {
             self.time_emit = Instant::now();
             let status = if let (Some(t), Some(o)) = (&self.track, &self.output) {
                 let (decode_mode, decoder_name) = t.decode_info();
+                let device_sample_rate = o.device_sample_rate();
                 HifiStatus {
                     active: true,
-                    mode: if o.format.exclusive {
-                        "exclusive"
-                    } else {
-                        "shared"
-                    }
-                    .into(),
+                    mode: "shared".into(),
                     track_id: self.prefs.track_id.clone(),
                     device_name: o.device_name.clone(),
                     source_sample_rate: t.sample_rate,
                     source_bit_depth: t.bit_depth,
-                    output_sample_rate: o.reported.get_samplespersec(),
-                    output_bit_depth: o.reported.get_validbitspersample(),
-                    output_container_bits: o.reported.get_bitspersample(),
-                    output_format: o.format_label(),
+                    device_sample_rate,
+                    pcm_sample_rate: o.format.sample_rate,
                     decode_mode: decode_mode.into(),
                     decoder_name,
-                    bit_perfect: t.bit_perfect(
-                        &o.format,
-                        self.prefs.bit_perfect,
-                        self.prefs.volume,
-                    ),
                     is_playing: self.playing,
                     position_sec: t.position_sec(),
                     duration_sec: t.duration_sec,
                     volume: self.prefs.volume,
-                    warning: o.warning.clone(),
+                    warning: device_sample_rate
+                        .filter(|rate| *rate != t.sample_rate)
+                        .map(|_| "设备采样率未能匹配音源，正在使用系统重采样".into()),
                     error,
                 }
             } else {
@@ -301,12 +241,8 @@ mod imp {
                 }
                 EngineCmd::Preload { req, client } => {
                     if self.track.is_some() && req.for_track_id == self.prefs.track_id {
-                        self.preload = Some(load_track(
-                            client,
-                            req.source,
-                            req.is_local,
-                            req.track_id,
-                        ));
+                        self.preload =
+                            Some(load_track(client, req.source, req.is_local, req.track_id));
                     }
                     return Ok(());
                 }
@@ -316,6 +252,7 @@ mod imp {
                 }
                 EngineCmd::Stop(released) => {
                     self.stop();
+                    self.device_rate = None;
                     let _ = released.send(());
                 }
                 EngineCmd::Pause | EngineCmd::Resume => {
@@ -324,12 +261,8 @@ mod imp {
                         return Ok(());
                     }
                     if let Some(out) = &self.output {
-                        if play {
-                            out.client.start_stream()
-                        } else {
-                            out.client.stop_stream()
-                        }
-                        .map_err(|e| format!("无法切换播放状态：{e}"))?;
+                        if play { out.start() } else { out.pause() }
+                            .map_err(|e| format!("无法切换播放状态：{e}"))?;
                     }
                     self.playing = play;
                 }
@@ -339,13 +272,11 @@ mod imp {
                     } else if let (Some(t), Some(out)) = (&mut self.track, &self.output) {
                         t.seek(sec)?;
                         if self.playing {
-                            out.client.stop_stream().map_err(|e| e.to_string())?;
+                            out.stop().map_err(|e| e.to_string())?;
                         }
-                        out.client.reset_stream().map_err(|e| e.to_string())?;
-                        if self.playing {
-                            out.client.start_stream().map_err(|e| e.to_string())?;
-                        }
+                        out.reset().map_err(|e| e.to_string())?;
                         self.renderer.reset();
+                        self.render(true)?;
                     }
                 }
                 EngineCmd::SetVolume(v) => self.prefs.volume = v.clamp(0., 1.),
@@ -355,7 +286,6 @@ mod imp {
                     self.renderer.peq.set_params(enabled, gains);
                     return Ok(());
                 }
-                EngineCmd::SetBitPerfect(enabled) => self.prefs.bit_perfect = enabled,
                 EngineCmd::SetLoudness(enabled) => {
                     self.prefs.loudness_normalize = enabled;
                     return Ok(());
@@ -371,11 +301,10 @@ mod imp {
                 track.seek(p.start_sec)?;
             }
             let out = open_output(
-                &p.mode,
+                &mut self.device_rate,
                 &p.device_id,
                 track.sample_rate,
                 track.channels,
-                track.bit_depth,
             )?;
             self.renderer
                 .peq
@@ -390,18 +319,10 @@ mod imp {
         }
 
         fn render(&mut self, initial: bool) -> Result<(), String> {
-            let (Some(track), Some(out)) = (&mut self.track, &self.output) else {
+            let (Some(track), Some(out)) = (&mut self.track, &mut self.output) else {
                 return Ok(());
             };
-            if !initial {
-                out.event
-                    .wait_for_event(500)
-                    .map_err(|e| format!("音频设备没有响应：{e}"))?;
-            }
-            let available = out
-                .client
-                .get_available_space_in_frames()
-                .map_err(|e| format!("音频设备不可用：{e}"))? as usize;
+            let available = out.wait_available(initial)?;
             if available == 0 {
                 return Ok(());
             }
@@ -434,18 +355,12 @@ mod imp {
                 *track = next;
                 changed = true;
             }
-            if out.format.exclusive {
-                self.raw.resize(available * out.format.block_align, 0);
-            }
             if !self.raw.is_empty() {
-                out.render
-                    .write_to_device(&self.raw, None)
+                out.write(&self.raw)
                     .map_err(|e| format!("音频输出失败：{e}"))?;
             }
             if initial && self.playing {
-                out.client
-                    .start_stream()
-                    .map_err(|e| format!("启动音频流失败：{e}"))?;
+                out.start().map_err(|e| format!("启动音频流失败：{e}"))?;
             }
             if changed {
                 self.prefs.track_id.clone_from(&track.track_id_str);
@@ -516,6 +431,7 @@ mod imp {
             preload: None,
             track: None,
             output: None,
+            device_rate: None,
             playing: false,
             renderer: Renderer::new(),
             raw: Vec::with_capacity(8192),
@@ -542,6 +458,7 @@ mod imp {
             };
             if let Err(message) = result {
                 engine.stop();
+                engine.device_rate = None;
                 engine.notify(Some(message.clone()));
                 let _ = engine.app.emit(
                     "hifi:error",
@@ -551,83 +468,8 @@ mod imp {
         }
     }
 
-    #[cfg(test)]
-    #[test]
-    fn mf_reader_can_move_between_two_mta_threads() {
-        let _com = ComGuard::enter().unwrap();
-        let mut wav = b"RIFF0\0\0\0WAVEfmt \x10\0\0\0\x01\0\x02\0\x44\xac\0\0\x10\xb1\x02\0\x04\0\x10\0data\x0c\0\0\0".to_vec();
-        wav.extend_from_slice(&[0; 12]);
-        let path = std::env::temp_dir().join(format!("ctunes-mf-{:032x}.wav", rand::random::<u128>()));
-        std::fs::write(&path, wav).unwrap();
-        let source = path.clone();
-        let mut reader = std::thread::spawn(move || {
-            let _loader_com = ComGuard::enter().unwrap();
-            super::mf_decoder::MfTrack::open(source.to_str().unwrap())
-        }).join().unwrap().unwrap();
-        let mut samples = Vec::new();
-        let decoded = reader.decode_next(&mut samples);
-        drop(reader);
-        let _ = std::fs::remove_file(path);
-        assert!(decoded.unwrap());
-        assert_eq!(samples.len(), 6);
-        // Dropping the reader must not have uninitialized the engine's MTA.
-        assert_eq!(initialize_mta().0, 1); // S_FALSE (already initialized)
-        unsafe { deinitialize() };
-    }
-
     pub fn list_devices() -> Result<Vec<HifiOutputDevice>, String> {
-        std::thread::spawn(|| {
-            let _com = ComGuard::enter()?;
-            let enumerator =
-                DeviceEnumerator::new().map_err(|e| format!("无法初始化 WASAPI: {e}"))?;
-            let default_id = enumerator
-                .get_default_device(Direction::Render)
-                .ok()
-                .and_then(|d| d.get_id().ok())
-                .unwrap_or_default();
-            let collection = enumerator
-                .get_device_collection(Direction::Render)
-                .map_err(|e| format!("无法枚举音频输出设备: {e}"))?;
-            let mut out = Vec::new();
-            for dev_res in &collection {
-                let Ok(dev) = dev_res else { continue };
-                if dev.get_state().ok() != Some(DeviceState::Active) {
-                    continue;
-                }
-                let Ok(id) = dev.get_id() else { continue };
-                let name = dev.get_friendlyname().unwrap_or_else(|_| id.clone());
-                let is_default = id == default_id;
-                out.push(HifiOutputDevice {
-                    id,
-                    name,
-                    is_default,
-                });
-            }
-            out.sort_by(|a, b| {
-                b.is_default
-                    .cmp(&a.is_default)
-                    .then_with(|| a.name.cmp(&b.name))
-            });
-            Ok(out)
-        })
-        .join()
-        .map_err(|_| "读取音频设备失败")?
-    }
-}
-
-#[cfg(not(windows))]
-mod imp {
-    use super::*;
-    pub fn list_devices() -> Result<Vec<HifiOutputDevice>, String> {
-        Ok(vec![])
-    }
-    pub(super) fn send(_app: &AppHandle, cmd: EngineCmd) -> Result<(), String> {
-        match cmd {
-            EngineCmd::Play { .. } | EngineCmd::Preload { .. } => {
-                Err("仅 Windows 支持 WASAPI 输出".into())
-            }
-            _ => Ok(()),
-        }
+        super::output::list_devices()
     }
 }
 
@@ -712,11 +554,6 @@ pub fn hifi_set_eq(app: AppHandle, enabled: bool, gains: Vec<f64>) -> Result<(),
             gains: gains_to_array(&gains),
         },
     )
-}
-
-#[tauri::command]
-pub fn hifi_set_bit_perfect(app: AppHandle, bit_perfect: bool) -> Result<(), String> {
-    imp::send(&app, EngineCmd::SetBitPerfect(bit_perfect))
 }
 
 #[tauri::command]

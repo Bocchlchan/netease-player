@@ -129,7 +129,7 @@ export function LocalFileList({
                 <button
                   type="button"
                   onClick={() => onDeleteFile(file)}
-                  title="将下载文件移到回收站"
+                  title="将下载文件移到废纸篓"
                   className="p-1.5 rounded-md text-[var(--am-text-muted)] hover:text-rose-500 hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />

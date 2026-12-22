@@ -1,12 +1,12 @@
 import type { UpdateCheckResult } from '../api/types'
 
 export function normalizeVersionString(raw?: string | null): string {
-  return (raw ?? '').trim().replace(/^[vV]+/, '')
+  return (raw ?? '').trim().replace(/^mac-/i, '').replace(/^[vV]+/, '')
 }
 
 export function buildInstallerFileName(version?: string | null): string {
   const clean = normalizeVersionString(version).replace(/[^0-9A-Za-z._-]/g, '_')
-  return `cTunes_${clean || 'latest'}_x64-setup.exe`
+  return `cTunes_${clean || 'latest'}.dmg`
 }
 
 export function formatBytesMb(bytes: number): string {

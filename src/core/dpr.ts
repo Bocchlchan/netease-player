@@ -33,7 +33,7 @@ export function getDprCoverSize(cssWidth: number, cssHeight = cssWidth, maxDpr =
   return `${w}y${h}`
 }
 
-// WebView2 already applies Windows DPI. Keep automatic zoom neutral even on small displays.
+// WebKit applies the display scale automatically.
 export function normalizeScaleMode(raw: unknown): UiScaleMode {
   if (typeof raw !== 'number' || !Number.isFinite(raw)) return 'auto'
   const min = UI_SCALE_STEPS[0]

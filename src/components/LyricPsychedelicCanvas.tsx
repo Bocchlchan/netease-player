@@ -1,3 +1,4 @@
+import { isMacDesktop } from '../core/platform'
 import { useEffect, useRef } from 'react'
 import { fillSpectrumBars, getBassEnergy } from '../core/audioReactive'
 import { DEFAULT_FLUID_PALETTE, extractFluidPalette } from '../core/colorExtractor'
@@ -2011,7 +2012,7 @@ export function LyricPsychedelicCanvas({
     if (!canvas || contextEpoch === null) return
     const gl = canvas.getContext('webgl', {
       alpha: false,
-      antialias: false,
+      antialias: isMacDesktop,
       depth: false,
       stencil: false,
       powerPreference: 'high-performance',
@@ -2119,10 +2120,10 @@ export function LyricPsychedelicCanvas({
     const resize = () => {
       const parent = canvas.parentElement
       if (!parent) return
-      const dpr = getClampedDpr(1.5)
+      const dpr = getClampedDpr(isMacDesktop ? 2 : 1.5)
       let w = Math.max(320, Math.round(parent.clientWidth * dpr))
       let h = Math.max(180, Math.round(parent.clientHeight * dpr))
-      const scale = Math.min(1, MAX_CANVAS_W / w, MAX_CANVAS_H / h)
+      const scale = Math.min(1, (isMacDesktop ? 2560 : MAX_CANVAS_W) / w, (isMacDesktop ? 1440 : MAX_CANVAS_H) / h)
       w = Math.max(320, Math.round(w * scale))
       h = Math.max(180, Math.round(h * scale))
       if (canvas.width !== w || canvas.height !== h) {

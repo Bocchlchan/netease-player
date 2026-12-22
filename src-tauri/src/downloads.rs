@@ -109,20 +109,6 @@ impl PartialFile {
     }
 }
 
-#[cfg(windows)]
-fn publish_new(from: &Path, to: &Path) -> io::Result<()> {
-    use std::os::windows::ffi::OsStrExt;
-    use windows_sys::Win32::Storage::FileSystem::MoveFileW;
-    let wide = |p: &Path| p.as_os_str().encode_wide().chain([0]).collect::<Vec<_>>();
-    let (from, to) = (wide(from), wide(to));
-    // Both strings are NUL terminated. MoveFileW never replaces an existing destination.
-    if unsafe { MoveFileW(from.as_ptr(), to.as_ptr()) } == 0 {
-        return Err(io::Error::last_os_error());
-    }
-    Ok(())
-}
-
-#[cfg(not(windows))]
 fn publish_new(from: &Path, to: &Path) -> io::Result<()> {
     // The source and destination share a directory. Drop removes the temporary name.
     fs::hard_link(from, to)
@@ -289,30 +275,6 @@ fn prepare_tags(
     }
 }
 
-#[cfg(windows)]
-fn replace_with_backup(path: &Path, tagged: &Path, backup: &Path) -> io::Result<()> {
-    use std::os::windows::ffi::OsStrExt;
-    use windows_sys::Win32::Storage::FileSystem::ReplaceFileW;
-    let wide = |p: &Path| p.as_os_str().encode_wide().chain([0]).collect::<Vec<_>>();
-    let (path, tagged, backup) = (wide(path), wide(tagged), wide(backup));
-    // All three paths are NUL terminated and in the same directory.
-    if unsafe {
-        ReplaceFileW(
-            path.as_ptr(),
-            tagged.as_ptr(),
-            backup.as_ptr(),
-            0,
-            std::ptr::null(),
-            std::ptr::null(),
-        )
-    } == 0
-    {
-        return Err(io::Error::last_os_error());
-    }
-    Ok(())
-}
-
-#[cfg(not(windows))]
 fn replace_with_backup(path: &Path, tagged: &Path, backup: &Path) -> io::Result<()> {
     fs::hard_link(path, backup)?;
     if let Err(err) = fs::rename(tagged, path) {
@@ -400,39 +362,16 @@ pub async fn netease_repair_download_metadata(
     .map_err(|e| e.to_string())?
 }
 
-#[cfg(windows)]
 fn recycle(path: &Path) -> Result<bool, String> {
-    use windows::core::HSTRING;
-    use windows::Win32::System::Com::{
-        CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER,
-        COINIT_APARTMENTTHREADED,
-    };
-    use windows::Win32::UI::Shell::{
-        FileOperation, IFileOperation, IShellItem, SHCreateItemFromParsingName,
-        FOFX_RECYCLEONDELETE, FOF_ALLOWUNDO, FOF_WANTNUKEWARNING,
-    };
-    // Use a dedicated STA for Shell operations. Never fall back to unlinking the file.
-    unsafe {
-        CoInitializeEx(None, COINIT_APARTMENTTHREADED)
-            .ok()
-            .map_err(|e| e.to_string())?;
-        let result = (|| -> windows::core::Result<bool> {
-            let shell: IFileOperation =
-                CoCreateInstance(&FileOperation, None, CLSCTX_INPROC_SERVER)?;
-            shell.SetOperationFlags(FOFX_RECYCLEONDELETE | FOF_ALLOWUNDO | FOF_WANTNUKEWARNING)?;
-            let item: IShellItem = SHCreateItemFromParsingName(&HSTRING::from(path), None)?;
-            shell.DeleteItem(&item, None)?;
-            shell.PerformOperations()?;
-            Ok(!shell.GetAnyOperationsAborted()?.as_bool())
-        })();
-        CoUninitialize();
-        result.map_err(|e| format!("无法移到回收站：{e}"))
-    }
-}
-
-#[cfg(not(windows))]
-fn recycle(_path: &Path) -> Result<bool, String> {
-    Err("此平台请在文件管理器中移到回收站".into())
+    use objc2_foundation::{NSFileManager, NSString, NSURL};
+    objc2::rc::autoreleasepool(|_| {
+        let path = NSString::from_str(&path.to_string_lossy());
+        let url = NSURL::fileURLWithPath(&path);
+        NSFileManager::defaultManager()
+            .trashItemAtURL_resultingItemURL_error(&url, None)
+            .map(|_| true)
+            .map_err(|e| format!("无法移到废纸篓：{e}"))
+    })
 }
 
 #[tauri::command]
@@ -451,11 +390,11 @@ pub async fn netease_delete_download(
     }
     let (tx, rx) = oneshot::channel();
     app.dialog()
-        .message(format!("确定要把以下下载文件移到回收站吗？\n\n{file_path}"))
-        .title("移到回收站")
+        .message(format!("确定要把以下下载文件移到废纸篓吗？\n\n{file_path}"))
+        .title("移到废纸篓")
         .kind(MessageDialogKind::Warning)
         .buttons(MessageDialogButtons::OkCancelCustom(
-            "移到回收站".into(),
+            "移到废纸篓".into(),
             "取消".into(),
         ))
         .show(move |confirmed| {

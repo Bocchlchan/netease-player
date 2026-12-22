@@ -10,61 +10,28 @@ mod library;
 mod lyrics;
 mod lyrics_crypto;
 mod netease;
-mod taskbar;
 mod updater;
 
 use config::{
-    build_http_client, get_video_decode_mode, load_cookies_map, read_json_object,
-    resolve_data_dir, AppState, CONFIG_FILE,
+    build_http_client, load_cookies_map, read_json_object, resolve_data_dir, AppState, CONFIG_FILE,
 };
 use desktop::{
-    handle_asset_protocol, set_power_save_internal, setup_tray, show_main_window,
-    MAIN_WINDOW_LABEL,
+    handle_asset_protocol, set_power_save_internal, setup_tray, show_main_window, MAIN_WINDOW_LABEL,
 };
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, RwLock};
 use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
-fn build_browser_args(video_decode_mode: &str) -> String {
-    let mut args = vec![
-        "--enable-gpu-rasterization".to_string(),
-        "--enable-gpu-compositing".to_string(),
-        "--ignore-gpu-blocklist".to_string(),
-        "--enable-webgl".to_string(),
-        "--disable-renderer-backgrounding".to_string(),
-        "--disable-background-timer-throttling".to_string(),
-        "--disable-backgrounding-occluded-windows".to_string(),
-        "--autoplay-policy=no-user-gesture-required".to_string(),
-    ];
-    #[cfg(windows)]
-    args.push("--use-angle=d3d11".into());
-    if video_decode_mode == "software" {
-        args.push("--disable-accelerated-video-decode".into());
-        args.push("--enable-features=CanvasOopRasterization".into());
-        args.push("--disable-features=D3D11VideoDecoder,MediaFoundationVideoDecoder".into());
-    } else {
-        args.push("--enable-accelerated-video-decode".into());
-        args.push(
-            "--enable-features=CanvasOopRasterization,D3D11VideoDecoder,DirectCompositionUseNV12DecodeSwapChain".into(),
-        );
-    }
-    args.join(" ")
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let data_dir = resolve_data_dir();
     let initial_cfg = read_json_object(&data_dir, CONFIG_FILE);
     let initial_cookies = load_cookies_map(&data_dir);
-    let startup_mode = get_video_decode_mode(&initial_cfg);
     let http_client = build_http_client();
-    let browser_args = build_browser_args(&startup_mode);
 
     let state = AppState {
         data_dir,
-        startup_video_decode_mode: startup_mode.clone(),
-        startup_browser_args: browser_args.clone(),
         config: Mutex::new(initial_cfg),
         cookies: Mutex::new(initial_cookies),
         http: RwLock::new(http_client),
@@ -97,6 +64,7 @@ pub fn run() {
             });
         })
         .setup(move |app| {
+            let media_url = desktop::start_media_server(app.handle())?;
             let primary = app.primary_monitor().ok().flatten();
             let display = primary.as_ref().map(desktop::monitor_display_info);
             let (initial, minimum) = display
@@ -110,10 +78,15 @@ pub fn run() {
                 WebviewUrl::App("index.html".into()),
             )
             .title("cTunes")
-            .decorations(false)
+            .decorations(true)
+            .title_bar_style(tauri::TitleBarStyle::Overlay)
+            .hidden_title(true)
+            .initialization_script(format!(
+                "Object.defineProperty(window, '__CTUNES_MEDIA_URL__', {{ value: {} }})",
+                serde_json::to_string(&media_url)?
+            ))
             .inner_size(initial.width, initial.height)
-            .min_inner_size(minimum.width, minimum.height)
-            .additional_browser_args(&browser_args);
+            .min_inner_size(minimum.width, minimum.height);
 
             win_builder = if let (Some(monitor), Some(d)) = (&primary, &display) {
                 let origin = monitor.work_area().position;
@@ -126,7 +99,7 @@ pub fn run() {
             };
 
             let win = win_builder.build()?;
-            taskbar::setup_thumbar_buttons(app.handle(), &win);
+            desktop::align_window_buttons(&win);
             let app_handle = app.handle().clone();
             let win_for_ev = win.clone();
             let last_display = Mutex::new(display);
@@ -141,12 +114,18 @@ pub fn run() {
                         .get("closeToTray")
                         .and_then(|v| v.as_bool())
                         .unwrap_or(true);
-                    if !is_quitting && close_to_tray {
-                        api.prevent_close();
-                        let _ = win_for_ev.hide();
+                    if !is_quitting {
+                        if close_to_tray {
+                            api.prevent_close();
+                            let _ = win_for_ev.hide();
+                        } else {
+                            state.is_quitting.store(true, Ordering::SeqCst);
+                            app_handle.exit(0);
+                        }
                     }
                 }
                 WindowEvent::Resized(_) => {
+                    desktop::align_window_buttons(&win_for_ev);
                     desktop::sync_main_display(&win_for_ev, &last_display);
                     if let Ok(max) = win_for_ev.is_maximized() {
                         let _ = win_for_ev.emit("window:maximized-change", max);
@@ -154,7 +133,8 @@ pub fn run() {
                 }
                 WindowEvent::ScaleFactorChanged { .. }
                 | WindowEvent::Moved(_)
-                | WindowEvent::Focused(true) => {
+                | WindowEvent::Focused(_) => {
+                    desktop::align_window_buttons(&win_for_ev);
                     desktop::sync_main_display(&win_for_ev, &last_display);
                 }
                 WindowEvent::Destroyed => {
@@ -163,6 +143,7 @@ pub fn run() {
                 _ => {}
             });
 
+            desktop::setup_now_playing(app.handle());
             let _ = setup_tray(app.handle());
             Ok(())
         })
@@ -238,9 +219,15 @@ pub fn run() {
             hifi_audio::hifi_seek,
             hifi_audio::hifi_set_volume,
             hifi_audio::hifi_set_eq,
-            hifi_audio::hifi_set_bit_perfect,
             hifi_audio::hifi_set_loudness_normalize,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building application")
+        .run(|app, event| match event {
+            tauri::RunEvent::Reopen { .. } => show_main_window(app),
+            tauri::RunEvent::Exit => {
+                set_power_save_internal(false);
+            }
+            _ => {}
+        });
 }

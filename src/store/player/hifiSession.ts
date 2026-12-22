@@ -13,7 +13,7 @@ import type { createPlayReports } from './playReports'
 import { canAutoMix } from './queue'
 
 function resolveSource(url: string) {
-  if (url.startsWith('http://ctunes-asset.localhost/local?')) {
+  if (window.__CTUNES_MEDIA_URL__ && url.startsWith(`${window.__CTUNES_MEDIA_URL__}?`)) {
     const path = new URL(url).searchParams.get('path')
     if (path) return { source: path, isLocal: true }
   }
@@ -49,7 +49,7 @@ export function createHifiSession(reports: ReturnType<typeof createPlayReports>)
   function start(url: string, startSec: number) {
     const api = window.electronAPI
     if (!api?.hifiPlay) return
-    const { outputEngine, wasapiDeviceId, bitPerfect, loudnessNormalize, setHifiStatus } = prefs()
+    const { nativeDeviceId, loudnessNormalize, setHifiStatus } = prefs()
     const eq = useEqualizerStore.getState()
     const trackId = crypto.randomUUID()
     current = trackId
@@ -60,8 +60,7 @@ export function createHifiSession(reports: ReturnType<typeof createPlayReports>)
     notifyAudioClockSeek(startSec)
     void api.hifiPlay({
       ...resolveSource(url), trackId, startSec,
-      mode: outputEngine === 'wasapi-exclusive' ? 'exclusive' : 'shared',
-      deviceId: wasapiDeviceId, bitPerfect, loudnessNormalize,
+      deviceId: nativeDeviceId, loudnessNormalize,
       volume: player().volume, eqEnabled: eq.enabled, eqGains: eq.gains,
     }).catch((err) => fail(trackId, err))
   }

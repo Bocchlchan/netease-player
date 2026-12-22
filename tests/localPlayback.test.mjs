@@ -16,7 +16,7 @@ const { isRemoteHttpUrl } = await server.ssrLoadModule('/src/core/imageLoader.ts
 const settle = () => new Promise((resolve) => setImmediate(resolve))
 
 beforeEach(() => {
-  globalThis.window = { __TAURI_INTERNALS__: {}, electronAPI: {}, setTimeout, clearTimeout }
+  globalThis.window = { __TAURI_INTERNALS__: {}, __CTUNES_MEDIA_URL__: 'http://127.0.0.1:12345/media/test-token', electronAPI: {}, setTimeout, clearTimeout }
   player.setState({
     ...player.getInitialState(),
     adaptiveThemeEnabled: false,
@@ -27,7 +27,7 @@ beforeEach(() => {
 })
 
 test('离线播放优先使用内嵌封面和歌词，保留专辑、音质、时长与原曲编号', async () => {
-  const path = 'D:\\本地音乐\\A & B #1.flac'
+  const path = '/Users/music/本地音乐/A & B #1.flac'
   window.electronAPI.readLocalLyrics = async (filePath) => {
     assert.equal(filePath, path)
     return '[00:01.25]内嵌歌词'
@@ -49,10 +49,12 @@ test('离线播放优先使用内嵌封面和歌词，保留专辑、音质、�
   assert.equal(duration, 184.25)
   assert.equal(actualLevel, 'lossless')
   assert.equal(formatAudioInfo(audioInfo, true), 'FLAC · 1411 kbps · 16 bit · 44.1 kHz · 1.0 MB')
+  assert.equal(new URL(audioUrl).pathname, '/media/test-token')
   assert.equal(new URL(audioUrl).searchParams.get('path'), path)
   const cover = getSongCover(currentSong, '400y400')
   assert.equal(isRemoteHttpUrl(cover), false)
-  assert.equal(new URL(cover).origin, 'http://ctunes-asset.localhost')
+  assert.equal(new URL(cover).protocol, 'ctunes-asset:')
+  assert.equal(new URL(cover).hostname, 'localhost')
   assert.equal(new URL(cover).pathname, '/cover')
   assert.equal(new URL(cover).searchParams.get('path'), path)
   assert.equal(new URL(cover).searchParams.get('v'), '1048576')

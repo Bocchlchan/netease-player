@@ -2,7 +2,7 @@
 @import "./window.css";
 
 @theme {
-  --font-sans: var(--am-font-ui, "Microsoft YaHei", system-ui, sans-serif);
+  --font-sans: var(--am-font-ui, -apple-system, "PingFang SC", system-ui, sans-serif);
   --font-mono: inherit;
 }
 
@@ -410,7 +410,6 @@
   --am-bg-popover: rgba(20, 30, 26, 0.74);
 }
 
-/* Keep the standard declaration last so CSS minification preserves it for WebView2. */
 :root[data-overlay-blur="on"] :is(
   .am-popover-enter,
   .am-popover-exit,
@@ -923,4 +922,9 @@
 
 .am-song-row-enter {
   animation: am-song-row-in 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+:root[data-platform="mac"] {
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }

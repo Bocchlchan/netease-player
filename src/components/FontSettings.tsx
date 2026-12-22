@@ -1,3 +1,4 @@
+import { isMac } from '../core/platform'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from 'zustand'
 import { FileUp } from 'lucide-react'
@@ -7,9 +8,9 @@ import {
 import { showToastMessage } from '../store/toastStore'
 import { CustomSelect, type CustomSelectOption } from './CustomSelect'
 
-const commonFonts = ['Microsoft YaHei', 'SimSun', 'SimHei', 'KaiTi', 'FangSong', 'Segoe UI', 'Arial']
+const commonFonts = ['PingFang SC', 'PingFang TC', 'Hiragino Sans GB', 'Songti SC', 'Kaiti SC', 'Heiti SC', 'Helvetica Neue', 'Arial']
 const labels: Record<string, string> = {
-  'Microsoft YaHei': '微软雅黑', SimSun: '宋体', SimHei: '黑体', KaiTi: '楷体', FangSong: '仿宋',
+  'PingFang SC': '苹方-简', 'PingFang TC': '苹方-繁', 'Songti SC': '宋体-简', 'Kaiti SC': '楷体-简', 'Heiti SC': '黑体-简',
 }
 const buttonClass = 'text-xs font-medium cursor-pointer text-[var(--am-accent)] hover:underline'
 
@@ -25,7 +26,7 @@ function FontRow({ target, families }: { target: FontTarget; families: string[] 
   const options = useMemo<CustomSelectOption[]>(() => {
     const list: CustomSelectOption[] = []
     if (!isUi) list.push({ value: 'inherit', label: '跟随界面字体' })
-    list.push({ value: 'auto', label: '自动（云端苹方）' })
+    list.push({ value: 'auto', label: isMac ? '自动（系统字体）' : '自动（云端苹方）' })
     if (fileName) list.push({ value: 'file', label: fileName })
     if (selected && !families.includes(selected)) list.push({ value, label: selected })
     for (const name of families) {
@@ -104,11 +105,11 @@ export function FontSettings() {
       <FontRow target="lyrics" families={families} />
       <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="text-[var(--am-text-muted)]" role="status">
-          {cloud === 'ready' && '苹方已缓存，可离线使用'}
-          {cloud === 'loading' && '正在从 GitHub 载入苹方，自动模式暂用微软雅黑'}
-          {cloud === 'unavailable' && '自动模式使用微软雅黑，桌面客户端支持云端苹方'}
+          {cloud === 'ready' && (isMac ? '使用 macOS 系统字体' : '苹方已缓存，可离线使用')}
+          {cloud === 'loading' && '正在从 GitHub 载入苹方，自动模式暂用系统字体'}
+          {cloud === 'unavailable' && '自动模式使用系统字体，桌面客户端支持云端苹方'}
           {cloud === 'error' && (
-            <>苹方载入失败，自动模式暂用微软雅黑
+            <>苹方载入失败，自动模式暂用系统字体
               <button className={buttonClass + ' ml-2'} onClick={() => void loadCloudFonts()}>重试</button>
             </>
           )}

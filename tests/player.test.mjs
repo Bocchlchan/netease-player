@@ -44,7 +44,7 @@ beforeEach(() => {
   }, true)
 })
 
-async function mockWasapi(t) {
+async function mockCoreAudio(t) {
   const { createHifiSession } = await server.ssrLoadModule('/src/store/player/hifiSession.ts')
   const { createPlayReports } = await server.ssrLoadModule('/src/store/player/playReports.ts')
   const { useAudioPrefsStore: prefs } = await server.ssrLoadModule('/src/store/audioPrefsStore.ts')
@@ -59,8 +59,9 @@ async function mockWasapi(t) {
     onHifiState: (cb) => { listeners.state = cb },
     onHifiGapless: (cb) => { listeners.gapless = cb },
   })
-  prefs.setState({ outputEngine: 'wasapi-exclusive', wasapiDeviceId: 'DAC', bitPerfect: true })
-  player.setState({ audioUrl: 'http://ctunes-asset.localhost/local?path=D%3A%5Ctest.flac',
+  prefs.setState({ outputEngine: 'coreaudio', nativeDeviceId: 'DAC' })
+  window.__CTUNES_MEDIA_URL__ = 'http://127.0.0.1:9172/media/opaque-token'
+  player.setState({ audioUrl: `${window.__CTUNES_MEDIA_URL__}?path=%2FUsers%2Fmusic%2Ftest.flac`,
     isPlaying: true, currentTime: 15, volume: 0, automixEnabled: true, playMode: 'sequence' })
   const session = createHifiSession(createPlayReports(async () => {}, async () => {}))
   const unsubscribe = session.subscribe()
@@ -70,8 +71,8 @@ async function mockWasapi(t) {
   return { session, calls, listeners, prefs, unsubscribe, trackId: calls.play[0].trackId }
 }
 
-test('切回标准输出等待 WASAPI 释放设备，旧进度不能覆盖续播位置', async (t) => {
-  const { session, listeners, prefs, unsubscribe, trackId } = await mockWasapi(t)
+test('切回标准输出等待 CoreAudio 释放设备，旧进度不能覆盖续播位置', async (t) => {
+  const { session, listeners, prefs, unsubscribe, trackId } = await mockCoreAudio(t)
   const released = Promise.withResolvers()
   window.electronAPI.hifiStop = () => released.promise
   listeners.state({ trackId, active: true, mode: 'shared', positionSec: 16, isPlaying: true })
@@ -89,9 +90,9 @@ test('切回标准输出等待 WASAPI 释放设备，旧进度不能覆盖续播
   assert.equal(player.getState().isPlaying, true)
 })
 
-test('WASAPI 设备失效后重新打开，并忽略旧会话的错误与进度', async (t) => {
-  const { session, calls, listeners, prefs, trackId } = await mockWasapi(t)
-  assert.equal(calls.play[0].source, 'D:\\test.flac')
+test('CoreAudio 设备失效后重新打开，并忽略旧会话的错误与进度', async (t) => {
+  const { session, calls, listeners, prefs, trackId } = await mockCoreAudio(t)
+  assert.equal(calls.play[0].source, '/Users/music/test.flac')
   assert.equal(calls.play[0].volume, 0)
   assert.equal(calls.play[0].deviceId, 'DAC')
   listeners.state({ trackId, active: true, mode: 'shared', positionSec: 16, isPlaying: true })
@@ -109,8 +110,8 @@ test('WASAPI 设备失效后重新打开，并忽略旧会话的错误与进度'
   assert.equal(player.getState().isPlaying, true)
 })
 
-test('WASAPI 预加载遵守开关，切歌时丢弃迟到的音源', async (t) => {
-  const { session, calls, listeners, trackId } = await mockWasapi(t)
+test('CoreAudio 预加载遵守开关，切歌时丢弃迟到的音源', async (t) => {
+  const { session, calls, listeners, trackId } = await mockCoreAudio(t)
   const tick = { trackId, active: true, isPlaying: true, positionSec: 90, durationSec: 100 }
   const pending = Promise.withResolvers()
   let loads = 0
@@ -524,7 +525,7 @@ test('MP4 音乐和 MV 按轨道或下载记录区分', async () => {
   assert.equal(isLocalVideo({ ext: 'EAC3' }), false)
 })
 
-test('标准模式播放系统解码曲目时，响度均衡实时同步到 WASAPI', async () => {
+test('标准模式和系统解码曲目通过 WebKit 处理响度均衡', async () => {
   const { useAudioPrefsStore: prefs } = await server.ssrLoadModule('/src/store/audioPrefsStore.ts')
   const calls = []
   window.electronAPI.hifiSetLoudnessNormalize = (enabled) => calls.push(enabled)
@@ -533,7 +534,7 @@ test('标准模式播放系统解码曲目时，响度均衡实时同步到 WASA
   prefs.getState().setLoudnessNormalize(true)
   player.setState({ actualLevel: 'exhigh', audioInfo: { type: 'MP3' } })
   prefs.getState().setLoudnessNormalize(false)
-  assert.deepEqual(calls, [true])
+  assert.deepEqual(calls, [])
 })
 
 test('逐字歌词优先于普通歌词，并按时间对齐译文和罗马音', () => {

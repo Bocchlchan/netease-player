@@ -1,3 +1,4 @@
+import { isMacDesktop, localAssetOrigin } from './core/platform'
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
@@ -30,14 +31,14 @@ function isTauriRuntime(): boolean {
 }
 
 export function toLocalCoverUrl(filePath: string, version = 0): string {
-  return `http://ctunes-asset.localhost/cover?path=${encodeURIComponent(filePath)}&v=${version}`
+  return `${localAssetOrigin}/cover?path=${encodeURIComponent(filePath)}&v=${version}`
 }
 
 export function toLocalAssetUrl(filePath: string): string {
   if (isTauriRuntime()) {
-    return `http://ctunes-asset.localhost/local?path=${encodeURIComponent(filePath)}`
+    return `${window.__CTUNES_MEDIA_URL__}?path=${encodeURIComponent(filePath)}`
   }
-  return `file:///${filePath.replace(/\\/g, '/')}`
+  return new URL(`file://${filePath.startsWith('/') ? '' : '/'}${filePath.replace(/\\/g, '/')}`).href
 }
 
 function subscribe<T>(eventName: string, callback: (payload: T) => void): () => void {
@@ -290,7 +291,6 @@ function initTauriBridge(): void {
     hifiSeek: (positionSec) => invoke<void>('hifi_seek', { positionSec }),
     hifiSetVolume: (volume) => invoke<void>('hifi_set_volume', { volume }),
     hifiSetEq: (enabled, gains) => invoke<void>('hifi_set_eq', { enabled, gains }),
-    hifiSetBitPerfect: (bitPerfect) => invoke<void>('hifi_set_bit_perfect', { bitPerfect }),
     hifiSetLoudnessNormalize: (enabled) =>
       invoke<void>('hifi_set_loudness_normalize', { enabled }),
     onHifiState: (cb) => subscribe<HifiStatus>('hifi:state', cb),
@@ -300,6 +300,7 @@ function initTauriBridge(): void {
     onHifiError: (cb) => subscribe<{ trackId: string; message: string }>('hifi:error', cb),
   }
 
+  if (isMacDesktop) document.documentElement.dataset.platform = 'mac'
   installDragRegionHandler()
 }
 

@@ -10,6 +10,7 @@ export function UpdateBanner() {
   const error = useUpdateStore((s) => s.error)
   const bannerVisible = useUpdateStore((s) => s.bannerVisible)
   const startDownload = useUpdateStore((s) => s.startDownload)
+  const installerPath = useUpdateStore((s) => s.installerPath)
   const installNow = useUpdateStore((s) => s.installNow)
   const deferUpdate = useUpdateStore((s) => s.deferUpdate)
   const dismissBanner = useUpdateStore((s) => s.dismissBanner)
@@ -49,7 +50,7 @@ export function UpdateBanner() {
               {status === 'countdown' && `新版本 v${versionLabel} 已就绪`}
               {status === 'ready' && `新版本 v${versionLabel} 已下载`}
               {status === 'available' && `发现新版本 v${versionLabel}`}
-              {status === 'installing' && '正在静默更新并重启...'}
+              {status === 'installing' && '正在安装更新并重启...'}
               {status === 'error' && '自动更新遇到问题'}
             </span>
             {status !== 'installing' && (
@@ -70,13 +71,13 @@ export function UpdateBanner() {
                 ? `${formatBytesMb(progress.downloaded)} / ${formatBytesMb(progress.total)} · ${percent}%`
                 : `已下载 ${formatBytesMb(progress?.downloaded ?? 0)}`)}
             {status === 'countdown' &&
-              `${countdownSec} 秒后自动退出并覆盖安装，完成后自动重启`}
+              `${countdownSec} 秒后自动退出并覆盖安装，完成后重新打开 cTunes`}
             {status === 'ready' &&
-              '点击即可静默覆盖安装并自动重启，无需卸载或手动点击'}
+              (info?.isDev ? '打开磁盘映像后手动安装' : '点击即可覆盖安装并重启')}
             {status === 'available' &&
-              '支持后台下载、自动校验并静默覆盖更新'}
+              '支持后台下载、自动校验并覆盖更新'}
             {status === 'installing' &&
-              '无需任何点击，几秒后将自动打开新版本'}
+              '正在校验并替换应用，完成后重新打开 cTunes'}
             {status === 'error' && (error || '下载或安装失败，请稍后重试')}
           </p>
 
@@ -109,10 +110,13 @@ export function UpdateBanner() {
                   onClick={() => void installNow({ silent: !info?.isDev })}
                   className="h-7 px-3 rounded-lg bg-[var(--am-accent)] hover:brightness-110 text-[11.5px] font-semibold text-[var(--am-accent-fg)] am-press cursor-pointer"
                 >
-                  立即更新重启
+                  {info?.isDev ? '打开磁盘映像' : '立即更新重启'}
                 </button>
               )}
-              {status === 'error' && info?.downloadUrl && (
+              {status === 'error' && installerPath && (
+                <button type="button" onClick={() => void installNow({ silent: false })} className="h-7 px-3 rounded-lg bg-[var(--am-accent)] text-[11.5px] font-semibold text-[var(--am-accent-fg)] cursor-pointer">打开磁盘映像</button>
+              )}
+              {status === 'error' && info?.downloadUrl && !installerPath && (
                 <button
                   type="button"
                   onClick={() => void startDownload({ autoInstall: true })}

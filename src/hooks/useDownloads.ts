@@ -185,11 +185,11 @@ export function useDownloads(downloadQuality: AudioQualityLevel) {
       if (!file.managedDownload || !window.electronAPI?.deleteDownload) return
       try {
         if (await window.electronAPI.deleteDownload(file.filePath)) {
-          showToastMessage(`已移到回收站：${file.fileName}`)
+          showToastMessage(`已移到废纸篓：${file.fileName}`)
           await refreshDownloads()
         }
       } catch (err) {
-        showToastMessage(err instanceof Error ? err.message : String(err || '移动到回收站失败'))
+        showToastMessage(err instanceof Error ? err.message : String(err || '移动到废纸篓失败'))
         await refreshDownloads()
       }
     },

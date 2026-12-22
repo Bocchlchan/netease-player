@@ -24,17 +24,16 @@ import {
   type AudioQualityLevel,
   type DesktopConfig,
   type DesktopLyricStrokeStyle,
-  type GpuDecodeStatus,
   type HifiOutputDevice,
   type OutputEngineMode,
-  type VideoDecodeMode,
 } from '../api/netease'
 import { SegmentedTabs } from '../components/SegmentedTabs'
 import { FontSettings } from '../components/FontSettings'
 import { EqualizerSettings } from '../components/EqualizerSettings'
 import { useAppearanceStore } from '../store/appearanceStore'
 import { useAnimatedPresence } from '../hooks/useAnimatedPresence'
-import { useAudioPrefsStore, useHifiOutput, useWasapiPlayback } from '../store/audioPrefsStore'
+import { nativeAudioName } from '../core/platform'
+import { useAudioPrefsStore, useHifiOutput, useNativePlayback } from '../store/audioPrefsStore'
 import { FX_ENGINE_LIST, FX_GROUPS, useLyricFxStore } from '../store/lyricFxStore'
 import { THEME_PRESETS, getThemeLabel } from '../core/themes'
 import { LYRIC_SOURCE_OPTIONS, type LyricScrapeSourceId } from '../core/lyricScraper'
@@ -585,9 +584,8 @@ export function SettingsView({
   const outputDeviceId = useAudioPrefsStore((s) => s.outputDeviceId)
   const outputDeviceLabel = useAudioPrefsStore((s) => s.outputDeviceLabel)
   const outputEngine = useAudioPrefsStore((s) => s.outputEngine)
-  const wasapiDeviceId = useAudioPrefsStore((s) => s.wasapiDeviceId)
-  const wasapiDeviceLabel = useAudioPrefsStore((s) => s.wasapiDeviceLabel)
-  const bitPerfect = useAudioPrefsStore((s) => s.bitPerfect)
+  const nativeDeviceId = useAudioPrefsStore((s) => s.nativeDeviceId)
+  const nativeDeviceLabel = useAudioPrefsStore((s) => s.nativeDeviceLabel)
   const activeHifi = useHifiOutput()
   const outputError = useAudioPrefsStore((s) => s.hifiStatus?.error)
   const fadeOnPause = useAudioPrefsStore((s) => s.fadeOnPause)
@@ -595,26 +593,23 @@ export function SettingsView({
   const {
     setOutputDevice,
     setOutputEngine,
-    setWasapiDevice,
-    setBitPerfect,
+    setNativeDevice,
     setFadeOnPause,
     setLoudnessNormalize,
   } = useAudioPrefsStore.getState()
 
   const hasDesktopBridge = Boolean(window.electronAPI?.getDesktopConfig)
-  const hasWasapiBridge = Boolean(window.electronAPI?.hifiPlay && window.electronAPI?.hifiListOutputDevices)
-  const nativePlayback = useWasapiPlayback()
-  const isWasapiMode = hasWasapiBridge && nativePlayback
-  const mixLabel = isWasapiMode ? '预加载下一首' : 'AutoMix 智能过渡'
+  const hasNativeBridge = Boolean(window.electronAPI?.hifiPlay && window.electronAPI?.hifiListOutputDevices)
+  const nativePlayback = useNativePlayback()
+  const isNativeMode = hasNativeBridge && nativePlayback
+  const mixLabel = isNativeMode ? '预加载下一首' : 'AutoMix 智能过渡'
   const [section, setSection] = useState<SettingsSection>('appearance')
   const [desktopConfig, setDesktopConfig] = useState<DesktopConfig | null>(null)
-  const [gpuStatus, setGpuStatus] = useState<GpuDecodeStatus | null>(null)
   const [cacheSize, setCacheSize] = useState<number>(0)
   const [clearingCache, setClearingCache] = useState(false)
   const [audioDevices, setAudioDevices] = useState<MediaDeviceInfo[]>([])
-  const [wasapiDevices, setWasapiDevices] = useState<HifiOutputDevice[]>([])
+  const [nativeDevices, setNativeDevices] = useState<HifiOutputDevice[]>([])
   const [audioDeviceHint, setAudioDeviceHint] = useState<string>('')
-  const autoAudioRefreshTriedRef = useRef(false)
   const updateStatus = useUpdateStore((s) => s.status)
   const updateInfo = useUpdateStore((s) => s.info)
   const updateProgress = useUpdateStore((s) => s.progress)
@@ -625,27 +620,27 @@ export function SettingsView({
   const downloadingUpdate = updateStatus === 'downloading'
   const installingUpdate = updateStatus === 'installing'
 
-  const wasapiScan = useRef({ id: 0 })
-  const refreshWasapiDevices = useCallback((notify = false) => {
-    const scan = ++wasapiScan.current.id
+  const nativeScan = useRef({ id: 0 })
+  const refreshNativeDevices = useCallback((notify = false) => {
+    const scan = ++nativeScan.current.id
     return window.electronAPI?.hifiListOutputDevices?.()
       .then((list) => {
-        if (scan !== wasapiScan.current.id) return
-        setWasapiDevices(list)
+        if (scan !== nativeScan.current.id) return
+        setNativeDevices(list)
         setAudioDeviceHint('')
-        if (notify) showToastMessage(list.length ? `已检测到 ${list.length} 个 WASAPI 输出设备` : '未检测到 WASAPI 输出设备')
+        if (notify) showToastMessage(list.length ? `已检测到 ${list.length} 个 ${nativeAudioName} 输出设备` : `未检测到 ${nativeAudioName} 输出设备`)
       })
       .catch((err: unknown) => {
-        if (scan !== wasapiScan.current.id) return
-        const msg = err instanceof Error ? err.message : String(err || '读取 WASAPI 设备失败')
+        if (scan !== nativeScan.current.id) return
+        const msg = err instanceof Error ? err.message : String(err || `读取 ${nativeAudioName} 设备失败`)
         setAudioDeviceHint(msg)
         if (notify) showToastMessage(msg)
       })
   }, [])
 
   const refreshAudioDevices = async (requestPermission = false) => {
-    if (isWasapiMode) {
-      await refreshWasapiDevices(requestPermission)
+    if (isNativeMode) {
+      await refreshNativeDevices(requestPermission)
       return
     }
     const md = navigator.mediaDevices as
@@ -672,25 +667,10 @@ export function SettingsView({
           } catch (err) {
             const name = (err as { name?: string } | null)?.name ?? 'Error'
             if (name === 'AbortError') return
-            setAudioDeviceHint(`WebView2 拒绝了输出选择（${name}）`)
+            setAudioDeviceHint(`WebKit 拒绝了输出选择（${name}）`)
           }
         }
-        if (md.getUserMedia) {
-          try {
-            const stream = await md.getUserMedia({ audio: true })
-            stream.getTracks().forEach((t) => t.stop())
-            devices = (await md.enumerateDevices()).filter((d) => d.kind === 'audiooutput')
-            selectable = devices.filter((d) => d.deviceId && d.deviceId !== 'default')
-            setAudioDeviceHint('')
-          } catch (err) {
-            const name = (err as { name?: string } | null)?.name ?? 'Error'
-            const msg = `WebView2 无法枚举独立设备（${name}）`
-            setAudioDeviceHint(msg)
-            setAudioDevices(devices)
-            showToastMessage(msg)
-            return
-          }
-        }
+
       }
 
       setAudioDevices(devices)
@@ -701,7 +681,7 @@ export function SettingsView({
         showToastMessage(
           selectable.length > 0
             ? `已检测到 ${selectable.length} 个音频输出设备`
-            : 'WebView2 未返回独立设备',
+            : `WebKit 未返回独立设备`,
         )
       }
     } catch (err) {
@@ -714,9 +694,9 @@ export function SettingsView({
 
   useEffect(() => {
     if (section !== 'playback') return
-    if (isWasapiMode) {
-      const scan = wasapiScan.current
-      void refreshWasapiDevices()
+    if (isNativeMode) {
+      const scan = nativeScan.current
+      void refreshNativeDevices()
       return () => { scan.id++ }
     }
     const md = navigator.mediaDevices
@@ -724,25 +704,8 @@ export function SettingsView({
     let active = true
     void (async () => {
       try {
-        let devices = (await md.enumerateDevices()).filter((d) => d.kind === 'audiooutput')
-        let selectable = devices.filter((d) => d.deviceId && d.deviceId !== 'default')
-        if (
-          selectable.length === 0 &&
-          !autoAudioRefreshTriedRef.current &&
-          typeof md.getUserMedia === 'function'
-        ) {
-          autoAudioRefreshTriedRef.current = true
-          try {
-            const stream = await md.getUserMedia({ audio: true })
-            stream.getTracks().forEach((t) => t.stop())
-            devices = (await md.enumerateDevices()).filter((d) => d.kind === 'audiooutput')
-            selectable = devices.filter((d) => d.deviceId && d.deviceId !== 'default')
-            if (active && selectable.length > 0) setAudioDeviceHint('')
-          } catch (err) {
-            const name = (err as { name?: string } | null)?.name ?? 'Error'
-            if (active) setAudioDeviceHint(`WebView2 无法枚举独立设备（${name}）`)
-          }
-        }
+        const devices = (await md.enumerateDevices()).filter((d) => d.kind === 'audiooutput')
+
         if (active) setAudioDevices(devices)
       } catch (err) {
         const name = (err as { name?: string } | null)?.name ?? 'Error'
@@ -752,7 +715,7 @@ export function SettingsView({
     return () => {
       active = false
     }
-  }, [section, isWasapiMode, refreshWasapiDevices])
+  }, [section, isNativeMode, refreshNativeDevices])
 
   useEffect(() => {
     let active = true
@@ -805,11 +768,6 @@ export function SettingsView({
           : prev,
       )
     })
-    if (window.electronAPI?.getGpuStatus) {
-      void window.electronAPI.getGpuStatus().then((status) => {
-        if (active) setGpuStatus(status)
-      })
-    }
     if (window.electronAPI?.getCacheSize) {
       void window.electronAPI.getCacheSize().then((s) => {
         if (active) setCacheSize(s)
@@ -1718,7 +1676,7 @@ export function SettingsView({
                 />
                 <SettingRow
                   title={mixLabel}
-                  description={isWasapiMode ? '提前缓冲下一首，减少切歌等待' : '切歌淡入淡出'}
+                  description={isNativeMode ? '提前缓冲下一首，减少切歌等待' : '切歌淡入淡出'}
                   control={
                     <Switch
                       checked={automixEnabled}
@@ -1729,11 +1687,11 @@ export function SettingsView({
                 />
                 <SettingRow
                   title="暂停 / 恢复淡入淡出"
-                  description={isWasapiMode ? '仅适用于标准输出' : '暂停和恢复时渐变音量'}
+                  description={isNativeMode ? '仅适用于标准输出' : '暂停和恢复时渐变音量'}
                   control={
                     <Switch
-                      checked={!isWasapiMode && fadeOnPause}
-                      disabled={isWasapiMode}
+                      checked={!isNativeMode && fadeOnPause}
+                      disabled={isNativeMode}
                       label="暂停/恢复淡入淡出"
                       onToggle={() => setFadeOnPause(!fadeOnPause)}
                     />
@@ -1741,31 +1699,28 @@ export function SettingsView({
                 />
                 <SettingRow
                   title="响度均衡"
-                  description={activeHifi?.bitPerfect ? '当前直通，响度均衡已暂停' : '平衡不同歌曲音量'}
+                  description="平衡不同歌曲音量"
                   control={
                     <Switch
-                      checked={loudnessNormalize && !activeHifi?.bitPerfect}
-                      disabled={activeHifi?.bitPerfect}
+                      checked={loudnessNormalize}
                       label="响度均衡"
                       onToggle={() => setLoudnessNormalize(!loudnessNormalize)}
                     />
                   }
                 />
-                {hasWasapiBridge && (
+                {hasNativeBridge && (
                   <SettingRow
                     title="输出模式"
                     description={
                       outputError ||
-                      [isWasapiMode && outputEngine === 'webview' && '当前歌曲临时使用 WASAPI 共享',
-                        activeHifi?.summary, activeHifi?.warning].filter(Boolean).join(' · ') ||
-                      (isWasapiMode ? '播放时显示实际输出模式和格式' : '独占模式绕过系统混音器')
+                      [!isNativeMode && outputEngine === 'coreaudio' && '当前音轨使用系统解码', activeHifi?.summary, activeHifi?.warning].filter(Boolean).join(' · ') ||
+                      (isNativeMode ? '播放时显示实际输出模式和格式' : '使用系统音频输出')
                     }
                     control={
                       <SegmentedTabs<OutputEngineMode>
                         items={[
                           { value: 'webview', label: '标准' },
-                          { value: 'wasapi-shared', label: 'WASAPI 共享' },
-                          { value: 'wasapi-exclusive', label: 'WASAPI 独占' },
+                          { value: 'coreaudio', label: 'CoreAudio' },
                         ]}
                         value={outputEngine}
                         onChange={(mode) => {
@@ -1777,30 +1732,13 @@ export function SettingsView({
                     }
                   />
                 )}
-                {isWasapiMode && outputEngine === 'wasapi-exclusive' && (
-                  <SettingRow
-                    title="Bit-Perfect 直通"
-                    description={
-                      activeHifi?.bitPerfect
-                        ? '正在直通，已绕过均衡器和响度处理。调低音量即退出直通'
-                        : '仅在独占、音量 100% 且格式匹配时生效。请先调低外接设备音量'
-                    }
-                    control={
-                      <Switch
-                        checked={bitPerfect}
-                        label="Bit-Perfect 直通"
-                        onToggle={() => setBitPerfect(!bitPerfect)}
-                      />
-                    }
-                  />
-                )}
                 <SettingRow
                   title="音频输出设备"
                   description={
                     audioDeviceHint ||
                     (activeHifi?.deviceName && `实际输出 · ${activeHifi.deviceName}`) ||
-                    (isWasapiMode
-                      ? '选择 WASAPI 输出设备'
+                    (isNativeMode
+                      ? `选择 ${nativeAudioName} 输出设备`
                       : audioDevices.some((d) => d.deviceId && d.deviceId !== 'default')
                         ? '选择扬声器、耳机或外接声卡'
                         : '正在检测音频输出设备，或点击右侧刷新按钮重试')
@@ -1808,17 +1746,17 @@ export function SettingsView({
                   control={
                     <div className="flex items-center gap-2">
                       <AudioOutputSelect
-                        value={isWasapiMode ? wasapiDeviceId : outputDeviceId}
-                        selectedLabel={isWasapiMode ? wasapiDeviceLabel : outputDeviceLabel}
+                        value={isNativeMode ? nativeDeviceId : outputDeviceId}
+                        selectedLabel={isNativeMode ? nativeDeviceLabel : outputDeviceLabel}
                         devices={
-                          isWasapiMode
-                            ? wasapiDevices.map((d) => ({
+                          isNativeMode
+                            ? nativeDevices.map((d) => ({
                                 deviceId: d.id,
                                 label: d.isDefault ? `${d.name}（默认）` : d.name,
                               }))
                             : audioDevices
                         }
-                        onChange={isWasapiMode ? setWasapiDevice : setOutputDevice}
+                        onChange={isNativeMode ? setNativeDevice : setOutputDevice}
                       />
                       <button
                         type="button"
@@ -1838,42 +1776,7 @@ export function SettingsView({
 
               {hasDesktopBridge && desktopConfig && (
                 <SettingGroup label="视频解码">
-                  <SettingRow
-                    title="MV 解码方式"
-                    description={
-                      gpuStatus
-                        ? `当前运行：${gpuStatus.activeMode === 'hardware' ? 'GPU 硬件解码' : 'CPU 软件解码'}（${gpuStatus.videoDecode}）`
-                        : '选择 GPU 硬件解码或 CPU 软件解码，修改后重启生效'
-                    }
-                    control={
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <SegmentedTabs<VideoDecodeMode>
-                          items={[
-                            { value: 'hardware', label: '硬件解码' },
-                            { value: 'software', label: '软件解码' },
-                          ]}
-                          value={desktopConfig.videoDecodeMode}
-                          onChange={(mode) =>
-                            void applyDesktopPatch(
-                              { videoDecodeMode: mode },
-                              `已设为${mode === 'hardware' ? '硬件解码' : '软件解码'}，重启后生效`,
-                            )
-                          }
-                          ariaLabel="MV 解码方式"
-                        />
-                        {gpuStatus && gpuStatus.activeMode !== desktopConfig.videoDecodeMode && (
-                          <button
-                            type="button"
-                            onClick={() => void window.electronAPI?.relaunchApp?.()}
-                            className="h-7 px-2.5 rounded-lg bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] inline-flex items-center gap-1 am-press cursor-pointer"
-                          >
-                            <RotateCw className="w-3 h-3" />
-                            <span>重启生效</span>
-                          </button>
-                        )}
-                      </div>
-                    }
-                  />
+                  <SettingRow title="MV 解码方式" description="由 macOS WebKit 自动选择系统解码器" control={null} />
                 </SettingGroup>
               )}
 
@@ -1990,18 +1893,18 @@ export function SettingsView({
               <SettingGroup label="窗口与启动">
                 <SettingRow
                   title="关闭主窗口时"
-                  description="最小化到托盘或直接退出"
+                  description="隐藏到菜单栏或直接退出"
                   control={
                     <SegmentedTabs<'tray' | 'quit'>
                       items={[
-                        { value: 'tray', label: '最小化到托盘' },
+                        { value: 'tray', label: '隐藏到菜单栏' },
                         { value: 'quit', label: '直接退出' },
                       ]}
                       value={desktopConfig.closeToTray ? 'tray' : 'quit'}
                       onChange={(val) =>
                         void applyDesktopPatch(
                           { closeToTray: val === 'tray' },
-                          val === 'tray' ? '已设为关闭时最小化到托盘' : '已设为关闭时直接退出',
+                          val === 'tray' ? '已设为关闭时隐藏到菜单栏' : '已设为关闭时直接退出',
                         )
                       }
                       ariaLabel="关闭主窗口行为"
@@ -2139,18 +2042,18 @@ export function SettingsView({
                     }
                   />
                   <SettingRow
-                    title="自动下载并静默更新"
-                    description="发现新版本后后台下载并校验，自动覆盖安装与重启，无需卸载或手动点击"
+                    title="自动下载并安装更新"
+                    description="发现新版本后后台下载并校验，校验并替换应用，完成后重新打开 cTunes"
                     control={
                       <Switch
                         checked={desktopConfig.autoInstallUpdate !== false}
-                        label="自动下载并静默更新"
+                        label="自动下载并安装更新"
                         onToggle={() =>
                           void applyDesktopPatch(
                             { autoInstallUpdate: desktopConfig.autoInstallUpdate === false },
                             desktopConfig.autoInstallUpdate === false
-                              ? '已开启自动静默更新'
-                              : '已关闭自动静默更新',
+                              ? '已开启自动安装更新'
+                              : '已关闭自动安装更新',
                           )
                         }
                       />
@@ -2166,9 +2069,9 @@ export function SettingsView({
                             ? `正在下载新版本：${formatBytesMb(updateProgress.downloaded)} / ${formatBytesMb(updateProgress.total)} (${updateProgress.percent}%)`
                             : `正在下载新版本：已下载 ${formatBytesMb(updateProgress?.downloaded ?? 0)}`
                         : updateStatus === 'countdown' && updateInfo?.latestVersion
-                          ? `新版本 ${formatVersion(updateInfo.latestVersion)} 已就绪，${updateCountdown} 秒后自动静默更新并重启`
+                          ? `新版本 ${formatVersion(updateInfo.latestVersion)} 已就绪，${updateCountdown} 秒后自动安装更新并重启`
                           : updateStatus === 'installing'
-                            ? '正在退出并静默覆盖安装，完成后自动重启...'
+                            ? '正在替换应用，完成后重新打开 cTunes...'
                             : updateInfo
                               ? updateInfo.ok
                                 ? updateInfo.hasUpdate && updateInfo.latestVersion
@@ -2176,7 +2079,7 @@ export function SettingsView({
                                       const note = summarizeReleaseNotes(updateInfo.releaseNotes)
                                       return `${updateInstallerPath ? '已下载新版本' : '发现新版本'} ${formatVersion(updateInfo.latestVersion)}${note ? ` · ${note}` : ''}`
                                     })()
-                                  : `当前已是最新版本 ${formatVersion(updateInfo.currentVersion)}`
+                                  : updateInfo.latestVersion ? `当前已是最新版本 ${formatVersion(updateInfo.currentVersion)}` : '暂无适用于此 Mac 的发布包'
                                 : updateError || updateInfo.error || '检查更新失败'
                               : updateError || `当前版本 v${APP_VERSION}`
                     }
@@ -2198,10 +2101,13 @@ export function SettingsView({
                                     ? '校验中...'
                                     : `下载中 ${updateProgress?.percent ?? 0}%`
                                   : updateInstallerPath
-                                    ? '立即更新重启'
-                                    : '下载并静默更新'}
+                                    ? updateInfo.isDev ? '打开磁盘映像' : '立即更新重启'
+                                    : '下载并安装更新'}
                             </span>
                           </button>
+                        )}
+                        {updateStatus === 'error' && updateInstallerPath && (
+                          <button type="button" onClick={() => void useUpdateStore.getState().installNow({ silent: false })} className="h-8 px-2.5 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-medium text-[var(--am-text-secondary)] am-press cursor-pointer">打开磁盘映像</button>
                         )}
                         {updateInfo?.hasUpdate && updateInfo.releaseUrl && (
                           <button

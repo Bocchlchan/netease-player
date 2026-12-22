@@ -189,7 +189,7 @@ test('旧下载复用在线 ID，逐字歌词转为 LRC，拒绝非音乐站点�
   assert.equal(metadata.artist, '在线歌手')
   assert.equal(metadata.lyrics, '[01:01.025]你好')
   assert.equal(metadata.coverUrl, undefined)
-  const local = 'http://ctunes-asset.localhost/cover?path=D%3A%5CMusic%5CSong.flac'
+  const local = 'ctunes-asset://localhost/cover?path=%2FUsers%2FMusic%2FSong.flac'
   assert.equal(normalizeImgUrl(local), local)
 })
 

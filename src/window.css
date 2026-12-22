@@ -16,6 +16,7 @@
 }
 
 .am-player-controls { grid-area: controls; }
+:root[data-platform="mac"] .am-player-controls { margin-inline-start: var(--am-window-inset, 100px); }
 .am-now-playing { grid-area: playing; }
 .am-player-actions { grid-area: actions; }
 
@@ -81,7 +82,7 @@
 }
 
 /* At large manual zoom give the title its own row without shrinking buttons. */
-@container app-window (width < 760px) {
+@container app-window (width < 900px) {
   .am-app-shell { --am-player-height: 86px; }
 
   .am-player-bar {
@@ -107,14 +108,6 @@
 }
 
 @container app-window (width < 500px) {
-  .am-player-bar {
-    grid-template-areas: "controls window" "playing tools";
-    grid-template-columns: minmax(0, 1fr) max-content;
-  }
-
-  .am-player-actions { display: contents; }
-  .am-player-tools { grid-area: tools; z-index: 20; }
-  .am-window-controls { grid-area: window; justify-self: end; }
   .am-media-toggle span, .am-login-button span { display: none; }
   .am-media-toggle, .am-login-button { padding-inline: 6px; }
   .am-top-nav nav button { padding-inline: 4px; }

@@ -425,80 +425,37 @@ test('parseLrcWithTranslation normalizes non-breaking spaces so long English lin
   assert.equal(parsedYrc[0].words[0].text, 'Poison, ')
 })
 
-test('audio preferences default to DSP and send only changed WASAPI parameters', async (t) => {
+test('CoreAudio preferences send changed DSP parameters and persist the selected device', async (t) => {
   const calls = []
-  globalThis.window = { electronAPI: {
-    hifiSetLoudnessNormalize: (v) => calls.push(['loudness', v]),
-    hifiSetBitPerfect: (v) => calls.push(['direct', v]),
-  } }
+  globalThis.window = { electronAPI: { hifiSetLoudnessNormalize: (v) => calls.push(v) } }
   t.after(() => { delete globalThis.window })
   const { useAudioPrefsStore } = await server.ssrLoadModule('/src/store/audioPrefsStore.ts?defaults')
   const prefs = useAudioPrefsStore.getState()
-  assert.equal(prefs.bitPerfect, false)
+  prefs.setOutputEngine('coreaudio')
+  prefs.setNativeDevice('dac', 'DAC')
   prefs.setLoudnessNormalize(true)
-  prefs.setOutputEngine('wasapi-exclusive')
-  prefs.setWasapiDevice('dac', 'DAC')
-  prefs.setFadeOnPause(false)
-  assert.deepEqual(calls, [])
-  prefs.setLoudnessNormalize(false)
-  prefs.setBitPerfect(true)
-  prefs.setBitPerfect(true)
-  assert.deepEqual(calls, [['loudness', false], ['direct', true]])
+  prefs.setLoudnessNormalize(true)
+  assert.deepEqual(calls, [true])
   const reloaded = await server.ssrLoadModule('/src/store/audioPrefsStore.ts?explicit')
-  assert.equal(reloaded.useAudioPrefsStore.getState().bitPerfect, true)
+  assert.equal(reloaded.useAudioPrefsStore.getState().nativeDeviceId, 'dac')
+  assert.equal(reloaded.useAudioPrefsStore.getState().outputEngine, 'coreaudio')
 })
 
-test('audioPrefsStore reports actual WASAPI output and clears stale device or mode status', async () => {
-  storageMap.set(
-    'netease_player_audio_prefs',
-    JSON.stringify({
-      outputEngine: 'invalid-mode',
-      wasapiDeviceId: 'dev-1',
-      wasapiDeviceLabel: 'DAC',
-    }),
-  )
+test('audioPrefsStore reports CoreAudio output and clears stale device or mode status', async () => {
+  storageMap.set('netease_player_audio_prefs', JSON.stringify({ outputEngine: 'coreaudio', nativeDeviceId: 'dev-1', nativeDeviceLabel: 'DAC' }))
   const mod = await server.ssrLoadModule('/src/store/audioPrefsStore.ts?t=reload')
   const store = mod.useAudioPrefsStore
-  assert.equal(store.getState().outputEngine, 'webview')
-  assert.equal(store.getState().wasapiDeviceId, 'dev-1')
-  assert.equal(store.getState().bitPerfect, false)
-
-  store.getState().setOutputEngine('wasapi-exclusive')
-  store.getState().setBitPerfect(true)
-  store.getState().setHifiStatus({
-    active: true,
-    mode: 'exclusive',
-    trackId: 't1',
-    deviceName: 'DAC',
-    sourceSampleRate: 96000,
-    sourceBitDepth: 24,
-    outputSampleRate: 96000,
-    outputBitDepth: 24,
-    outputContainerBits: 32,
-    outputFormat: 'int24',
-    bitPerfect: true,
-    isPlaying: true,
-    positionSec: 1,
-    durationSec: 200,
-    volume: 1,
-  })
-  assert.equal(store.getState().hifiStatus?.bitPerfect, true)
-  const saved = JSON.parse(storageMap.get('netease_player_audio_prefs') || '{}')
-  assert.equal(saved.outputEngine, 'wasapi-exclusive')
-  assert.equal(saved.bitPerfect, true)
-
-  const status = store.getState().hifiStatus
-  assert.match(mod.selectHifiOutput(store.getState()).summary, /WASAPI 独占.*Bit-Perfect/)
-  store.getState().setHifiStatus({
-    ...status, mode: 'shared', bitPerfect: false, outputSampleRate: 48000,
-    outputBitDepth: 32, outputFormat: '32f', warning: '已回退到共享模式',
-  })
+  assert.equal(store.getState().outputEngine, 'coreaudio')
+  assert.equal(store.getState().nativeDeviceId, 'dev-1')
+  const status = { active: true, mode: 'shared', trackId: 't1', deviceName: 'DAC', sourceSampleRate: 192000, sourceBitDepth: 24, pcmSampleRate: 192000, deviceSampleRate: 48000, isPlaying: true, positionSec: 1, durationSec: 200, volume: 1 }
+  store.getState().setHifiStatus(status)
   const output = mod.selectHifiOutput(store.getState())
-  assert.equal(output.mode, 'WASAPI 共享')
-  assert.match(output.summary, /Windows 混音 48 kHz \/ 32 bit 浮点/)
-  assert.doesNotMatch(output.summary, /Bit-Perfect/)
-  assert.equal(output.warning, '已回退到共享模式')
-  store.getState().setWasapiDevice('other')
+  assert.equal(output.source, '192 kHz / 24 bit')
+  assert.equal(output.pcm, '192 kHz / 32 bit 浮点')
+  assert.equal(output.summary, 'CoreAudio · 设备输出 48 kHz')
+  store.getState().setHifiStatus({ ...status, deviceSampleRate: null })
+  assert.equal(mod.selectHifiOutput(store.getState()).output, '未知')
+  store.getState().setNativeDevice('other')
   assert.equal(store.getState().hifiStatus, null)
   store.getState().setHifiStatus(status)
   store.getState().setOutputEngine('webview')
@@ -1048,7 +1005,7 @@ test('formatSearchErrorMessage explains Netease -462/50000005 risk-control block
     isSearchRiskControlCode,
   } = await server.ssrLoadModule('/src/api/catalog.ts')
 
-  assert.equal(DESKTOP_DOWNLOAD_URL, 'https://github.com/Bocchlchan/netease-player/releases/latest')
+  assert.equal(DESKTOP_DOWNLOAD_URL, 'https://github.com/Bocchlchan/netease-player/releases')
   assert.equal(isSearchRiskControlCode(-462), true)
   assert.equal(isSearchRiskControlCode(50000005), true)
   assert.equal(isSearchRiskControlCode(200), false)

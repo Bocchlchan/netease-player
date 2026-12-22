@@ -13,7 +13,7 @@ import {
   setDeckMixParams,
   setPlaybackActive,
 } from '../core/audioReactive'
-import { useAudioPrefsStore, useWasapiPlayback } from '../store/audioPrefsStore'
+import { useAudioPrefsStore, useNativePlayback } from '../store/audioPrefsStore'
 import { createHifiSession } from '../store/player/hifiSession'
 import { useListenTogetherStore } from '../store/listenTogetherStore'
 import { usePlayerStore, type PreparedSongPayload } from '../store/playerStore'
@@ -86,11 +86,11 @@ export function useAudioEngine() {
   const seekTarget = usePlayerStore((s) => s.seekTarget)
   const outputDeviceId = useAudioPrefsStore((s) => s.outputDeviceId)
   const outputEngine = useAudioPrefsStore((s) => s.outputEngine)
-  const wasapiDeviceId = useAudioPrefsStore((s) => s.wasapiDeviceId)
+  const nativeDeviceId = useAudioPrefsStore((s) => s.nativeDeviceId)
   const fadeOnPause = useAudioPrefsStore((s) => s.fadeOnPause)
-  const isHifiEngine = useWasapiPlayback()
+  const isHifiEngine = useNativePlayback()
   const hifiEngineKey = isHifiEngine
-    ? `${outputEngine === 'webview' ? 'wasapi-shared' : outputEngine}|${wasapiDeviceId}`
+    ? `${outputEngine}|${nativeDeviceId}`
     : 'webview'
   const {
     setIsAutomixing,

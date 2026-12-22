@@ -1,248 +1,104 @@
-name: Build cTunes
+name: Build cTunes for macOS
 
 on:
   push:
-    branches:
-      - main
-    tags:
-      - 'v*'
+    branches: [mac]
+    tags: ['mac-v*']
   pull_request:
-    branches:
-      - main
+    branches: [mac]
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  build-windows:
-    name: Build & Test (Windows x64)
-    runs-on: windows-latest
-    outputs:
-      version: ${{ steps.ver.outputs.version }}
-      should_release: ${{ steps.ver.outputs.should_release }}
-
+  build:
+    name: Build macOS (${{ matrix.target }})
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [aarch64-apple-darwin, x86_64-apple-darwin]
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
-
-      - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Cache Rust dependencies
-        uses: swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Determine release version
-        id: ver
-        shell: pwsh
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          REF_FULL: ${{ github.ref }}
-          REF_NAME: ${{ github.ref_name }}
+          key: ${{ matrix.target }}
+      - run: npm ci
+      - name: Set release version
+        if: startsWith(github.ref, 'refs/tags/mac-v')
         run: |
-          $ErrorActionPreference = 'Stop'
-          $tauriConfPath = 'src-tauri/tauri.conf.json'
-          $pkgJsonPath = 'package.json'
-          $cargoTomlPath = 'src-tauri/Cargo.toml'
-          $cargoLockPath = 'src-tauri/Cargo.lock'
-
-          $tauriConf = Get-Content -Raw -Path $tauriConfPath | ConvertFrom-Json
-          $baseVer = [version]$tauriConf.version
-
-          if ($env:EVENT_NAME -eq 'push' -and $env:REF_FULL.StartsWith('refs/tags/v')) {
-            $tagName = $env:REF_NAME
-            $version = $tagName.TrimStart('v')
-            $shouldRelease = 'true'
-          } elseif ($env:EVENT_NAME -eq 'pull_request') {
-            $version = $tauriConf.version
-            $tagName = "v$version"
-            $shouldRelease = 'false'
-          } else {
-            git fetch --tags --force
-            $maxTag = $null
-            $tags = git tag -l 'v[0-9]*.[0-9]*.[0-9]*'
-            if ($tags) {
-              foreach ($t in @($tags)) {
-                $clean = $t.Trim()
-                if ($clean -match '^v(\d+\.\d+\.\d+)$') {
-                  $parsed = [version]$Matches[1]
-                  if ($null -eq $maxTag -or $parsed -gt $maxTag) {
-                    $maxTag = $parsed
-                  }
-                }
-              }
-            }
-            if ($null -ne $maxTag -and $maxTag -ge $baseVer) {
-              $nextVer = [version]::new($maxTag.Major, $maxTag.Minor, $maxTag.Build + 1)
-            } else {
-              $nextVer = $baseVer
-            }
-            $version = $nextVer.ToString(3)
-            $tagName = "v$version"
-            $shouldRelease = 'true'
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'
+          const version = process.env.GITHUB_REF_NAME.replace(/^mac-v/, '')
+          if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Invalid macOS release tag')
+          for (const path of ['package.json', 'src-tauri/tauri.conf.json']) {
+            const data = JSON.parse(fs.readFileSync(path, 'utf8'))
+            data.version = version
+            fs.writeFileSync(path, JSON.stringify(data, null, 2) + '\n')
           }
-
-          if ($shouldRelease -eq 'true') {
-            $pkgResolved = (Resolve-Path $pkgJsonPath).Path
-            $pkgRaw = Get-Content -Raw -Path $pkgResolved
-            $pkgRaw = ([regex]'("version"\s*:\s*")[^"]+(")').Replace($pkgRaw, "`${1}$version`${2}", 1)
-            [IO.File]::WriteAllText($pkgResolved, $pkgRaw, [Text.UTF8Encoding]::new($false))
-
-            $tauriResolved = (Resolve-Path $tauriConfPath).Path
-            $tauriRaw = Get-Content -Raw -Path $tauriResolved
-            $tauriRaw = ([regex]'("version"\s*:\s*")[^"]+(")').Replace($tauriRaw, "`${1}$version`${2}", 1)
-            [IO.File]::WriteAllText($tauriResolved, $tauriRaw, [Text.UTF8Encoding]::new($false))
-
-            $cargoResolved = (Resolve-Path $cargoTomlPath).Path
-            $cargoRaw = Get-Content -Raw -Path $cargoResolved
-            $cargoRaw = ([regex]'(?m)^(version\s*=\s*")[^"]+(")').Replace($cargoRaw, "`${1}$version`${2}", 1)
-            [IO.File]::WriteAllText($cargoResolved, $cargoRaw, [Text.UTF8Encoding]::new($false))
-
-            $lockResolved = (Resolve-Path $cargoLockPath).Path
-            $lockRaw = Get-Content -Raw -Path $lockResolved
-            $lockRaw = ([regex]'(?m)(name = "ctunes"\r?\nversion = ")[^"]+(")').Replace($lockRaw, "`${1}$version`${2}", 1)
-            [IO.File]::WriteAllText($lockResolved, $lockRaw, [Text.UTF8Encoding]::new($false))
+          for (const [path, pattern] of [['src-tauri/Cargo.toml', /^(version = ")[^"]+/m], ['src-tauri/Cargo.lock', /(name = "ctunes"\nversion = ")[^"]+/]]) {
+            fs.writeFileSync(path, fs.readFileSync(path, 'utf8').replace(pattern, (_, prefix) => prefix + version))
           }
-
-          Write-Host "Resolved version=$version tag=$tagName release=$shouldRelease"
-          "version=$version" >> $env:GITHUB_OUTPUT
-          "tag=$tagName" >> $env:GITHUB_OUTPUT
-          "should_release=$shouldRelease" >> $env:GITHUB_OUTPUT
-
-      - name: Run linter
-        run: npm run lint
-
-      - name: Run frontend unit tests
-        run: npm test
-
-      - name: Run Rust unit tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml
-
-      - name: Build Tauri Windows NSIS installer
-        run: npx tauri build
-
-      - name: List generated release artifacts
-        run: Get-ChildItem src-tauri/target/release/bundle/nsis
-
-      - name: Upload installer artifact
-        uses: actions/upload-artifact@v4
+          JS
+      - run: npm run lint
+      - run: npm test
+      - run: npm run test:rust
+      - name: Build DMG
+        run: |
+          if [ -n "$SIGN_IDENTITY" ]; then
+            export APPLE_SIGNING_IDENTITY="$SIGN_IDENTITY"
+            export APPLE_CERTIFICATE="$SIGN_CERTIFICATE"
+            export APPLE_CERTIFICATE_PASSWORD="$SIGN_PASSWORD"
+            if [ -n "$NOTARY_ID" ]; then
+              export APPLE_ID="$NOTARY_ID" APPLE_PASSWORD="$NOTARY_PASSWORD" APPLE_TEAM_ID="$NOTARY_TEAM"
+            fi
+          else
+            export APPLE_SIGNING_IDENTITY=-
+          fi
+          npx tauri build --target ${{ matrix.target }}
+        env:
+          SIGN_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          SIGN_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          SIGN_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          NOTARY_ID: ${{ secrets.APPLE_ID }}
+          NOTARY_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          NOTARY_TEAM: ${{ secrets.APPLE_TEAM_ID }}
+      - uses: actions/upload-artifact@v4
         with:
-          name: cTunes-win-x64-${{ steps.ver.outputs.tag }}-${{ github.run_number }}
-          path: src-tauri/target/release/bundle/nsis/*.exe
+          name: cTunes-${{ matrix.target }}
+          path: src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
           if-no-files-found: error
           retention-days: 14
 
-      - name: Publish GitHub Release
-        if: steps.ver.outputs.should_release == 'true'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.ver.outputs.tag }}
-          name: cTunes ${{ steps.ver.outputs.tag }}
-          target_commitish: ${{ github.sha }}
-          make_latest: "true"
-          files: src-tauri/target/release/bundle/nsis/*.exe
-          generate_release_notes: true
-
-      - name: Commit bumped version back to main
-        if: steps.ver.outputs.should_release == 'true' && github.ref == 'refs/heads/main'
-        shell: pwsh
-        env:
-          TAG: ${{ steps.ver.outputs.tag }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          git config user.name 'bocchichan'
-          git config user.email '364663827+Bocchlchan@users.noreply.github.com'
-          git add package.json src-tauri/tauri.conf.json src-tauri/Cargo.toml src-tauri/Cargo.lock
-          git diff --cached --quiet
-          if ($LASTEXITCODE -eq 0) {
-            Write-Host 'No version file changes to commit.'
-            exit 0
-          }
-          git commit -m "chore: bump version to $env:TAG [skip ci]"
-          git fetch origin main
-          git rebase origin/main
-          if ($LASTEXITCODE -ne 0) {
-            git rebase --abort
-            Write-Host 'Rebase conflict while syncing version bump; skipping writeback.'
-            exit 0
-          }
-          git push origin HEAD:main
-
-  sync-web-version:
-    name: Sync Web Version with Desktop Release
-    needs: build-windows
-    if: needs.build-windows.outputs.should_release == 'true' && github.ref == 'refs/heads/main'
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/mac-v')
     runs-on: ubuntu-latest
-
+    permissions:
+      contents: write
     steps:
-      - name: Checkout web branch
-        uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
         with:
-          ref: web
-          fetch-depth: 0
-
-      - name: Update web package.json version
-        id: ver
-        env:
-          TARGET_VER: ${{ needs.build-windows.outputs.version }}
-        run: |
-          node -e '
-            const fs = require("node:fs");
-            const target = String(process.env.TARGET_VER || "").trim();
-            if (!/^\d+\.\d+\.\d+$/.test(target)) {
-              throw new Error(`Invalid target desktop version: ${target}`);
-            }
-            const path = "package.json";
-            const raw = fs.readFileSync(path, "utf8");
-            const pkg = JSON.parse(raw);
-            if (pkg.version === target) {
-              console.log(`Web version already matches desktop: ${target}`);
-              fs.appendFileSync(process.env.GITHUB_OUTPUT, "changed=false\n");
-              process.exit(0);
-            }
-            const updated = raw.replace(/("version"\s*:\s*")[^"]+(")/, (_, prefix, suffix) => `${prefix}${target}${suffix}`);
-            if (updated === raw) {
-              throw new Error("Failed to update version field in package.json");
-            }
-            fs.writeFileSync(path, updated, "utf8");
-            fs.appendFileSync(process.env.GITHUB_OUTPUT, "changed=true\n");
-            console.log(`Synced web version with desktop: ${pkg.version} -> ${target}`);
-          '
-
-      - name: Commit synced version back to web
-        if: steps.ver.outputs.changed == 'true'
-        env:
-          TARGET_VER: ${{ needs.build-windows.outputs.version }}
-        run: |
-          git config user.name 'bocchichan'
-          git config user.email '364663827+Bocchlchan@users.noreply.github.com'
-          git add package.json
-          if git diff --cached --quiet; then
-            echo 'No version file changes to commit.'
-            exit 0
-          fi
-          git commit -m "chore: sync web version to v${TARGET_VER} [skip ci]"
-          git fetch origin web
-          if ! git rebase origin/web; then
-            git rebase --abort
-            echo 'Rebase conflict while syncing web version; skipping writeback.'
-            exit 0
-          fi
-          git push origin HEAD:web
+          pattern: cTunes-*
+          path: release
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: cTunes macOS ${{ github.ref_name }}
+          make_latest: 'false'
+          files: release/*.dmg
+          generate_release_notes: true

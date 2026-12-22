@@ -136,7 +136,7 @@ export const useUpdateStore = create<UpdateState>((set, get) => ({
           countdownSec: 0,
         })
         if (!silent) {
-          showToastMessage(`当前已是最新版本 v${normalizeVersionString(res.currentVersion)}`)
+          showToastMessage(res.latestVersion ? `当前已是最新版本 v${normalizeVersionString(res.currentVersion)}` : '暂无适用于此 Mac 的发布包')
         }
         return res
       }
@@ -252,7 +252,7 @@ export const useUpdateStore = create<UpdateState>((set, get) => ({
           startCountdown(get, set)
         } else {
           set({ status: 'ready', bannerVisible: true })
-          showToastMessage(`新版本 v${latest || 'latest'} 已下载，点击即可静默更新`)
+          showToastMessage(`新版本 v${latest || 'latest'} 已下载，可安装更新`)
         }
         return true
       }
@@ -261,7 +261,7 @@ export const useUpdateStore = create<UpdateState>((set, get) => ({
         const res = await api.downloadAndOpenUpdate(info.downloadUrl, fileName)
         if (res.ok) {
           set({ status: 'installing', bannerVisible: true })
-          showToastMessage('已下载安装包并启动安装程序')
+          showToastMessage('已打开磁盘映像')
           return true
         }
         const msg = res.error || '下载更新失败'
@@ -294,18 +294,18 @@ export const useUpdateStore = create<UpdateState>((set, get) => ({
     try {
       const res = await api.installUpdate(state.installerPath, silent)
       if (!res.ok) {
-        const msg = res.error || '启动更新安装失败'
+        const msg = res.error || '无法安装更新'
         set({ status: 'error', error: msg, bannerVisible: true })
         showToastMessage(msg)
         return false
       }
       if (!silent) {
         set({ status: 'ready', bannerVisible: true })
-        showToastMessage('已启动安装程序')
+        showToastMessage('已打开磁盘映像，请将 cTunes 拖入应用程序目录')
       }
       return true
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '启动更新安装失败'
+      const msg = err instanceof Error ? err.message : '无法安装更新'
       set({ status: 'error', error: msg, bannerVisible: true })
       showToastMessage(msg)
       return false

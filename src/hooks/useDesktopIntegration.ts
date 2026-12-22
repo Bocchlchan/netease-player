@@ -4,7 +4,7 @@ import { findActiveLyricIndex, normalizeLyricSpaces } from '../core/lyricParser'
 import { convertLyricText, convertLyricWords, useTraditionalConverter } from '../core/lyricScript'
 import { formatDisplaySongName } from '../core/lyricUncensor'
 import { usePlayerStore } from '../store/playerStore'
-import { useWasapiPlayback } from '../store/audioPrefsStore'
+import { useNativePlayback } from '../store/audioPrefsStore'
 import { showToastMessage } from '../store/toastStore'
 
 export function useDesktopIntegration() {
@@ -13,7 +13,7 @@ export function useDesktopIntegration() {
   const autoUncensorLyricEnabled = usePlayerStore((s) => s.autoUncensorLyricEnabled)
   const traditionalLyrics = usePlayerStore((s) => s.traditionalLyrics)
   const tradConverter = useTraditionalConverter(traditionalLyrics)
-  const isWasapi = useWasapiPlayback()
+  const isNative = useNativePlayback()
   const {
     togglePlay,
     prevSong,
@@ -28,8 +28,8 @@ export function useDesktopIntegration() {
       ? formatDisplaySongName(currentSong.name, autoUncensorLyricEnabled)
       : 'cTunes'
     const artist = currentSong ? getSongArtists(currentSong) : ''
-    window.electronAPI?.syncPlaybackState?.({ title, artist, isPlaying })
-  }, [currentSong, isPlaying, autoUncensorLyricEnabled])
+    window.electronAPI?.syncPlaybackState?.({ title, artist, isPlaying, nativeOutput: isNative, hasTrack: Boolean(currentSong) })
+  }, [currentSong, isPlaying, autoUncensorLyricEnabled, isNative])
 
   // Listen outside React so each audio tick doesn't re-render the entire app.
   useEffect(() => {
@@ -81,7 +81,7 @@ export function useDesktopIntegration() {
         : []
       const hasWords = words.length > 0
       const lineKey = `${currentSong?.id ?? 0}:${activeIdx}:${hasWords ? 'w' : 'l'}:${text}:${translation}`
-      const effectiveRate = isWasapi ? 1 : playbackRate
+      const effectiveRate = isNative ? 1 : playbackRate
       const now = performance.now()
       const expectedTime = last
         ? last.isPlaying
@@ -122,7 +122,7 @@ export function useDesktopIntegration() {
     }
     sync(usePlayerStore.getState())
     return usePlayerStore.subscribe(sync)
-  }, [desktopLyricOpen, tradConverter, isWasapi])
+  }, [desktopLyricOpen, tradConverter, isNative])
 
   useEffect(() => {
     const offCmd = window.electronAPI?.onPlayerCommand?.((cmd) => {
@@ -174,7 +174,7 @@ export function useDesktopIntegration() {
       try {
         ms.setPositionState({
           duration,
-          playbackRate: isWasapi ? 1 : playbackRate,
+          playbackRate: isNative ? 1 : playbackRate,
           position: Math.min(duration, Math.max(0, currentTime)),
         })
       } catch {
@@ -186,7 +186,7 @@ export function useDesktopIntegration() {
       if (state.currentTime !== prev.currentTime || state.duration !== prev.duration ||
           state.playbackRate !== prev.playbackRate) syncPosition(state)
     })
-  }, [isWasapi])
+  }, [isNative])
 
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return

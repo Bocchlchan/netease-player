@@ -1,3 +1,4 @@
+import { isMac } from '../core/platform'
 import { createStore } from 'zustand/vanilla'
 
 export type FontTarget = 'ui' | 'lyrics'
@@ -6,7 +7,7 @@ type FontSettings = Record<FontTarget, FontChoice>
 type FontFiles = Partial<Record<FontTarget, { name: string; id: string }>>
 const defaults: FontSettings = { ui: 'auto', lyrics: 'inherit' }
 const storageKey = 'netease_player_fonts'
-const fallback = '"Microsoft YaHei", "Microsoft YaHei UI", system-ui, sans-serif'
+const fallback = '-apple-system, BlinkMacSystemFont, "PingFang SC", system-ui, sans-serif'
 const cloudFamily = 'cTunes PingFang SC'
 const imported = new Map<FontTarget, FontFace>()
 
@@ -39,7 +40,7 @@ export const fontStore = createStore<{
 }>(() => ({
   choices: defaults,
   files: {},
-  cloud: window.electronAPI?.prepareFonts ? 'loading' : 'unavailable',
+  cloud: isMac ? 'ready' : window.electronAPI?.prepareFonts ? 'loading' : 'unavailable',
   missing: {},
 }))
 
@@ -47,7 +48,7 @@ function fontStack(target: FontTarget) {
   const { choices, cloud } = fontStore.getState()
   const choice = choices[target]
   if (choice === 'inherit') return 'var(--am-font-ui)'
-  if (choice === 'auto') return cloud === 'ready' ? `"${cloudFamily}", ${fallback}` : fallback
+  if (choice === 'auto') return !isMac && cloud === 'ready' ? `"${cloudFamily}", ${fallback}` : fallback
   if (choice === 'file') {
     const face = imported.get(target)
     return face ? `"${face.family}", ${fallback}` : fallback

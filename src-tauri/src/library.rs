@@ -488,18 +488,7 @@ pub(crate) fn scan_local_music(dirs: &[String], data_dir: &Path) -> Vec<Download
 #[tauri::command]
 pub fn netease_show_item_in_folder(file_path: String) -> bool {
     if !file_path.is_empty() && Path::new(&file_path).exists() {
-        #[cfg(windows)]
-        {
-            let _ = std::process::Command::new("explorer.exe")
-                .args(["/select,", &file_path])
-                .spawn();
-        }
-        #[cfg(not(windows))]
-        {
-            if let Some(parent) = Path::new(&file_path).parent() {
-                let _ = std::process::Command::new("xdg-open").arg(parent).spawn();
-            }
-        }
+        let _ = std::process::Command::new("/usr/bin/open").args(["-R", &file_path]).spawn();
     }
     true
 }

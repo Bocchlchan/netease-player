@@ -153,7 +153,7 @@ async fn prepare_one(
     }
 
     Ok(PreparedFont {
-        url: format!("http://ctunes-asset.localhost/font/{filename}"),
+        url: format!("ctunes-asset://localhost/font/{filename}"),
         weight: font.weight.to_string(),
     })
 }

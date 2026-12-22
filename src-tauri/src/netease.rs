@@ -646,7 +646,6 @@ pub async fn netease_open_web_login(app: AppHandle) -> Result<bool, String> {
         .map_err(|_| "无效的登录地址".to_string())?;
     let cookie_url = url::Url::parse(NETEASE_COOKIE_URL)
         .map_err(|_| "无效的 Cookie 地址".to_string())?;
-    let browser_args = app.state::<AppState>().startup_browser_args.clone();
 
     let login_win = WebviewWindowBuilder::new(
         &app,
@@ -659,7 +658,6 @@ pub async fn netease_open_web_login(app: AppHandle) -> Result<bool, String> {
     .center()
     .resizable(true)
     .incognito(true)
-    .additional_browser_args(&browser_args)
     .build()
     .map_err(|err| format!("无法打开网易云登录窗口：{err}"))?;
 

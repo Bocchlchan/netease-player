@@ -1,3 +1,5 @@
+import { isMacDesktop } from '../core/platform'
+import { getClampedDpr, watchDevicePixelRatio } from '../core/dpr'
 import { useEffect, useRef } from 'react'
 import { getBassEnergy } from '../core/audioReactive'
 import { DEFAULT_FLUID_PALETTE, extractFluidPalette } from '../core/colorExtractor'
@@ -134,7 +136,7 @@ export function FluidBackground({ coverUrl, isPlaying }: FluidBackgroundProps) {
 
     const gl = canvas.getContext('webgl', {
       alpha: false,
-      antialias: false,
+      antialias: isMacDesktop,
       depth: false,
       stencil: false,
       powerPreference: 'high-performance',
@@ -189,8 +191,9 @@ export function FluidBackground({ coverUrl, isPlaying }: FluidBackgroundProps) {
     const resize = () => {
       const parent = canvas.parentElement
       if (!parent) return
-      const w = Math.max(320, Math.floor(parent.clientWidth * 0.5))
-      const h = Math.max(180, Math.floor(parent.clientHeight * 0.5))
+      const scale = isMacDesktop ? getClampedDpr(2) * 0.5 : 0.5
+      const w = Math.max(320, Math.floor(parent.clientWidth * scale))
+      const h = Math.max(180, Math.floor(parent.clientHeight * scale))
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w
         canvas.height = h
@@ -204,6 +207,7 @@ export function FluidBackground({ coverUrl, isPlaying }: FluidBackgroundProps) {
       observer.observe(canvas.parentElement)
     }
     window.addEventListener('resize', resize)
+    const stopDprWatch = watchDevicePixelRatio(resize)
 
     let rafId = 0
     let lastTime = performance.now()
@@ -279,6 +283,7 @@ export function FluidBackground({ coverUrl, isPlaying }: FluidBackgroundProps) {
       stopLoop()
       document.removeEventListener('visibilitychange', handleVisibilityChange)
       window.removeEventListener('resize', resize)
+      stopDprWatch()
       observer?.disconnect()
       gl.deleteBuffer(buffer)
       gl.deleteProgram(program)

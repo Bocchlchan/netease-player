@@ -1,3 +1,4 @@
+import { nativeAudioName } from '../core/platform'
 import { useEffect, useRef, useState } from 'react'
 import {
   AudioLines,
@@ -19,7 +20,7 @@ import {
 } from '../api/netease'
 import { scheduleLookaheadPrefetch } from '../core/imageLoader'
 import { formatDisplaySongName } from '../core/lyricUncensor'
-import { useWasapiPlayback } from '../store/audioPrefsStore'
+import { useNativePlayback } from '../store/audioPrefsStore'
 import { openCopyMenu } from '../store/contextMenuStore'
 import { usePlayerStore } from '../store/playerStore'
 import { showToastMessage } from '../store/toastStore'
@@ -62,10 +63,10 @@ export function QueueDrawer({
   const isHeartbeatMode = usePlayerStore((s) => s.isHeartbeatMode)
   const automixEnabled = usePlayerStore((s) => s.automixEnabled)
   const isAutomixing = usePlayerStore((s) => s.isAutomixing)
-  const wasapi = useWasapiPlayback()
-  const mixLabel = wasapi ? '预加载' : 'AutoMix'
+  const nativePlayback = useNativePlayback()
+  const mixLabel = nativePlayback ? '预加载' : 'AutoMix'
   const rate = usePlayerStore((s) => s.playbackRate)
-  const playbackRate = wasapi ? 1 : rate
+  const playbackRate = nativePlayback ? 1 : rate
   const sleepTimerMode = usePlayerStore((s) => s.sleepTimerMode)
   const sleepTimerEndAt = usePlayerStore((s) => s.sleepTimerEndAt)
   const {
@@ -307,8 +308,8 @@ export function QueueDrawer({
 
               <button
                 onClick={handleCycleSpeed}
-                disabled={wasapi}
-                title={wasapi ? '当前使用 WASAPI 输出，暂不支持倍速' : '切换播放倍速'}
+                disabled={nativePlayback}
+                title={nativePlayback ? `当前使用 ${nativeAudioName} 输出，暂不支持倍速` : '切换播放倍速'}
                 className={`h-6 px-2 rounded-md inline-flex items-center text-[11px] font-medium tabular-nums am-press cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 transition ${
                   playbackRate !== 1
                     ? 'bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)]'

@@ -20,9 +20,9 @@ test('规范化版本号与安装包文件名', () => {
   assert.equal(normalizeVersionString('v2.0.28'), '2.0.28')
   assert.equal(normalizeVersionString(' V2.1.0 '), '2.1.0')
   assert.equal(normalizeVersionString(''), '')
-  assert.equal(buildInstallerFileName('v2.0.28'), 'cTunes_2.0.28_x64-setup.exe')
-  assert.equal(buildInstallerFileName('2.0.28/evil'), 'cTunes_2.0.28_evil_x64-setup.exe')
-  assert.equal(buildInstallerFileName(undefined), 'cTunes_latest_x64-setup.exe')
+  assert.equal(buildInstallerFileName('v2.0.28'), 'cTunes_2.0.28.dmg')
+  assert.equal(buildInstallerFileName('2.0.28/evil'), 'cTunes_2.0.28_evil.dmg')
+  assert.equal(buildInstallerFileName(undefined), 'cTunes_latest.dmg')
 })
 
 test('格式化下载体积 MB', () => {
@@ -37,7 +37,7 @@ test('自动下载并静默更新门禁判断', () => {
     currentVersion: '2.0.27',
     latestVersion: '2.0.28',
     hasUpdate: true,
-    downloadUrl: 'https://github.com/Bocchlchan/netease-player/releases/download/v2.0.28/cTunes_2.0.28_x64-setup.exe',
+    downloadUrl: 'https://github.com/Bocchlchan/netease-player/releases/download/mac-v2.0.28/cTunes_2.0.28.dmg',
     isDev: false,
   }
   assert.equal(shouldAutoDownloadAndInstall(true, validUpdate, null), true)

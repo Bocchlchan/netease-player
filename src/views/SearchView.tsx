@@ -145,7 +145,7 @@ export function SearchView({
                   className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-medium bg-[var(--am-accent)] hover:brightness-110 text-[var(--am-accent-fg)] am-press cursor-pointer transition"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  下载桌面端（Windows）
+                  下载 macOS 客户端
                 </a>
               )}
               {onRetry && (

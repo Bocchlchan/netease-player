@@ -59,6 +59,7 @@ function saveAppearance(next: AppearanceData) {
 
 function applyUiZoom(factor: number): void {
   if (typeof window === 'undefined') return
+  document.documentElement.style.setProperty('--am-window-inset', `${100 / factor}px`)
   const setWindowZoom = window.electronAPI?.setWindowZoom
   if (setWindowZoom) {
     void setWindowZoom(factor).catch(() => showToastMessage('设置界面缩放失败'))

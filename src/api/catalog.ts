@@ -594,7 +594,7 @@ export async function getSongChorus(id: number): Promise<SongChorusRange | null>
   return task
 }
 
-export const DESKTOP_DOWNLOAD_URL = 'https://github.com/Bocchlchan/netease-player/releases/latest'
+export const DESKTOP_DOWNLOAD_URL = 'https://github.com/Bocchlchan/netease-player/releases'
 
 export function isSearchRiskControlCode(code?: number): boolean {
   return code === -462 || code === 50000005

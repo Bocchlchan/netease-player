@@ -260,38 +260,14 @@ impl SoftLimiter {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PackFormat {
-    I16,
-    I24Packed,
-    I24In32,
-    I32,
-    F32,
-}
-
-// Symphonia normalizes integer PCM by powers of two. f64 preserves all 32 bits.
-// Restore the same scale, saturating positive full scale instead of wrapping.
 #[inline]
-pub fn pack_f64_sample(sample: f64, fmt: PackFormat, dst: &mut Vec<u8>) {
-    let s = if sample.is_finite() {
-        sample.clamp(-1.0, 1.0)
+pub fn pack_f32_sample(sample: f64, dst: &mut Vec<u8>) {
+    let sample = if sample.is_finite() {
+        sample.clamp(-1.0, 1.0) as f32
     } else {
         0.0
     };
-    match fmt {
-        PackFormat::F32 => dst.extend_from_slice(&(s as f32).to_le_bytes()),
-        PackFormat::I16 => dst.extend_from_slice(&((s * 32768.0).round() as i16).to_le_bytes()),
-        PackFormat::I32 => {
-            dst.extend_from_slice(&((s * 2147483648.0).round() as i32).to_le_bytes())
-        }
-        PackFormat::I24Packed | PackFormat::I24In32 => {
-            let value = (s * 8388608.0).round().min(8388607.0) as i32;
-            if fmt == PackFormat::I24In32 {
-                dst.push(0);
-            }
-            dst.extend_from_slice(&value.to_le_bytes()[..3]);
-        }
-    }
+    dst.extend_from_slice(&sample.to_le_bytes());
 }
 
 /// Read-only FFT tap for spectrum visualization and WebGL reactive effects.
@@ -510,26 +486,16 @@ mod tests {
     }
 
     #[test]
-    fn integer_pcm_round_trips_exactly_including_extremes() {
-        for (format, bits) in [
-            (PackFormat::I16, 16),
-            (PackFormat::I24Packed, 24),
-            (PackFormat::I24In32, 24),
-            (PackFormat::I32, 32),
-        ] {
-            let scale = 1i64 << (bits - 1);
-            let mut bytes = Vec::new();
-            for sample in [-scale, -1, 0, 1, scale - 1, scale] {
-                bytes.clear();
-                pack_f64_sample(sample as f64 / scale as f64, format, &mut bytes);
-                let value = sample.min(scale - 1) as i32;
-                if format == PackFormat::I24In32 {
-                    assert_eq!(bytes, (value << 8).to_le_bytes());
-                } else {
-                    assert_eq!(bytes, &value.to_le_bytes()[..bits / 8]);
-                }
-            }
+    fn float_pcm_is_finite_and_clamped() {
+        let mut bytes = Vec::new();
+        for sample in [-1.5, -0.5, 0., 0.5, 1.5, f64::NAN] {
+            pack_f32_sample(sample, &mut bytes);
         }
+        let values: Vec<_> = bytes
+            .chunks_exact(4)
+            .map(|v| f32::from_le_bytes(v.try_into().unwrap()))
+            .collect();
+        assert_eq!(values, [-1., -0.5, 0., 0.5, 1., 0.]);
     }
 
     #[test]

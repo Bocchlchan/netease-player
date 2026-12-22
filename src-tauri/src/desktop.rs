@@ -43,6 +43,41 @@ pub struct DesktopLyricEventData {
     pub stroke_style: String,
 }
 
+pub fn align_window_buttons(win: &tauri::WebviewWindow) {
+    use objc2::{msg_send, rc::Retained, runtime::AnyObject};
+    use objc2_foundation::{NSPoint, NSRect};
+
+    if win.is_fullscreen().unwrap_or(false) {
+        return;
+    }
+    let Ok(window) = win.ns_window() else {
+        return;
+    };
+    unsafe {
+        let window = &*window.cast::<AnyObject>();
+        let window_frame: NSRect = msg_send![window, frame];
+        for index in 0usize..3 {
+            let Some(button): Option<Retained<AnyObject>> =
+                msg_send![window, standardWindowButton: index]
+            else {
+                continue;
+            };
+            let Some(parent): Option<Retained<AnyObject>> = msg_send![&*button, superview] else {
+                continue;
+            };
+            let mut frame: NSRect = msg_send![&*button, frame];
+            let point = NSPoint::new(0.0, window_frame.size.height - 25.0);
+            let target: NSPoint = msg_send![
+                &*parent,
+                convertPoint: point,
+                fromView: std::ptr::null::<AnyObject>()
+            ];
+            frame.origin.y = target.y - frame.size.height / 2.0;
+            let _: () = msg_send![&*button, setFrameOrigin: frame.origin];
+        }
+    }
+}
+
 pub fn show_main_window(app: &AppHandle) {
     if let Some(win) = app.get_webview_window(MAIN_WINDOW_LABEL) {
         let _ = win.unminimize();
@@ -117,7 +152,11 @@ pub fn build_tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let toggle = MenuItem::with_id(
         app,
         "toggle",
-        if playback.is_playing { "暂停" } else { "播放" },
+        if playback.is_playing {
+            "暂停"
+        } else {
+            "播放"
+        },
         true,
         None::<&str>,
     )?;
@@ -204,7 +243,10 @@ fn is_bounds_visible(app: &AppHandle, b: &LyricBounds) -> bool {
     })
 }
 
-pub fn toggle_desktop_lyric_impl(app: &AppHandle, force_visible: Option<bool>) -> Result<bool, String> {
+pub fn toggle_desktop_lyric_impl(
+    app: &AppHandle,
+    force_visible: Option<bool>,
+) -> Result<bool, String> {
     let currently_open = app.get_webview_window(LYRIC_WINDOW_LABEL).is_some();
     let target = force_visible.unwrap_or(!currently_open);
 
@@ -229,7 +271,6 @@ pub fn toggle_desktop_lyric_impl(app: &AppHandle, force_visible: Option<bool>) -
     }
 
     let state = app.state::<AppState>();
-    let browser_args = state.startup_browser_args.clone();
     let saved = load_lyric_bounds(&state).filter(|b| is_bounds_visible(app, b));
     let style = {
         let cfg = state.config.lock().unwrap();
@@ -265,8 +306,7 @@ pub fn toggle_desktop_lyric_impl(app: &AppHandle, force_visible: Option<bool>) -
         .focused(false)
         .inner_size(width as f64, height as f64)
         .min_inner_size(360.0, 76.0)
-        .max_inner_size(max_lyric_w as f64, 360.0)
-        .additional_browser_args(&browser_args);
+        .max_inner_size(max_lyric_w as f64, 360.0);
 
     if let Some(ref b) = saved {
         builder = builder.position(b.x as f64, b.y as f64);
@@ -318,8 +358,7 @@ pub fn toggle_desktop_lyric_impl(app: &AppHandle, force_visible: Option<bool>) -
             let skip = {
                 let guard = state.lyric_programmatic_resize.lock().unwrap();
                 guard.as_ref().is_some_and(|p| {
-                    Instant::now() < p.expires_at
-                        && (logical_h as i32 - p.height as i32).abs() <= 2
+                    Instant::now() < p.expires_at && (logical_h as i32 - p.height as i32).abs() <= 2
                 })
             };
             if !skip {
@@ -376,15 +415,110 @@ pub fn toggle_desktop_lyric_impl(app: &AppHandle, force_visible: Option<bool>) -
     Ok(true)
 }
 
+pub fn setup_now_playing(app: &AppHandle) {
+    use block2::RcBlock;
+    use objc2_media_player::{
+        MPRemoteCommandCenter, MPRemoteCommandEvent, MPRemoteCommandHandlerStatus,
+    };
+    use std::ptr::NonNull;
+    unsafe {
+        let commands = MPRemoteCommandCenter::sharedCommandCenter();
+        for (command, action) in [
+            (commands.togglePlayPauseCommand(), "toggle"),
+            (commands.playCommand(), "play"),
+            (commands.pauseCommand(), "pause"),
+            (commands.previousTrackCommand(), "prev"),
+            (commands.nextTrackCommand(), "next"),
+        ] {
+            let app = app.clone();
+            let handler = RcBlock::new(move |_event: NonNull<MPRemoteCommandEvent>| {
+                let state = app.state::<AppState>();
+                let playback = state.last_playback_state.lock().unwrap();
+                if !playback.native_output || !playback.has_track {
+                    return MPRemoteCommandHandlerStatus::NoSuchContent;
+                }
+                let allowed = match action {
+                    "play" => !playback.is_playing,
+                    "pause" => playback.is_playing,
+                    _ => true,
+                };
+                drop(playback);
+                if allowed {
+                    send_player_command(
+                        &app,
+                        if matches!(action, "play" | "pause") {
+                            "toggle"
+                        } else {
+                            action
+                        },
+                    );
+                }
+                MPRemoteCommandHandlerStatus::Success
+            });
+            command.setEnabled(false);
+            let _ = command.addTargetWithHandler(&handler);
+        }
+    }
+}
+
+fn update_now_playing(playback: &PlaybackState, previously_native: bool) {
+    use objc2::runtime::AnyObject;
+    use objc2_foundation::{NSDictionary, NSNumber, NSString};
+    use objc2_media_player::{
+        MPMediaItemPropertyArtist, MPMediaItemPropertyTitle, MPNowPlayingInfoCenter,
+        MPNowPlayingInfoPropertyPlaybackRate, MPNowPlayingPlaybackState, MPRemoteCommandCenter,
+    };
+    let active = playback.has_track && playback.native_output;
+    if !active && !previously_native {
+        return;
+    }
+    unsafe {
+        let commands = MPRemoteCommandCenter::sharedCommandCenter();
+        for command in [
+            commands.togglePlayPauseCommand(),
+            commands.playCommand(),
+            commands.pauseCommand(),
+            commands.previousTrackCommand(),
+            commands.nextTrackCommand(),
+        ] {
+            command.setEnabled(active);
+        }
+        let center = MPNowPlayingInfoCenter::defaultCenter();
+        if !active {
+            center.setNowPlayingInfo(None);
+            center.setPlaybackState(MPNowPlayingPlaybackState::Stopped);
+            return;
+        }
+        let title = NSString::from_str(&playback.title);
+        let artist = NSString::from_str(&playback.artist);
+        let rate = NSNumber::new_f64(if playback.is_playing { 1. } else { 0. });
+        let values: [&AnyObject; 3] = [&title, &artist, &rate];
+        let info = NSDictionary::from_slices(
+            &[
+                MPMediaItemPropertyTitle,
+                MPMediaItemPropertyArtist,
+                MPNowPlayingInfoPropertyPlaybackRate,
+            ],
+            &values,
+        );
+        center.setNowPlayingInfo(Some(&info));
+        center.setPlaybackState(if playback.is_playing {
+            MPNowPlayingPlaybackState::Playing
+        } else {
+            MPNowPlayingPlaybackState::Paused
+        });
+    }
+}
+
 pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let icon_bytes = include_bytes!("../icons/tray.png");
     let icon = tauri::image::Image::from_bytes(icon_bytes)?;
     let menu = build_tray_menu(app)?;
     TrayIconBuilder::with_id(TRAY_ID)
-        .icon(icon)
+        .icon_templated(icon)
         .tooltip("cTunes")
         .menu(&menu)
-        .show_menu_on_left_click(false)
+        .show_menu_on_left_click(true)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "toggle" => send_player_command(app, "toggle"),
             "prev" => send_player_command(app, "prev"),
@@ -431,20 +565,153 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
 }
 
 pub fn set_power_save_internal(active: bool) -> bool {
-    #[cfg(windows)]
-    {
-        use windows_sys::Win32::System::Power::{
-            SetThreadExecutionState, ES_CONTINUOUS, ES_SYSTEM_REQUIRED,
-        };
-        unsafe {
-            if active {
-                SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED);
-            } else {
-                SetThreadExecutionState(ES_CONTINUOUS);
-            }
+    use std::process::{Child, Command, Stdio};
+    static ASSERTION: std::sync::Mutex<Option<Child>> = std::sync::Mutex::new(None);
+    let mut child = ASSERTION.lock().unwrap();
+    if active && child.is_none() {
+        *child = Command::new("/usr/bin/caffeinate")
+            .args(["-i", "-w", &std::process::id().to_string()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .ok();
+    } else if !active {
+        if let Some(mut process) = child.take() {
+            let _ = process.kill();
+            let _ = process.wait();
         }
     }
-    active
+    child.is_some()
+}
+
+pub fn start_media_server(app: &AppHandle) -> Result<String, Box<dyn std::error::Error>> {
+    use tiny_http::{Header, Method, Response, Server, StatusCode};
+    let server = Server::http("127.0.0.1:0").map_err(|e| e.to_string())?;
+    let address = server.server_addr().to_ip().ok_or("无法绑定本地媒体服务")?;
+    let route = format!("/media/{:032x}", rand::random::<u128>());
+    let base = format!("http://{address}{route}");
+    let app = app.clone();
+    std::thread::Builder::new()
+        .name("ctunes-media".into())
+        .spawn(move || {
+            for request in server.incoming_requests() {
+                let app = app.clone();
+                let route = route.clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    let header = |name: &str, value: &str| Header::from_bytes(name, value).unwrap();
+                    let cors = [
+                        header("Access-Control-Allow-Origin", "*"),
+                        header("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS"),
+                        header("Access-Control-Allow-Headers", "Range"),
+                        header(
+                            "Access-Control-Expose-Headers",
+                            "Content-Range, Content-Length, Accept-Ranges",
+                        ),
+                    ];
+                    let empty = |code| {
+                        let mut res = Response::empty(StatusCode(code));
+                        for h in &cors {
+                            res.add_header(h.clone());
+                        }
+                        res
+                    };
+                    let (path, query) =
+                        request.url().split_once('?').unwrap_or((request.url(), ""));
+                    if path != route {
+                        let _ = request.respond(empty(404));
+                        return;
+                    }
+                    if request.method() == &Method::Options {
+                        let _ = request.respond(empty(204));
+                        return;
+                    }
+                    if !matches!(request.method(), Method::Get | Method::Head) {
+                        let _ = request.respond(empty(405));
+                        return;
+                    }
+                    let Some(path) =
+                        url::form_urlencoded::parse(query.as_bytes()).find_map(|(key, value)| {
+                            (key == "path").then(|| std::path::PathBuf::from(value.into_owned()))
+                        })
+                    else {
+                        let _ = request.respond(empty(400));
+                        return;
+                    };
+                    let state = app.state::<AppState>();
+                    if !can_read_local_audio(&app, &state, &path) {
+                        let _ = request.respond(empty(403));
+                        return;
+                    }
+                    let Ok(mut file) = File::open(&path) else {
+                        let _ = request.respond(empty(404));
+                        return;
+                    };
+                    let Ok(meta) = file.metadata() else {
+                        let _ = request.respond(empty(404));
+                        return;
+                    };
+                    let total = meta.len();
+                    let mut headers = cors.to_vec();
+                    headers.push(header("Content-Type", media_mime(&path)));
+                    headers.push(header("Accept-Ranges", "bytes"));
+                    headers.push(header("Cache-Control", "no-store"));
+                    let range = request
+                        .headers()
+                        .iter()
+                        .find(|h| h.field.equiv("Range"))
+                        .and_then(|h| h.value.as_str().strip_prefix("bytes="));
+                    let (status, length) = if let Some(range) = range {
+                        let Some((start, end)) = parse_byte_range(range, total) else {
+                            let mut res = empty(416);
+                            res.add_header(header("Content-Range", &format!("bytes */{total}")));
+                            let _ = request.respond(res);
+                            return;
+                        };
+                        if file.seek(SeekFrom::Start(start)).is_err() {
+                            let _ = request.respond(empty(500));
+                            return;
+                        }
+                        headers.push(header(
+                            "Content-Range",
+                            &format!("bytes {start}-{end}/{total}"),
+                        ));
+                        (206, end - start + 1)
+                    } else {
+                        (200, total)
+                    };
+                    let response = Response::new(
+                        StatusCode(status),
+                        headers,
+                        file.take(length),
+                        Some(length as usize),
+                        None,
+                    );
+                    let _ = request.respond(response);
+                });
+            }
+        })?;
+    Ok(base)
+}
+
+fn media_mime(path: &Path) -> &'static str {
+    match path
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "mp3" => "audio/mpeg",
+        "flac" => "audio/flac",
+        "m4a" => "audio/mp4",
+        "mp4" => "video/mp4",
+        "ec3" | "eac3" => "audio/eac3",
+        "wav" => "audio/wav",
+        "aac" => "audio/aac",
+        "ogg" => "audio/ogg",
+        _ => "application/octet-stream",
+    }
 }
 
 pub fn handle_asset_protocol(
@@ -494,7 +761,7 @@ pub fn handle_asset_protocol(
         };
     }
 
-    if matches!(path, "/local" | "/cover") {
+    if path == "/cover" {
         let query = uri.query().unwrap_or("");
         let encoded_path = query.split('&').find_map(|kv| kv.strip_prefix("path="));
         let Some(encoded_path) = encoded_path else {
@@ -515,90 +782,19 @@ pub fn handle_asset_protocol(
                 .body(vec![])
                 .unwrap();
         }
-        if path == "/cover" {
-            return match crate::audio_metadata::read_cover(file_path) {
-                Some((mime, bytes)) => cors_headers(Response::builder()
+        return match crate::audio_metadata::read_cover(file_path) {
+            Some((mime, bytes)) => cors_headers(
+                Response::builder()
                     .header(header::CONTENT_TYPE, mime)
                     .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
-                    .header(header::CACHE_CONTROL, "private, no-cache"))
-                    .body(bytes).unwrap(),
-                None => cors_headers(Response::builder().status(StatusCode::NOT_FOUND))
-                    .body(vec![]).unwrap(),
-            };
-        }
-        let Ok(mut file) = File::open(file_path) else {
-            return cors_headers(Response::builder().status(StatusCode::NOT_FOUND))
-                .body(vec![])
-                .unwrap();
-        };
-        let Ok(meta) = file.metadata() else {
-            return cors_headers(Response::builder().status(StatusCode::NOT_FOUND))
-                .body(vec![])
-                .unwrap();
-        };
-        let total = meta.len();
-        let mime = match file_path
-            .extension()
-            .and_then(|s| s.to_str())
-            .unwrap_or("")
-            .to_ascii_lowercase()
-            .as_str()
-        {
-            "mp3" => "audio/mpeg",
-            "flac" => "audio/flac",
-            "m4a" => "audio/mp4",
-            "mp4" => "video/mp4",
-            "ec3" | "eac3" => "audio/eac3",
-            "wav" => "audio/wav",
-            "aac" => "audio/aac",
-            "ogg" => "audio/ogg",
-            _ => "application/octet-stream",
-        };
-        if let Some(range_hdr) = request
-            .headers()
-            .get(header::RANGE)
-            .and_then(|v| v.to_str().ok())
-            .and_then(|s| s.trim().strip_prefix("bytes="))
-        {
-            let max_chunk = 4 * 1024 * 1024u64;
-            let Some((start, end)) = parse_byte_range(range_hdr, total, max_chunk) else {
-                return cors_headers(
-                    Response::builder()
-                        .status(StatusCode::RANGE_NOT_SATISFIABLE)
-                        .header(header::CONTENT_RANGE, format!("bytes */{total}")),
-                )
-                .body(vec![])
-                .unwrap();
-            };
-            let len = (end - start + 1) as usize;
-            let mut buf = vec![0u8; len];
-            if file.seek(SeekFrom::Start(start)).is_err() || file.read_exact(&mut buf).is_err() {
-                return cors_headers(Response::builder().status(StatusCode::INTERNAL_SERVER_ERROR))
-                    .body(vec![])
-                    .unwrap();
-            }
-            return cors_headers(
-                Response::builder()
-                    .status(StatusCode::PARTIAL_CONTENT)
-                    .header(header::CONTENT_TYPE, mime)
-                    .header(header::ACCEPT_RANGES, "bytes")
-                    .header(header::CONTENT_RANGE, format!("bytes {start}-{end}/{total}"))
-                    .header(header::CONTENT_LENGTH, len.to_string()),
+                    .header(header::CACHE_CONTROL, "private, no-cache"),
             )
-            .body(buf)
-            .unwrap();
-        }
-        let mut buf = Vec::new();
-        let _ = file.read_to_end(&mut buf);
-        return cors_headers(
-            Response::builder()
-                .status(StatusCode::OK)
-                .header(header::CONTENT_TYPE, mime)
-                .header(header::ACCEPT_RANGES, "bytes")
-                .header(header::CONTENT_LENGTH, buf.len().to_string()),
-        )
-        .body(buf)
-        .unwrap();
+            .body(bytes)
+            .unwrap(),
+            None => cors_headers(Response::builder().status(StatusCode::NOT_FOUND))
+                .body(vec![])
+                .unwrap(),
+        };
     }
 
     cors_headers(Response::builder().status(StatusCode::NOT_FOUND))
@@ -606,8 +802,8 @@ pub fn handle_asset_protocol(
         .unwrap()
 }
 
-fn parse_byte_range(range_spec: &str, total: u64, max_chunk: u64) -> Option<(u64, u64)> {
-    if total == 0 || max_chunk == 0 {
+fn parse_byte_range(range_spec: &str, total: u64) -> Option<(u64, u64)> {
+    if total == 0 {
         return None;
     }
     let (raw_start, raw_end) = range_spec.split_once('-')?;
@@ -615,14 +811,14 @@ fn parse_byte_range(range_spec: &str, total: u64, max_chunk: u64) -> Option<(u64
     let raw_end = raw_end.trim();
     if raw_start.is_empty() {
         let suffix = raw_end.parse::<u64>().ok().filter(|&n| n > 0)?;
-        let len = suffix.min(total).min(max_chunk);
+        let len = suffix.min(total);
         return Some((total - len, total - 1));
     }
     let start = raw_start.parse::<u64>().ok()?;
     if start >= total {
         return None;
     }
-    let max_end = start.saturating_add(max_chunk - 1).min(total - 1);
+    let max_end = total - 1;
     let end = if raw_end.is_empty() {
         max_end
     } else {
@@ -632,13 +828,19 @@ fn parse_byte_range(range_spec: &str, total: u64, max_chunk: u64) -> Option<(u64
 }
 
 #[tauri::command]
-pub fn desktop_sync_playback_state(app: AppHandle, state: State<'_, AppState>, playback: PlaybackState) {
-    let is_playing = playback.is_playing;
+pub fn desktop_sync_playback_state(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    playback: PlaybackState,
+) {
     let next_title = format_playback_title(&playback, 120);
     let title_changed = {
         let mut last = state.last_playback_state.lock().unwrap();
         let prev_title = format_playback_title(&last, 120);
-        *last = playback;
+        let previously_native = last.native_output;
+        *last = playback.clone();
+        drop(last);
+        update_now_playing(&playback, previously_native);
         prev_title != next_title
     };
     if title_changed {
@@ -647,7 +849,6 @@ pub fn desktop_sync_playback_state(app: AppHandle, state: State<'_, AppState>, p
         }
     }
     update_tray_menu(&app);
-    crate::taskbar::update_thumbar_buttons(&app, is_playing);
 }
 
 #[tauri::command]
@@ -821,7 +1022,10 @@ pub fn monitor_display_info(monitor: &tauri::Monitor) -> DisplayInfo {
 
 // Work area and window constraints here use logical pixels, including the taskbar inset.
 pub fn main_window_sizes(width: f64, height: f64) -> (LogicalSize<f64>, LogicalSize<f64>) {
-    let minimum = LogicalSize::new(width.floor().clamp(1.0, 840.0), height.floor().clamp(1.0, 560.0));
+    let minimum = LogicalSize::new(
+        width.floor().clamp(1.0, 840.0),
+        height.floor().clamp(1.0, 560.0),
+    );
     let (w, h) = if width >= 1700.0 && height >= 960.0 {
         (1280.0, 840.0)
     } else {
@@ -866,8 +1070,13 @@ pub fn sync_main_display(
         let _ = win.set_size(fitted);
         if let Ok(mut pos) = win.outer_position() {
             let origin = area.position;
-            pos.x = pos.x.clamp(origin.x, origin.x + (area.size.width - fitted.width) as i32);
-            pos.y = pos.y.clamp(origin.y, origin.y + (area.size.height - fitted.height) as i32);
+            pos.x = pos
+                .x
+                .clamp(origin.x, origin.x + (area.size.width - fitted.width) as i32);
+            pos.y = pos.y.clamp(
+                origin.y,
+                origin.y + (area.size.height - fitted.height) as i32,
+            );
             let _ = win.set_position(pos);
         }
     }
@@ -912,16 +1121,20 @@ mod tests {
     use crate::config::PlaybackState;
 
     #[test]
-    fn formats_playback_title_for_taskbar_and_tray() {
+    fn formats_playback_title_for_menu_bar() {
         let state = |title: &str, artist: &str| PlaybackState {
             title: title.into(),
             artist: artist.into(),
             is_playing: true,
+            ..Default::default()
         };
         assert_eq!(format_playback_title(&state("", ""), 120), "cTunes");
         assert_eq!(format_playback_title(&state("  ", "歌手"), 120), "cTunes");
         assert_eq!(format_playback_title(&state("cTunes", ""), 120), "cTunes");
-        assert_eq!(format_playback_title(&state("无始无终", ""), 120), "无始无终");
+        assert_eq!(
+            format_playback_title(&state("无始无终", ""), 120),
+            "无始无终"
+        );
         assert_eq!(
             format_playback_title(&state("无始无终", "TC"), 120),
             "无始无终 - TC"
@@ -930,14 +1143,21 @@ mod tests {
             format_playback_title(&state(" 无始无终 ", " TC "), 120),
             "无始无终 - TC"
         );
-        assert_eq!(format_playback_title(&state("一二三四五六", ""), 4), "一二三四");
+        assert_eq!(
+            format_playback_title(&state("一二三四五六", ""), 4),
+            "一二三四"
+        );
     }
 
     #[test]
     fn startup_and_minimum_fit_the_work_area_at_fractional_dpi() {
         for (width, height) in [
-            (1920.0, 1032.0), (1366.0, 728.0), (1097.14, 569.14),
-            (960.0, 492.0), (768.0, 384.0), (682.67, 336.0),
+            (1920.0, 1032.0),
+            (1366.0, 728.0),
+            (1097.14, 569.14),
+            (960.0, 492.0),
+            (768.0, 384.0),
+            (682.67, 336.0),
         ] {
             let (size, minimum) = main_window_sizes(width, height);
             assert!(minimum.width <= size.width && size.width <= width);
@@ -951,15 +1171,15 @@ mod tests {
 
     #[test]
     fn parses_open_closed_and_suffix_byte_ranges() {
-        assert_eq!(parse_byte_range("0-", 100, 32), Some((0, 31)));
-        assert_eq!(parse_byte_range("90-", 100, 32), Some((90, 99)));
-        assert_eq!(parse_byte_range("10-20", 100, 32), Some((10, 20)));
-        assert_eq!(parse_byte_range("10-90", 100, 32), Some((10, 41)));
-        assert_eq!(parse_byte_range("-16", 100, 32), Some((84, 99)));
-        assert_eq!(parse_byte_range("-50", 100, 32), Some((68, 99)));
-        assert_eq!(parse_byte_range("-0", 100, 32), None);
-        assert_eq!(parse_byte_range("100-", 100, 32), None);
-        assert_eq!(parse_byte_range("20-10", 100, 32), None);
-        assert_eq!(parse_byte_range("0-", 0, 32), None);
+        assert_eq!(parse_byte_range("0-", 100), Some((0, 99)));
+        assert_eq!(parse_byte_range("90-", 100), Some((90, 99)));
+        assert_eq!(parse_byte_range("10-20", 100), Some((10, 20)));
+        assert_eq!(parse_byte_range("10-90", 100), Some((10, 90)));
+        assert_eq!(parse_byte_range("-16", 100), Some((84, 99)));
+        assert_eq!(parse_byte_range("-50", 100), Some((50, 99)));
+        assert_eq!(parse_byte_range("-0", 100), None);
+        assert_eq!(parse_byte_range("100-", 100), None);
+        assert_eq!(parse_byte_range("20-10", 100), None);
+        assert_eq!(parse_byte_range("0-", 0), None);
     }
 }

@@ -49,7 +49,7 @@ export function isLocalVideo(file: LocalAudioMetaPayload) {
 
 export type VideoDecodeMode = 'hardware' | 'software'
 
-export type OutputEngineMode = 'webview' | 'wasapi-shared' | 'wasapi-exclusive'
+export type OutputEngineMode = 'webview' | 'coreaudio'
 
 export interface HifiOutputDevice {
   id: string
@@ -59,18 +59,15 @@ export interface HifiOutputDevice {
 
 export interface HifiStatus {
   active: boolean
-  mode: 'idle' | 'exclusive' | 'shared'
+  mode: 'idle' | 'shared'
   trackId: string
   deviceName: string
   sourceSampleRate: number
   sourceBitDepth: number
-  outputSampleRate: number
-  outputBitDepth: number
-  outputContainerBits: number
-  outputFormat: string
+  deviceSampleRate: number | null
+  pcmSampleRate: number
   decodeMode?: 'hardware' | 'software' | 'unknown' | ''
   decoderName?: string
-  bitPerfect: boolean
   isPlaying: boolean
   positionSec: number
   durationSec: number
@@ -539,7 +536,7 @@ export function getSongArtists(song: Song): string {
 
 export function normalizeImgUrl(url?: string, param = '240y240'): string {
   if (!url) return ''
-  if (url.startsWith('http://ctunes-asset.localhost/cover?')) return url
+  if (url.startsWith('ctunes-asset://localhost/cover?')) return url
   const httpsUrl = url.replace(/^http:\/\//, 'https://')
   if (!param) return httpsUrl
   const baseUrl = httpsUrl.split('?')[0]

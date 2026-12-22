@@ -86,6 +86,8 @@ pub struct PlaybackState {
     pub title: String,
     pub artist: String,
     pub is_playing: bool,
+    pub native_output: bool,
+    pub has_track: bool,
 }
 
 impl Default for PlaybackState {
@@ -94,6 +96,8 @@ impl Default for PlaybackState {
             title: "cTunes".into(),
             artist: String::new(),
             is_playing: false,
+            native_output: false,
+            has_track: false,
         }
     }
 }
@@ -159,8 +163,6 @@ pub struct ProgrammaticResize {
 
 pub struct AppState {
     pub data_dir: PathBuf,
-    pub startup_video_decode_mode: String,
-    pub startup_browser_args: String,
     pub config: Mutex<Value>,
     pub cookies: Mutex<HashMap<String, String>>,
     pub http: RwLock<reqwest::Client>,
@@ -176,13 +178,11 @@ pub struct AppState {
 }
 
 pub fn resolve_data_dir() -> PathBuf {
-    #[cfg(windows)]
-    {
-        if let Ok(appdata) = std::env::var("APPDATA") {
-            let p = PathBuf::from(appdata).join("com.bocchichan.neteaseplayer");
-            let _ = fs::create_dir_all(&p);
-            return p;
-        }
+    if let Some(home) = std::env::var_os("HOME") {
+        let p =
+            PathBuf::from(home).join("Library/Application Support/com.bocchichan.neteaseplayer");
+        let _ = fs::create_dir_all(&p);
+        return p;
     }
     let fallback = std::env::current_dir()
         .unwrap_or_else(|_| PathBuf::from("."))
@@ -232,12 +232,8 @@ pub fn save_cookies_map(dir: &Path, cookies: &HashMap<String, String>) {
     write_json_value(dir, COOKIES_FILE, &Value::Object(obj));
 }
 
-pub fn get_video_decode_mode(cfg: &Value) -> String {
-    if cfg.get("videoDecodeMode").and_then(|v| v.as_str()) == Some("software") {
-        "software".into()
-    } else {
-        "hardware".into()
-    }
+pub fn get_video_decode_mode(_cfg: &Value) -> String {
+    "hardware".into()
 }
 
 pub fn get_desktop_lyric_style(cfg: &Value) -> DesktopLyricStyle {
@@ -362,12 +358,6 @@ pub fn save_lyric_bounds(state: &AppState, bounds: &LyricBounds) {
 
 fn cache_dirs(app: &AppHandle) -> Vec<PathBuf> {
     let mut dirs = Vec::new();
-    if let Ok(local) = app.path().app_local_data_dir() {
-        let eb = local.join("EBWebView").join("Default");
-        dirs.push(eb.join("Cache"));
-        dirs.push(eb.join("Code Cache"));
-        dirs.push(eb.join("GPUCache"));
-    }
     if let Ok(cache) = app.path().app_cache_dir() {
         if !dirs.contains(&cache) {
             dirs.push(cache);
@@ -409,10 +399,7 @@ fn clear_dir_best_effort(path: &Path) {
 }
 
 #[tauri::command]
-pub fn desktop_get_config(
-    app: AppHandle,
-    state: tauri::State<'_, AppState>,
-) -> DesktopConfig {
+pub fn desktop_get_config(app: AppHandle, state: tauri::State<'_, AppState>) -> DesktopConfig {
     let cfg = state.config.lock().unwrap().clone();
     build_desktop_config(&app, &cfg)
 }
@@ -462,18 +449,12 @@ pub fn desktop_update_config(
 }
 
 #[tauri::command]
-pub fn desktop_get_gpu_status(state: tauri::State<'_, AppState>) -> GpuDecodeStatus {
-    let active_mode = state.startup_video_decode_mode.clone();
-    let mode_label = if active_mode == "software" {
-        "disabled_software"
-    } else {
-        "enabled_webview2"
-    };
+pub fn desktop_get_gpu_status() -> GpuDecodeStatus {
     GpuDecodeStatus {
-        active_mode,
-        video_decode: mode_label.into(),
-        gpu_compositing: "enabled_webview2".into(),
-        rasterization: "enabled_webview2".into(),
+        active_mode: "hardware".into(),
+        video_decode: "system_webkit".into(),
+        gpu_compositing: "system_webkit".into(),
+        rasterization: "system_webkit".into(),
     }
 }
 

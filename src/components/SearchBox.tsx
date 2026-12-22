@@ -329,7 +329,7 @@ export function SearchBox({
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--am-accent)] text-[var(--am-accent-fg)] font-medium hover:brightness-110 transition"
                     >
                       <Download className="w-3 h-3" />
-                      下载桌面端（Windows）
+                      下载 macOS 客户端
                     </a>
                   )}
                 </div>

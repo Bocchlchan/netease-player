@@ -37,6 +37,7 @@ interface DesktopLyricPayload {
 
 declare global {
   interface Window {
+    __CTUNES_MEDIA_URL__?: string
     queryLocalFonts?: () => Promise<Array<{ family: string }>>
     electronAPI?: {
       prepareFonts?: () => Promise<Array<{ weight: string } & ({ url: string } | { bytes: Uint8Array })> | null>
@@ -171,7 +172,7 @@ declare global {
       relaunchApp?: () => Promise<void>
       getCacheSize?: () => Promise<number>
       clearCache?: () => Promise<{ ok: boolean; size: number }>
-      syncPlaybackState?: (state: { title: string; artist: string; isPlaying: boolean }) => void
+      syncPlaybackState?: (state: { title: string; artist: string; isPlaying: boolean; nativeOutput: boolean; hasTrack: boolean }) => void
       toggleDesktopLyric?: (visible?: boolean) => Promise<boolean>
       updateDesktopLyric?: (payload: DesktopLyricPayload) => void
       updateDesktopLyricStyle?: (style: Partial<DesktopConfig['desktopLyricStyle']>) => void
@@ -212,9 +213,7 @@ declare global {
         source: string
         isLocal: boolean
         trackId: string
-        mode: 'exclusive' | 'shared'
         deviceId: string
-        bitPerfect: boolean
         volume: number
         startSec: number
         eqEnabled: boolean
@@ -234,7 +233,6 @@ declare global {
       hifiSeek?: (positionSec: number) => Promise<void>
       hifiSetVolume?: (volume: number) => Promise<void>
       hifiSetEq?: (enabled: boolean, gains: number[]) => Promise<void>
-      hifiSetBitPerfect?: (bitPerfect: boolean) => Promise<void>
       hifiSetLoudnessNormalize?: (enabled: boolean) => Promise<void>
       onHifiState?: (cb: (status: HifiStatus) => void) => () => void
       onHifiSpectrum?: (cb: (payload: HifiSpectrumPayload) => void) => () => void

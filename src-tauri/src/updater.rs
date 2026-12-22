@@ -6,14 +6,14 @@ use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::io::AsyncWriteExt;
 
 const RELEASES_API_URL: &str =
-    "https://api.github.com/repos/Bocchlchan/netease-player/releases/latest";
+    "https://api.github.com/repos/Bocchlchan/netease-player/releases?per_page=100";
 const UPDATE_PROGRESS_EVENT: &str = "update:download-progress";
 const UPDATES_SUBDIR: &str = "ctunes-updates";
-const DEFAULT_INSTALLER_NAME: &str = "cTunes-update-setup.exe";
+const DEFAULT_INSTALLER_NAME: &str = "cTunes-update.dmg";
 
 static DOWNLOAD_IN_PROGRESS: AtomicBool = AtomicBool::new(false);
 
@@ -92,7 +92,10 @@ struct InstallerAsset {
 }
 
 fn normalize_version_label(raw: &str) -> String {
-    raw.trim().trim_start_matches(['v', 'V']).to_string()
+    raw.trim()
+        .trim_start_matches("mac-")
+        .trim_start_matches(['v', 'V'])
+        .to_string()
 }
 
 fn parse_semver(raw: &str) -> (u64, u64, u64) {
@@ -152,24 +155,16 @@ fn select_installer_asset(assets: &[Value]) -> Option<InstallerAsset> {
         Some(InstallerAsset { url, sha256, size })
     };
 
+    let suffix = if cfg!(target_arch = "aarch64") {
+        "_aarch64.dmg"
+    } else {
+        "_x64.dmg"
+    };
     assets
         .iter()
         .find(|asset| {
-            let name = asset
-                .get("name")
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_ascii_lowercase();
-            name.ends_with("x64-setup.exe") || name.ends_with("-setup.exe")
-        })
-        .or_else(|| {
-            assets.iter().find(|asset| {
-                asset
-                    .get("name")
-                    .and_then(|v| v.as_str())
-                    .map(|n| n.to_ascii_lowercase().ends_with(".exe"))
-                    .unwrap_or(false)
-            })
+            let name = asset.get("name").and_then(Value::as_str).unwrap_or("");
+            name.starts_with("cTunes_") && name.ends_with(suffix)
         })
         .and_then(extract)
 }
@@ -189,7 +184,7 @@ fn sanitize_installer_name(file_name: &str) -> String {
     let trimmed = cleaned.trim().trim_matches('.');
     if trimmed.is_empty()
         || trimmed.contains("..")
-        || !trimmed.to_ascii_lowercase().ends_with(".exe")
+        || !trimmed.to_ascii_lowercase().ends_with(".dmg")
     {
         DEFAULT_INSTALLER_NAME.into()
     } else {
@@ -202,8 +197,8 @@ fn updates_temp_dir() -> PathBuf {
 }
 
 fn validate_installer_path(path: &Path, allowed_root: &Path) -> Result<PathBuf, String> {
-    let canonical_root = std::fs::canonicalize(allowed_root)
-        .map_err(|_| "更新缓存目录不存在".to_string())?;
+    let canonical_root =
+        std::fs::canonicalize(allowed_root).map_err(|_| "更新缓存目录不存在".to_string())?;
     let canonical_target =
         std::fs::canonicalize(path).map_err(|_| "找不到已下载的安装包".to_string())?;
     if !canonical_target.starts_with(&canonical_root) {
@@ -212,12 +207,12 @@ fn validate_installer_path(path: &Path, allowed_root: &Path) -> Result<PathBuf, 
     if !canonical_target.is_file() {
         return Err("安装包不是有效文件".into());
     }
-    let is_exe = canonical_target
+    let is_dmg = canonical_target
         .extension()
         .and_then(|e| e.to_str())
-        .map(|e| e.eq_ignore_ascii_case("exe"))
+        .map(|e| e.eq_ignore_ascii_case("dmg"))
         .unwrap_or(false);
-    if !is_exe {
+    if !is_dmg {
         return Err("安装包格式无效".into());
     }
     Ok(canonical_target)
@@ -230,7 +225,8 @@ fn verify_sha256_hex(actual_hex: &str, expected_raw: &str) -> Result<(), String>
         .or_else(|| expected_raw.trim().strip_prefix("SHA256:"))
         .unwrap_or(expected_raw.trim())
         .to_ascii_lowercase();
-    if normalized_expected.len() != 64 || !normalized_expected.bytes().all(|b| b.is_ascii_hexdigit())
+    if normalized_expected.len() != 64
+        || !normalized_expected.bytes().all(|b| b.is_ascii_hexdigit())
     {
         return Err("安装包校验摘要格式无效".into());
     }
@@ -264,57 +260,6 @@ fn emit_progress(app: &AppHandle, downloaded: u64, total: u64, status: &str) {
     );
 }
 
-#[cfg(any(windows, test))]
-fn build_silent_update_script() -> &'static str {
-    "$ErrorActionPreference = 'SilentlyContinue'\n\
-$log = $env:CTUNES_UPD_LOG\n\
-function Write-UpdLog([string]$msg) {\n\
-  if ($log) { Add-Content -LiteralPath $log -Value (\"[{0:o}] {1}\" -f (Get-Date), $msg) -Encoding UTF8 }\n\
-}\n\
-$oldPid = 0\n\
-[void][int]::TryParse($env:CTUNES_UPD_PID, [ref]$oldPid)\n\
-$installer = $env:CTUNES_UPD_INSTALLER\n\
-$exe = $env:CTUNES_UPD_EXE\n\
-$dir = $env:CTUNES_UPD_DIR\n\
-Write-UpdLog \"start pid=$oldPid installer=$installer exe=$exe dir=$dir\"\n\
-if ($oldPid -gt 0) {\n\
-  try { Wait-Process -Id $oldPid -Timeout 30 -ErrorAction SilentlyContinue } catch {}\n\
-}\n\
-Start-Sleep -Milliseconds 450\n\
-if (-not $installer -or -not (Test-Path -LiteralPath $installer)) {\n\
-  Write-UpdLog 'missing installer'\n\
-  exit 1\n\
-}\n\
-$argStr = '/UPDATE /S'\n\
-if ($dir -and -not $dir.Contains('\"') -and -not $dir.Contains(\"`r\") -and -not $dir.Contains(\"`n\")) {\n\
-  $argStr = \"/UPDATE /S /D=$dir\"\n\
-}\n\
-Write-UpdLog \"running args=$argStr\"\n\
-$proc = Start-Process -FilePath $installer -ArgumentList $argStr -Wait -PassThru\n\
-$code = if ($proc) { $proc.ExitCode } else { -1 }\n\
-Write-UpdLog \"installer exit=$code\"\n\
-Start-Sleep -Milliseconds 350\n\
-if ($code -eq 0) {\n\
-  Remove-Item -LiteralPath $installer -Force -ErrorAction SilentlyContinue\n\
-}\n\
-if ($exe -and (Test-Path -LiteralPath $exe)) {\n\
-  Write-UpdLog \"relaunching $exe\"\n\
-  Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe)\n\
-} else {\n\
-  Write-UpdLog 'exe not found after update'\n\
-}\n"
-}
-
-#[cfg(any(windows, test))]
-fn encode_powershell_command(script: &str) -> String {
-    use base64::Engine;
-    let utf16_le: Vec<u8> = script
-        .encode_utf16()
-        .flat_map(|unit| unit.to_le_bytes())
-        .collect();
-    base64::engine::general_purpose::STANDARD.encode(utf16_le)
-}
-
 fn error_check_result(current: String, error: String) -> UpdateCheckResult {
     UpdateCheckResult {
         ok: false,
@@ -339,9 +284,14 @@ async fn download_installer_internal(
     expected_sha256: Option<&str>,
     expected_size: Option<u64>,
 ) -> Result<PathBuf, String> {
-    if !is_allowed_download_url(url) {
+    if !is_allowed_download_url(url)
+        || !url.starts_with("https://github.com/Bocchlchan/netease-player/releases/download/mac-v")
+    {
         return Err("不受信任的更新下载地址".into());
     }
+    let expected = expected_sha256
+        .filter(|s| !s.trim().is_empty())
+        .ok_or("发布包缺少 SHA-256 校验值")?;
     let _guard =
         DownloadGuard::try_acquire().ok_or_else(|| "更新安装包正在下载中，请稍候".to_string())?;
 
@@ -359,7 +309,10 @@ async fn download_installer_internal(
     let res = client
         .get(url)
         .timeout(Duration::from_secs(180))
-        .header("User-Agent", format!("cTunes/{}", env!("CARGO_PKG_VERSION")))
+        .header(
+            "User-Agent",
+            format!("cTunes/{}", env!("CARGO_PKG_VERSION")),
+        )
         .send()
         .await
         .map_err(|e| format!("下载更新失败: {e}"))?;
@@ -426,14 +379,14 @@ async fn download_installer_internal(
         return Err("下载的安装包为空".into());
     }
 
-    if let Some(expected) = expected_sha256.filter(|s| !s.trim().is_empty()) {
-        emit_progress(app, downloaded, total.max(downloaded), "verifying");
-        let digest = hex::encode(hasher.finalize());
-        if let Err(err) = verify_sha256_hex(&digest, expected) {
-            let _ = tokio::fs::remove_file(&part).await;
-            emit_progress(app, downloaded, total.max(downloaded), "error");
-            return Err(err);
-        }
+    emit_progress(app, downloaded, total.max(downloaded), "verifying");
+    let digest = hex::encode(hasher.finalize());
+    if expected_size.is_some_and(|size| size != downloaded)
+        || verify_sha256_hex(&digest, expected).is_err()
+    {
+        let _ = tokio::fs::remove_file(&part).await;
+        emit_progress(app, downloaded, total.max(downloaded), "error");
+        return Err("安装包完整性校验失败，已中止更新".into());
     }
 
     if tokio::fs::try_exists(&target).await.unwrap_or(false) {
@@ -443,6 +396,9 @@ async fn download_installer_internal(
         .await
         .map_err(|e| format!("准备安装包失败: {e}"))?;
 
+    tokio::fs::write(target.with_extension("sha256"), &digest)
+        .await
+        .map_err(|e| e.to_string())?;
     emit_progress(app, downloaded, total.max(downloaded), "ready");
     Ok(target)
 }
@@ -453,75 +409,188 @@ fn spawn_installer_internal(
     path: &Path,
     silent: bool,
 ) -> Result<(), String> {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        use std::process::Stdio;
-
-        let verified_path = validate_installer_path(path, &updates_temp_dir())?;
-        if !silent {
-            std::process::Command::new(&verified_path)
-                .spawn()
-                .map_err(|e| format!("启动安装程序失败: {e}"))?;
-            return Ok(());
-        }
-
-        if cfg!(debug_assertions) {
-            return Err("开发模式下不执行自动静默覆盖安装，请使用正式版或发布页安装包".into());
-        }
-
-        let current_exe =
-            std::env::current_exe().map_err(|e| format!("无法获取当前程序路径: {e}"))?;
-        let install_dir = current_exe
-            .parent()
-            .map(|p| p.to_path_buf())
-            .unwrap_or_default();
-        let log_path = updates_temp_dir().join("update.log");
-
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
-
-        let encoded_script = encode_powershell_command(build_silent_update_script());
-
-        std::process::Command::new("powershell.exe")
-            .args([
-                "-NoProfile",
-                "-NonInteractive",
-                "-WindowStyle",
-                "Hidden",
-                "-ExecutionPolicy",
-                "Bypass",
-                "-EncodedCommand",
-                &encoded_script,
-            ])
-            .env("CTUNES_UPD_PID", std::process::id().to_string())
-            .env("CTUNES_UPD_INSTALLER", &verified_path)
-            .env("CTUNES_UPD_EXE", &current_exe)
-            .env("CTUNES_UPD_DIR", &install_dir)
-            .env("CTUNES_UPD_LOG", &log_path)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .creation_flags(CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP)
+    use std::fs;
+    use std::process::{Command, Stdio};
+    let dmg = validate_installer_path(path, &updates_temp_dir())?;
+    let digest = fs::read_to_string(dmg.with_extension("sha256"))
+        .map_err(|_| "安装包缺少校验记录，请重新下载")?;
+    let mut file = fs::File::open(&dmg).map_err(|e| e.to_string())?;
+    let mut hasher = Sha256::new();
+    std::io::copy(&mut file, &mut hasher).map_err(|e| e.to_string())?;
+    verify_sha256_hex(&hex::encode(hasher.finalize()), &digest)?;
+    if !silent {
+        Command::new("/usr/bin/open")
+            .arg(&dmg)
             .spawn()
-            .map_err(|e| format!("启动静默更新脚本失败: {e}"))?;
-
-        state.is_quitting.store(true, Ordering::SeqCst);
-        crate::desktop::set_power_save_internal(false);
-
-        let app_handle = app.clone();
-        tauri::async_runtime::spawn(async move {
-            tokio::time::sleep(Duration::from_millis(160)).await;
-            app_handle.exit(0);
-        });
+            .map_err(|e| e.to_string())?;
+        return Ok(());
+    }
+    if cfg!(debug_assertions) {
+        return Err("开发模式请打开磁盘映像手动安装".into());
+    }
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let installed = exe
+        .ancestors()
+        .find(|p| p.extension().is_some_and(|v| v == "app"))
+        .ok_or("请先将 cTunes 安装到应用程序目录")?;
+    let parent = installed.parent().ok_or("无法定位应用程序目录")?;
+    let work = parent.join(format!(".ctunes-update-{:032x}", rand::random::<u128>()));
+    fs::create_dir(&work).map_err(|_| "应用程序目录不可写，请打开磁盘映像手动安装")?;
+    let mount = work.join("mount");
+    let stage = work.join("cTunes.app");
+    let result = (|| -> Result<(), String> {
+        fs::create_dir(&mount).map_err(|e| e.to_string())?;
+        let attached = Command::new("/usr/bin/hdiutil")
+            .args([
+                "attach",
+                "-readonly",
+                "-nobrowse",
+                "-noautoopen",
+                "-mountpoint",
+            ])
+            .arg(&mount)
+            .arg(&dmg)
+            .output()
+            .map_err(|e| e.to_string())?;
+        if !attached.status.success() {
+            return Err("无法打开更新磁盘映像".into());
+        }
+        let copied = Command::new("/usr/bin/ditto")
+            .arg(mount.join("cTunes.app"))
+            .arg(&stage)
+            .status();
+        let detached = Command::new("/usr/bin/hdiutil")
+            .arg("detach")
+            .arg(&mount)
+            .status();
+        if !detached.is_ok_and(|s| s.success()) {
+            return Err("无法卸载更新磁盘映像".into());
+        }
+        if !copied.is_ok_and(|s| s.success()) {
+            return Err("无法复制新版本".into());
+        }
+        let plist = stage.join("Contents/Info.plist");
+        let read_plist = |key: &str| -> Result<String, String> {
+            let value = Command::new("/usr/bin/plutil")
+                .args(["-extract", key, "raw", "-o", "-"])
+                .arg(&plist)
+                .output()
+                .map_err(|e| e.to_string())?;
+            if !value.status.success() {
+                return Err("更新应用信息无效".into());
+            }
+            Ok(String::from_utf8_lossy(&value.stdout).trim().to_string())
+        };
+        if read_plist("CFBundleIdentifier")? != "com.bocchichan.neteaseplayer"
+            || !is_newer(
+                &read_plist("CFBundleShortVersionString")?,
+                env!("CARGO_PKG_VERSION"),
+            )
+        {
+            return Err("更新应用标识或版本无效".into());
+        }
+        let arch = if cfg!(target_arch = "aarch64") {
+            "arm64"
+        } else {
+            "x86_64"
+        };
+        let executable = stage
+            .join("Contents/MacOS")
+            .join(read_plist("CFBundleExecutable")?);
+        if !Command::new("/usr/bin/file")
+            .arg("-b")
+            .arg(executable)
+            .output()
+            .is_ok_and(|o| o.status.success() && String::from_utf8_lossy(&o.stdout).contains(arch))
+        {
+            return Err("更新应用架构不匹配".into());
+        }
+        if !Command::new("/usr/bin/codesign")
+            .args(["--verify", "--deep", "--strict"])
+            .arg(&stage)
+            .status()
+            .is_ok_and(|s| s.success())
+        {
+            return Err("新版本代码签名校验失败".into());
+        }
+        let team = |target: &Path| -> Option<String> {
+            let output = Command::new("/usr/bin/codesign")
+                .args(["-dv", "--verbose=4"])
+                .arg(target)
+                .output()
+                .ok()?;
+            String::from_utf8_lossy(&output.stderr)
+                .lines()
+                .find_map(|line| {
+                    line.strip_prefix("TeamIdentifier=")
+                        .filter(|id| *id != "not set")
+                        .map(str::to_owned)
+                })
+        };
+        if let Some(expected_team) = team(installed) {
+            if team(&stage).as_deref() != Some(expected_team.as_str()) {
+                return Err("新版本签名与当前应用不一致".into());
+            }
+        }
+        let script = r#"set -eu
+pid="$1"; current="$2"; stage="$3"; work="$4"
+backup="$work/previous.app"
+i=0
+while kill -0 "$pid" 2>/dev/null; do
+  i=$((i+1)); [ "$i" -lt 60 ] || exit 1; sleep 1
+done
+if mv "$current" "$backup"; then
+  if mv "$stage" "$current" && /usr/bin/open "$current"; then
+    rm -rf "$backup"
+    rmdir "$work/mount" "$work" 2>/dev/null || true
+  else
+    [ ! -e "$current" ] || mv "$current" "$work/failed.app"
+    mv "$backup" "$current"
+    /usr/bin/open "$current"
+  fi
+else
+  /usr/bin/open "$current"
+fi
+"#;
+        let log =
+            fs::File::create(updates_temp_dir().join("update.log")).map_err(|e| e.to_string())?;
+        Command::new("/bin/sh")
+            .arg("-c")
+            .arg(script)
+            .arg("ctunes-update")
+            .arg(std::process::id().to_string())
+            .arg(installed)
+            .arg(&stage)
+            .arg(&work)
+            .stdin(Stdio::null())
+            .stdout(Stdio::from(log.try_clone().map_err(|e| e.to_string())?))
+            .stderr(Stdio::from(log))
+            .spawn()
+            .map_err(|e| e.to_string())?;
         Ok(())
+    })();
+    if result.is_err() {
+        // Leave a failed mount untouched until it is detached.
+        if !mount.exists()
+            || Command::new("/usr/bin/hdiutil")
+                .arg("detach")
+                .arg(&mount)
+                .status()
+                .is_ok_and(|s| s.success())
+            || mount.read_dir().is_ok_and(|mut d| d.next().is_none())
+        {
+            let _ = fs::remove_dir_all(&work);
+        }
+        return result;
     }
-
-    #[cfg(not(windows))]
-    {
-        let _ = (app, state, path, silent);
-        Err("当前平台暂不支持自动静默更新".into())
-    }
+    state.is_quitting.store(true, Ordering::SeqCst);
+    crate::desktop::set_power_save_internal(false);
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(160)).await;
+        app.exit(0);
+    });
+    Ok(())
 }
 
 #[tauri::command]
@@ -566,11 +635,24 @@ pub async fn app_check_update(state: State<'_, AppState>) -> Result<UpdateCheckR
         Ok(v) => v,
         Err(err) => return Ok(error_check_result(current, err.to_string())),
     };
-    let tag = normalize_version_label(
-        data.get("tag_name")
-            .and_then(|v| v.as_str())
-            .unwrap_or(""),
-    );
+    let selected = data.as_array().and_then(|releases| {
+        releases
+            .iter()
+            .filter(|r| {
+                r.get("draft").and_then(Value::as_bool) != Some(true)
+                    && r.get("prerelease").and_then(Value::as_bool) != Some(true)
+                    && r.get("tag_name")
+                        .and_then(Value::as_str)
+                        .is_some_and(|tag| tag.starts_with("mac-v"))
+                    && r.get("assets")
+                        .and_then(Value::as_array)
+                        .and_then(|assets| select_installer_asset(assets))
+                        .is_some_and(|a| a.sha256.is_some())
+            })
+            .max_by_key(|r| parse_semver(r.get("tag_name").and_then(Value::as_str).unwrap_or("")))
+    });
+    let data = selected.unwrap_or(&Value::Null);
+    let tag = normalize_version_label(data.get("tag_name").and_then(|v| v.as_str()).unwrap_or(""));
     let release_url = data
         .get("html_url")
         .and_then(|v| v.as_str())
@@ -632,14 +714,18 @@ pub async fn app_download_update(
 }
 
 #[tauri::command]
-pub fn app_install_update(
+pub async fn app_install_update(
     app: AppHandle,
-    state: State<'_, AppState>,
     path: String,
     silent: Option<bool>,
 ) -> Result<InstallUpdateResult, String> {
-    let run_silent = silent.unwrap_or(true);
-    match spawn_installer_internal(&app, &state, Path::new(&path), run_silent) {
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        spawn_installer_internal(&app, &state, Path::new(&path), silent.unwrap_or(true))
+    })
+    .await
+    .map_err(|err| err.to_string())?;
+    match result {
         Ok(()) => Ok(InstallUpdateResult {
             ok: true,
             error: None,
@@ -658,7 +744,20 @@ pub async fn app_download_and_open_update(
     url: String,
     file_name: String,
 ) -> Result<DownloadUpdateResult, String> {
-    let path = match download_installer_internal(&app, &state, &url, &file_name, None, None).await {
+    let release = app_check_update(state.clone()).await?;
+    if release.download_url.as_deref() != Some(url.as_str()) {
+        return Err("更新地址与发布包不匹配".into());
+    }
+    let path = match download_installer_internal(
+        &app,
+        &state,
+        &url,
+        &file_name,
+        release.sha256.as_deref(),
+        release.size,
+    )
+    .await
+    {
         Ok(p) => p,
         Err(error) => {
             return Ok(DownloadUpdateResult {
@@ -668,7 +767,7 @@ pub async fn app_download_and_open_update(
             });
         }
     };
-    let use_silent = cfg!(windows) && !cfg!(debug_assertions);
+    let use_silent = !cfg!(debug_assertions);
     match spawn_installer_internal(&app, &state, &path, use_silent) {
         Ok(()) => Ok(DownloadUpdateResult {
             ok: true,
@@ -697,29 +796,29 @@ mod tests {
         assert_eq!(normalize_version_label("V2.3.4"), "2.3.4");
         assert!(!is_newer("0.9.9", "1.0.0"));
         assert!(is_allowed_download_url(
-            "https://github.com/Bocchlchan/netease-player/releases/download/v1.0.1/cTunes.exe"
+            "https://github.com/Bocchlchan/netease-player/releases/download/v1.0.1/cTunes.dmg"
         ));
         assert!(is_allowed_download_url(
-            "https://objects.githubusercontent.com/github-production-release-asset/foo.exe"
+            "https://objects.githubusercontent.com/github-production-release-asset/foo.dmg"
         ));
         assert!(is_allowed_download_url(
-            "https://release-assets.githubusercontent.com/github-production-release-asset/1499108326/setup.exe"
+            "https://release-assets.githubusercontent.com/github-production-release-asset/1499108326/setup.dmg"
         ));
         assert!(is_allowed_download_url(
-            "https://github-releases.githubusercontent.com/foo/bar.exe"
+            "https://github-releases.githubusercontent.com/foo/bar.dmg"
         ));
         assert!(!is_allowed_download_url(
-            "https://release-assets.githubusercontent.com.evil.com/setup.exe"
+            "https://release-assets.githubusercontent.com.evil.com/setup.dmg"
         ));
         assert!(!is_allowed_download_url(
-            "https://evil-release-assets.githubusercontent.com/setup.exe"
+            "https://evil-release-assets.githubusercontent.com/setup.dmg"
         ));
-        assert!(!is_allowed_download_url("https://example.com/cTunes.exe"));
-        assert!(!is_allowed_download_url("http://github.com/cTunes.exe"));
+        assert!(!is_allowed_download_url("https://example.com/cTunes.dmg"));
+        assert!(!is_allowed_download_url("http://github.com/cTunes.dmg"));
     }
 
     #[test]
-    fn parses_digest_and_selects_setup_asset() {
+    fn parses_digest_and_selects_mac_asset() {
         let valid_hash = "453cf68179c1657db76828dc5611f6f205feb334854fe2a5b9f15d819da3269b";
         assert_eq!(
             parse_sha256_digest(&format!("sha256:{}", valid_hash.to_ascii_uppercase())),
@@ -732,15 +831,20 @@ mod tests {
             None
         );
 
+        let name = if cfg!(target_arch = "aarch64") {
+            "cTunes_2.0.27_aarch64.dmg"
+        } else {
+            "cTunes_2.0.27_x64.dmg"
+        };
         let assets = vec![
             json!({
-                "name": "other-tool.exe",
-                "browser_download_url": "https://github.com/a/b/other-tool.exe",
+                "name": "other-tool.dmg",
+                "browser_download_url": "https://github.com/a/b/other-tool.dmg",
                 "size": 100
             }),
             json!({
-                "name": "cTunes_2.0.27_x64-setup.exe",
-                "browser_download_url": "https://github.com/a/b/cTunes_2.0.27_x64-setup.exe",
+                "name": name,
+                "browser_download_url": format!("https://github.com/a/b/{name}"),
                 "digest": format!("sha256:{valid_hash}"),
                 "size": 3556103
             }),
@@ -748,7 +852,7 @@ mod tests {
         assert_eq!(
             select_installer_asset(&assets),
             Some(InstallerAsset {
-                url: "https://github.com/a/b/cTunes_2.0.27_x64-setup.exe".into(),
+                url: format!("https://github.com/a/b/{name}"),
                 sha256: Some(valid_hash.into()),
                 size: Some(3556103),
             })
@@ -758,18 +862,18 @@ mod tests {
     #[test]
     fn sanitizes_names_and_verifies_sha256() {
         assert_eq!(
-            sanitize_installer_name("..\\..\\evil:name?.exe"),
-            "evil_name_.exe"
+            sanitize_installer_name("..\\..\\evil:name?.dmg"),
+            "evil_name_.dmg"
         );
         assert_eq!(
-            sanitize_installer_name("cTunes_2.0.28_x64-setup.exe"),
-            "cTunes_2.0.28_x64-setup.exe"
+            sanitize_installer_name("cTunes_2.0.28_x64.dmg"),
+            "cTunes_2.0.28_x64.dmg"
         );
         assert_eq!(
             sanitize_installer_name("not-an-installer.zip"),
             DEFAULT_INSTALLER_NAME
         );
-        assert_eq!(sanitize_installer_name("..exe"), DEFAULT_INSTALLER_NAME);
+        assert_eq!(sanitize_installer_name("..dmg"), DEFAULT_INSTALLER_NAME);
 
         let hash = hex::encode(Sha256::digest(b"ctunes"));
         assert!(verify_sha256_hex(&hash, &format!("sha256:{hash}")).is_ok());
@@ -786,40 +890,22 @@ mod tests {
         std::fs::create_dir_all(&allowed).unwrap();
         std::fs::create_dir_all(&outside).unwrap();
 
-        let good_exe = allowed.join("cTunes_2.0.28_x64-setup.exe");
+        let good_dmg = allowed.join("cTunes_2.0.28_x64.dmg");
         let bad_ext = allowed.join("cTunes.txt");
-        let bad_loc = outside.join("cTunes_2.0.28_x64-setup.exe");
-        std::fs::write(&good_exe, b"ok").unwrap();
+        let bad_loc = outside.join("cTunes_2.0.28_x64.dmg");
+        std::fs::write(&good_dmg, b"ok").unwrap();
         std::fs::write(&bad_ext, b"no").unwrap();
         std::fs::write(&bad_loc, b"no").unwrap();
 
-        assert!(validate_installer_path(&good_exe, &allowed).is_ok());
+        assert!(validate_installer_path(&good_dmg, &allowed).is_ok());
         assert!(validate_installer_path(&bad_ext, &allowed).is_err());
         assert!(validate_installer_path(&bad_loc, &allowed).is_err());
-        assert!(validate_installer_path(&allowed.join("..\\outside\\cTunes_2.0.28_x64-setup.exe"), &allowed).is_err());
+        assert!(validate_installer_path(
+            &allowed.join("..\\outside\\cTunes_2.0.28_x64.dmg"),
+            &allowed
+        )
+        .is_err());
 
         let _ = std::fs::remove_dir_all(&base);
-    }
-
-    #[test]
-    fn silent_script_uses_update_silent_flags_and_env_vars() {
-        use base64::Engine;
-        let script = build_silent_update_script();
-        assert!(script.contains("/UPDATE /S"));
-        assert!(script.contains("$env:CTUNES_UPD_PID"));
-        assert!(script.contains("$env:CTUNES_UPD_INSTALLER"));
-        assert!(script.contains("$env:CTUNES_UPD_EXE"));
-        assert!(script.contains("$env:CTUNES_UPD_DIR"));
-
-        let encoded = encode_powershell_command(script);
-        let raw = base64::engine::general_purpose::STANDARD
-            .decode(encoded)
-            .unwrap();
-        let decoded_units: Vec<u16> = raw
-            .chunks_exact(2)
-            .map(|b| u16::from_le_bytes([b[0], b[1]]))
-            .collect();
-        let decoded = String::from_utf16(&decoded_units).unwrap();
-        assert_eq!(decoded, script);
     }
 }

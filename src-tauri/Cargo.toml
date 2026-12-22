@@ -40,20 +40,12 @@ symphonia = { version = "0.5.4", default-features = false, features = ["aac", "a
 rustfft = "6.4.1"
 futures-util = "0.3"
 http = "1"
+tiny_http = "0.12"
 
-[target.'cfg(windows)'.dependencies]
-wasapi = "0.28.0"
-windows-sys = { version = "0.59", features = ["Win32_System_Power", "Win32_Foundation", "Win32_Storage_FileSystem"] }
-windows = { version = "0.62", features = [
-    "Win32_Foundation",
-    "Win32_Graphics_Gdi",
-    "Win32_Media_MediaFoundation",
-    "Win32_System_Com",
-    "Win32_System_Com_StructuredStorage",
-    "Win32_System_Variant",
-    "Win32_UI_Shell",
-    "Win32_UI_WindowsAndMessaging",
-] }
+objc2 = "0.6.5"
+block2 = "0.6.2"
+objc2-media-player = { version = "0.3.2", default-features = false, features = ["std", "block2", "MPMediaItem", "MPMediaEntity", "MPNowPlayingInfoCenter", "MPRemoteCommand", "MPRemoteCommandCenter", "MPRemoteCommandEvent"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString", "NSURL", "NSFileManager", "NSError"] }
 
 [profile.dev]
 debug = "line-tables-only"

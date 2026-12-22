@@ -5,9 +5,6 @@ import {
   Heart,
   ListMusic,
   Loader2,
-  Maximize2,
-  Minimize2,
-  Minus,
   Pause,
   Play,
   Repeat,
@@ -16,7 +13,6 @@ import {
   SkipBack,
   SkipForward,
   Users,
-  X,
 } from 'lucide-react'
 import { getSongArtistList, getSongChorus, getSongCover, QUALITY_OPTIONS, type Song } from '../api/netease'
 import { formatAudioInfo } from '../core/audioInfo'
@@ -159,7 +155,6 @@ export function PlayerBar({
 }: TopPlayerBarProps) {
   const [showQualityMenu, setShowQualityMenu] = useState(false)
   const qualityMenu = useAnimatedPresence(showQualityMenu, 160)
-  const [isMaximized, setIsMaximized] = useState(false)
   const qualityRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -240,13 +235,6 @@ export function PlayerBar({
     handleDeckStalled,
     handleSeek,
   } = useAudioEngine()
-
-  useEffect(() => {
-    const api = window.electronAPI
-    if (!api?.windowIsMaximized) return
-    void api.windowIsMaximized().then(setIsMaximized)
-    return api.onWindowMaximizedChange?.(setIsMaximized)
-  }, [])
 
   const cover = currentSong ? getSongCover(currentSong, '100y100') : ''
   const isLocal = currentSongId < 0
@@ -331,7 +319,7 @@ export function PlayerBar({
             step={0.02}
             value={volume}
             aria-label="音量"
-            title={activeHifi?.bitPerfect ? '音量 100% · 调低即退出直通' : `音量 ${Math.round(volume * 100)}%`}
+            title={`音量 ${Math.round(volume * 100)}%`}
             onChange={(e) => setVolume(Number(e.target.value))}
             style={{
               background: `linear-gradient(to right, var(--am-text-muted) ${volume * 100}%, var(--am-slider-track) ${volume * 100}%)`,
@@ -389,11 +377,6 @@ export function PlayerBar({
                           {activeHifi.decodeTag}
                         </span>
                       )}
-                      {activeHifi.bitPerfect && (
-                        <span className="px-1.5 py-[1px] rounded-full border border-[rgba(var(--am-accent-rgb),0.45)] text-[9px] font-semibold text-[var(--am-accent)]">
-                          Bit-Perfect
-                        </span>
-                      )}
                     </div>
                   </div>
                   {activeHifi.decoderName && (
@@ -407,7 +390,9 @@ export function PlayerBar({
                     </div>
                   )}
                   <div className="text-[var(--am-text-secondary)] tabular-nums">
-                    {activeHifi.source && `${activeHifi.source} → `}{activeHifi.output}
+                    <div>音源：{activeHifi.source}</div>
+                    <div>送入 CoreAudio：{activeHifi.pcm}</div>
+                    <div>设备输出：{activeHifi.output}</div>
                   </div>
                   {activeHifi.warning && (
                     <div className="text-amber-300/95 leading-snug">{activeHifi.warning}</div>
@@ -670,36 +655,6 @@ export function PlayerBar({
             onOpenPlaylist={onOpenPlaylist}
           />
         </div>
-
-        {window.electronAPI && (
-          <div className="am-window-controls flex items-center gap-0.5 pl-1.5 border-l border-[var(--am-border)] shrink-0 app-no-drag">
-            <button
-              onClick={() => void window.electronAPI?.windowMinimize()}
-              title="最小化"
-              className="w-7 h-7 rounded-md inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-accent)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer transition focus:outline-none"
-            >
-              <Minus className="w-3.5 h-3.5" />
-            </button>
-            <button
-              onClick={() => void window.electronAPI?.windowToggleMaximize()}
-              title={isMaximized ? '还原' : '最大化'}
-              className="w-7 h-7 rounded-md inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-accent)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer transition focus:outline-none"
-            >
-              {isMaximized ? (
-                <Minimize2 className="w-3.5 h-3.5" />
-              ) : (
-                <Maximize2 className="w-3.5 h-3.5" />
-              )}
-            </button>
-            <button
-              onClick={() => void window.electronAPI?.windowClose()}
-              title="关闭"
-              className="w-7 h-7 rounded-md inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-white hover:bg-[var(--am-accent)] am-press cursor-pointer transition focus:outline-none"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
       </div>
     </header>
   )
