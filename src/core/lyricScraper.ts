@@ -14,6 +14,7 @@ import {
   type LyricFormat,
   type LyricLine,
 } from './lyricParser'
+import { restoreMaskedText } from './lyricUncensor'
 
 export type LyricScrapeSourceId = 'local' | 'amll' | 'netease' | 'qq' | 'kugou' | 'kuwo' | 'lrclib'
 export type LyricScrapeNotifyMode = 'smart' | 'app' | 'system'
@@ -70,8 +71,9 @@ function isPlaceholderArtist(name: string): boolean {
 }
 
 function stripDecorativeTitle(raw: string): string {
-  const stripped = raw.replace(DECORATIVE_BRACKET_RE, ' ').replace(/\s+/g, ' ').trim()
-  return stripped || raw.trim()
+  const unmasked = restoreMaskedText(raw)
+  const stripped = unmasked.replace(DECORATIVE_BRACKET_RE, ' ').replace(/\s+/g, ' ').trim()
+  return stripped || unmasked.trim()
 }
 
 function parseEmbeddedTitleArtist(
@@ -198,8 +200,8 @@ function diceSimilarity(a: string, b: string): number {
 }
 
 function computeTitleScore(targetRaw: string, candRaw: string): number {
-  const normT = normalizeComparable(targetRaw)
-  const normC = normalizeComparable(candRaw)
+  const normT = normalizeComparable(restoreMaskedText(targetRaw))
+  const normC = normalizeComparable(restoreMaskedText(candRaw))
   if (!normT || !normC) return 0
   if (normT === normC) return 56
 

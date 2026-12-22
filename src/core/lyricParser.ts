@@ -563,29 +563,71 @@ function alignAuxLines(
   })
 }
 
+function normalizeAlignKey(text: string): string {
+  return text
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[*＊]+/g, '')
+    .replace(/[^\p{L}\p{N}]/gu, '')
+}
+
+function transferAuxByTextOrTime(
+  targetLines: LyricLine[],
+  sourceLines: LyricLine[],
+  field: 'translation' | 'romaji',
+  maxTimeMs = 1500,
+): LyricLine[] {
+  const aux = sourceLines.filter((line) => Boolean(line[field]?.trim()))
+  if (aux.length === 0) return targetLines
+
+  const used = new Set<number>()
+  const byKey = new Map<string, number[]>()
+  for (let i = 0; i < aux.length; i++) {
+    const key = normalizeAlignKey(aux[i].text)
+    if (key.length < 3) continue
+    const bucket = byKey.get(key)
+    if (bucket) bucket.push(i)
+    else byKey.set(key, [i])
+  }
+
+  return targetLines.map((line) => {
+    if (line[field]?.trim()) return line
+    const key = normalizeAlignKey(line.text)
+    const keyHits = key.length >= 3 ? byKey.get(key) : undefined
+    let bestIdx = -1
+    let bestDist = Infinity
+    if (keyHits) {
+      for (const idx of keyHits) {
+        if (used.has(idx)) continue
+        const dist = Math.abs(aux[idx].time - line.time) * 1000
+        if (dist <= 6000 && dist < bestDist) {
+          bestDist = dist
+          bestIdx = idx
+        }
+      }
+    }
+    if (bestIdx < 0) {
+      for (let i = 0; i < aux.length; i++) {
+        if (used.has(i)) continue
+        const dist = Math.abs(aux[i].time - line.time) * 1000
+        if (dist <= maxTimeMs && dist < bestDist) {
+          bestDist = dist
+          bestIdx = i
+        }
+      }
+    }
+    if (bestIdx < 0) return line
+    used.add(bestIdx)
+    return { ...line, [field]: aux[bestIdx][field] }
+  })
+}
+
 function mergeAuxField(
   primary: LyricLine[],
   fallback: LyricLine[],
   field: 'translation' | 'romaji',
 ): LyricLine[] {
-  const aux = fallback.filter((line) => Boolean(line[field]?.trim()))
-  if (aux.length === 0) return primary
-  const distanceMs = (a: LyricLine, b: LyricLine) => Math.round(Math.abs(a.time - b.time) * 1000)
-  let aIdx = 0
-  return primary.map((line, i) => {
-    if (line[field]?.trim()) return line
-    while (aIdx + 1 < aux.length && aux[aIdx].time < line.time - 0.55) aIdx++
-    for (let j = aIdx + 1; j < aux.length && aux[j - 1].time < line.time; j++) {
-      if (distanceMs(aux[j], line) < distanceMs(aux[aIdx], line)) aIdx = j
-    }
-    const candidate = aux[aIdx]
-    if (!candidate) return line
-    const distance = distanceMs(candidate, line)
-    const next = primary[i + 1]
-    if (distance > 550 || (next && distanceMs(candidate, next) < distance)) return line
-    aIdx++
-    return { ...line, [field]: candidate[field] }
-  })
+  return transferAuxByTextOrTime(primary, fallback, field, 1200)
 }
 
 export function mergeAuxLyrics(primary: LyricLine[], fallback: LyricLine[]): LyricLine[] {
@@ -613,8 +655,10 @@ export function parseRichLyric(
   yrcText = '',
 ): LyricLine[] {
   let baseLines: LyricLine[] = []
+  let usedYrc = false
   if (yrcText) {
     baseLines = parseYrc(yrcText)
+    usedYrc = baseLines.length > 0
   }
   if (baseLines.length === 0 && rawText) {
     const trimmed = rawText.trim()
@@ -642,6 +686,16 @@ export function parseRichLyric(
     // Fall back to line-based LRC if a specialized parser yielded nothing.
     if (baseLines.length === 0 && fmt !== 'lrc') {
       baseLines = parseLrc(rawText)
+    }
+  }
+  // Netease tlyric/romalrc are timestamped against `lrc`, which often drifts >450ms from `yrc`.
+  if (usedYrc && rawText && (tlyricText || romalrcText)) {
+    let lrcWithAux = parseLrc(rawText)
+    if (lrcWithAux.length > 0) {
+      lrcWithAux = alignAuxLines(lrcWithAux, tlyricText, 'translation')
+      lrcWithAux = alignAuxLines(lrcWithAux, romalrcText, 'romaji')
+      baseLines = transferAuxByTextOrTime(baseLines, lrcWithAux, 'translation', 1500)
+      baseLines = transferAuxByTextOrTime(baseLines, lrcWithAux, 'romaji', 1500)
     }
   }
   baseLines = alignAuxLines(baseLines, tlyricText, 'translation')

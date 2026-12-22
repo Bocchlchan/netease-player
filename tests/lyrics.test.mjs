@@ -10,6 +10,7 @@ import {
   mergeUncensoredFromPlainTexts,
   mergeUncensoredLyrics,
   restoreMaskedProfanity,
+  restoreMaskedText,
 } from '../src/core/lyricUncensor.ts'
 
 test('逐字歌词保留普通括号、嵌套括号和标点，只有完整的时间标签才断开', () => {
@@ -168,9 +169,32 @@ test('去码还原支持省略号撇号变体、纯文本上下文匹配、词�
     { time: 3, text: 'a n**** hit' },
     { time: 4, text: 'w a n**** be f*****’' },
     { time: 5, text: 'F*****’ these hoes' },
+    { time: 6, text: 'All the b***** pop that ass' },
   ])
-  assert.equal(dict.restoredCount, 3)
+  assert.equal(dict.restoredCount, 4)
   assert.equal(dict.lyrics[0].text, 'a nigga hit')
   assert.equal(dict.lyrics[1].text, 'w a nigga be fuckin’')
   assert.equal(dict.lyrics[2].text, 'Fuckin’ these hoes')
+  assert.equal(dict.lyrics[3].text, 'All the bitches pop that ass')
+  assert.equal(restoreMaskedText('Can A n***a Hit It'), 'Can A nigga Hit It')
+})
+
+test('网易云 YRC 与 LRC 存在 >450ms 偏移时仍按原文对齐并保留译文', () => {
+  const lrc =
+    '[00:19.840] Make it pop on me\n' +
+    '[00:23.148] Have we met before? You sure you don\'t owe me one?\n' +
+    '[00:26.646] F*** a n**** b****, you don\'t like that, huh?'
+  const tlyric =
+    '[00:19.840] 为我扭动\n' +
+    '[00:23.148] 我们见过吗？你确定不欠我一次？\n' +
+    '[00:26.646] 去他妈的 你不喜欢是吧？'
+  const yrc =
+    '[19590,2000](19590,1000,0)Make it pop on me\n' +
+    '[23910,2000](23910,1000,0)Have we met before? You sure you don\'t owe me one?\n' +
+    '[27240,2000](27240,1000,0)F*** a n**** b****, you don\'t like that, huh?'
+  const parsed = parseLrcWithTranslation(lrc, tlyric, '', yrc)
+  assert.deepEqual(
+    parsed.map((line) => line.translation),
+    ['为我扭动', '我们见过吗？你确定不欠我一次？', '去他妈的 你不喜欢是吧？'],
+  )
 })

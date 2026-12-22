@@ -30,6 +30,7 @@ const EXACT_PROFANITY_MAP: Readonly<Record<string, string>> = {
   'sh*t': 'shit',
   's*****': 'shitty',
   'b****': 'bitch',
+  'b*****': 'bitches',
   'b**ch': 'bitch',
   'b*tch': 'bitch',
   'b***h': 'bitch',
@@ -256,7 +257,7 @@ function replaceWordsByMapping(
     })
     return replaced === w.text ? w : { ...w, text: replaced }
   })
-  if (!updatedAny || next.some((w) => /[*＊]{2,}/.test(w.text))) return null
+  if (!updatedAny || next.some((w) => /[*＊]/.test(w.text))) return null
   return next
 }
 
@@ -391,6 +392,15 @@ export function mergeUncensoredFromPlainTexts(
   }
 }
 
+export function restoreMaskedText(text: string): string {
+  if (!text || !/[*＊]/.test(text)) return text
+  return text.replace(MASKED_TOKEN_RE, (token) => {
+    const key = normalizeText(token).toLowerCase().replace(/＊/g, '*')
+    const hit = EXACT_PROFANITY_MAP[key]
+    return hit ? preserveCasingAndQuote(token, hit) : token
+  })
+}
+
 export function restoreMaskedProfanity(
   lyrics: LyricLine[],
 ): { lyrics: LyricLine[]; restoredCount: number } {
@@ -399,15 +409,8 @@ export function restoreMaskedProfanity(
   let restoredCount = 0
   const nextLyrics = lyrics.map((line) => {
     if (!isMaskedLyricLine(line.text)) return line
-    let changed = false
-    const replaced = line.text.replace(MASKED_TOKEN_RE, (token) => {
-      const key = normalizeText(token).toLowerCase().replace(/＊/g, '*')
-      const hit = EXACT_PROFANITY_MAP[key]
-      if (!hit) return token
-      changed = true
-      return preserveCasingAndQuote(token, hit)
-    })
-    if (!changed || replaced === line.text) return line
+    const replaced = restoreMaskedText(line.text)
+    if (replaced === line.text) return line
     restoredCount += 1
     return buildLineWithReplacement(line, replaced)
   })
