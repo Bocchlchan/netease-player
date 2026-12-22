@@ -395,44 +395,64 @@ async function fallbackWebLrclib(
   }
 }
 
-async function scrapeFromExternal(
+export interface ExternalLyricMatch {
+  result: LyricScrapeResult
+  score: number
+}
+
+function evaluateExternalCandidates(
+  list: ExternalLyricCandidatePayload[],
   queryPlan: ReturnType<typeof buildTrackQueryPlan>,
   durationSec: number,
-  sources: LyricScrapeSources,
-): Promise<{ result: LyricScrapeResult; score: number } | null> {
-  if (!sources.kugou && !sources.lrclib) return null
-
-  let candidates: ExternalLyricCandidatePayload[] = []
-
-  const evaluateCandidates = (list: ExternalLyricCandidatePayload[]) => {
-    let best: { result: LyricScrapeResult; score: number } | null = null
-    for (const cand of list) {
-      const candArtists = cand.artist ? [cand.artist] : []
-      const score = scoreAgainstHypotheses(
-        queryPlan.hypotheses,
-        durationSec,
-        cand.title,
-        candArtists,
-        cand.durationSec,
-      )
-      if (score < 52) continue
-      const parsed = parseLrcWithTranslation(cand.lrc)
-      if (!isValidScrapedLines(parsed, false)) continue
-      const rankScore = score + Math.min(6, Math.floor(parsed.length / 8))
-      if (!best || rankScore > best.score) {
-        best = {
-          score: rankScore,
-          result: {
-            lyrics: parsed,
-            source: cand.source,
-            sourceLabel: cand.sourceLabel,
-            hasTranslation: false,
-          },
-        }
-      }
-    }
-    return best
+): ExternalLyricMatch[] {
+  const matches: ExternalLyricMatch[] = []
+  for (const cand of list) {
+    const candArtists = cand.artist ? [cand.artist] : []
+    const score = scoreAgainstHypotheses(
+      queryPlan.hypotheses,
+      durationSec,
+      cand.title,
+      candArtists,
+      cand.durationSec,
+    )
+    if (score < 52) continue
+    const parsed = parseLrcWithTranslation(cand.lrc)
+    if (!isValidScrapedLines(parsed, false)) continue
+    const rankScore = score + Math.min(6, Math.floor(parsed.length / 8))
+    matches.push({
+      score: rankScore,
+      result: {
+        lyrics: parsed,
+        source: cand.source,
+        sourceLabel: cand.sourceLabel,
+        hasTranslation: false,
+      },
+    })
   }
+  matches.sort((a, b) => b.score - a.score)
+  return matches
+}
+
+export async function fetchExternalLyricCandidates(
+  song: Song,
+  durationSec: number,
+  sources: Pick<LyricScrapeSources, 'kugou' | 'lrclib'>,
+): Promise<ExternalLyricMatch[]> {
+  if (!sources.kugou && !sources.lrclib) return []
+  const queryPlan = buildTrackQueryPlan(song)
+  const effectiveDurSec =
+    getSongDurationMs(song) > 0
+      ? Math.round(getSongDurationMs(song) / 1000)
+      : Math.round(durationSec)
+  return fetchExternalMatchesByPlan(queryPlan, effectiveDurSec, sources)
+}
+
+async function fetchExternalMatchesByPlan(
+  queryPlan: ReturnType<typeof buildTrackQueryPlan>,
+  durationSec: number,
+  sources: Pick<LyricScrapeSources, 'kugou' | 'lrclib'>,
+): Promise<ExternalLyricMatch[]> {
+  if (!sources.kugou && !sources.lrclib) return []
 
   if (window.electronAPI?.scrapeExternalLyric) {
     const res = await window.electronAPI
@@ -446,11 +466,14 @@ async function scrapeFromExternal(
         },
       })
       .catch(() => ({ ok: false, candidates: [] as ExternalLyricCandidatePayload[] }))
-    candidates = Array.isArray(res?.candidates) ? res.candidates : []
-    let best = evaluateCandidates(candidates)
+    const primary = evaluateExternalCandidates(
+      Array.isArray(res?.candidates) ? res.candidates : [],
+      queryPlan,
+      durationSec,
+    )
 
     if (
-      (!best || best.score < 66) &&
+      (primary.length === 0 || primary[0].score < 66) &&
       queryPlan.swappedSearchTitle &&
       queryPlan.swappedSearchArtist
     ) {
@@ -465,30 +488,39 @@ async function scrapeFromExternal(
           },
         })
         .catch(() => ({ ok: false, candidates: [] as ExternalLyricCandidatePayload[] }))
-      const swappedBest = evaluateCandidates(
+      const swapped = evaluateExternalCandidates(
         Array.isArray(swappedRes?.candidates) ? swappedRes.candidates : [],
+        queryPlan,
+        durationSec,
       )
-      if (swappedBest && (!best || swappedBest.score > best.score)) {
-        best = swappedBest
-      }
+      return [...primary, ...swapped].sort((a, b) => b.score - a.score)
     }
-    return best
+    return primary
   }
 
   if (sources.lrclib) {
-    candidates = await fallbackWebLrclib(queryPlan.searchTitle, queryPlan.searchArtist)
-    let best = evaluateCandidates(candidates)
-    if (!best && queryPlan.swappedSearchTitle && queryPlan.swappedSearchArtist) {
+    const candidates = await fallbackWebLrclib(queryPlan.searchTitle, queryPlan.searchArtist)
+    const primary = evaluateExternalCandidates(candidates, queryPlan, durationSec)
+    if (primary.length === 0 && queryPlan.swappedSearchTitle && queryPlan.swappedSearchArtist) {
       const swappedCands = await fallbackWebLrclib(
         queryPlan.swappedSearchTitle,
         queryPlan.swappedSearchArtist,
       )
-      best = evaluateCandidates(swappedCands)
+      return evaluateExternalCandidates(swappedCands, queryPlan, durationSec)
     }
-    return best
+    return primary
   }
 
-  return null
+  return []
+}
+
+async function scrapeFromExternal(
+  queryPlan: ReturnType<typeof buildTrackQueryPlan>,
+  durationSec: number,
+  sources: LyricScrapeSources,
+): Promise<{ result: LyricScrapeResult; score: number } | null> {
+  const matches = await fetchExternalMatchesByPlan(queryPlan, durationSec, sources)
+  return matches[0] ?? null
 }
 
 export async function scrapeLyricsForSong(

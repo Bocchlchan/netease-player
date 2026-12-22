@@ -264,6 +264,62 @@ export interface UserDetailInfo {
   profile?: UserProfile
 }
 
+export interface UserLevelInfo {
+  level: number
+  progress: number
+  nowPlayCount: number
+  nextPlayCount: number
+  nowLoginCount: number
+  nextLoginCount: number
+  info?: string
+  full?: boolean
+}
+
+export interface CheckinMilestoneItem {
+  day: number
+  claimed: boolean
+  reached?: boolean
+}
+
+export interface CheckinDayItem {
+  label: string
+  signed: boolean
+  isToday?: boolean
+  coverUrl?: string
+}
+
+export interface CheckinOverview {
+  dailyLoaded: boolean
+  dailySigned: boolean
+  dailyStreakDays?: number
+  dailyRewardHint?: string
+  dailyMilestones: CheckinMilestoneItem[]
+  vinylLoaded: boolean
+  vinylSigned: boolean
+  vinylText?: string
+  vinylRecentDays: CheckinDayItem[]
+  vinylTodayCover?: string
+}
+
+export interface VinylCheckinPrize {
+  prizeId: number
+  day: number
+  prizeShowName: string
+  showSubTitle: string
+  unitNum: number
+  claimed: boolean
+}
+
+export interface VinylCheckinDetail {
+  time: number
+  wishWords: string
+  wishUserNickname?: string
+  monthCheckInTotalDay?: number
+  prizes: VinylCheckinPrize[]
+  jumpUrl?: string
+  song?: Song
+}
+
 export interface Artist {
   id: number
   name: string

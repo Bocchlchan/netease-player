@@ -25,6 +25,7 @@ import {
   formatPlaylistExport,
   type PlaylistExportFormat,
 } from '../core/playlistTools'
+import { useAnimatedPresence } from '../hooks/useAnimatedPresence'
 import { showToastMessage } from '../store/toastStore'
 import type { CommentTarget } from '../components/CommentDrawer'
 import { ExpandableDescription } from '../components/ExpandableDescription'
@@ -73,6 +74,7 @@ export function PlaylistDetailView({
   const [batchMode, setBatchMode] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
   const [showExportMenu, setShowExportMenu] = useState(false)
+  const exportMenu = useAnimatedPresence(showExportMenu, 150)
 
   const handleExportPlaylist = async (format: PlaylistExportFormat) => {
     setShowExportMenu(false)
@@ -322,8 +324,12 @@ export function PlaylistDetailView({
               <FileDown className="w-3.5 h-3.5" />
               <span>导出</span>
             </button>
-            {showExportMenu && (
-              <div className="absolute right-0 mt-1.5 z-30 w-28 rounded-xl bg-[var(--am-bg-card)] border border-[var(--am-border)] shadow-xl p-1 am-popover-enter">
+            {exportMenu.rendered && (
+              <div
+                className={`absolute right-0 mt-1.5 z-30 w-28 rounded-xl bg-[var(--am-bg-card)] border border-[var(--am-border)] shadow-xl p-1 ${
+                  exportMenu.closing ? 'am-popover-exit' : 'am-popover-enter'
+                }`}
+              >
                 {(['txt', 'json', 'm3u'] as const).map((fmt) => (
                   <button
                     key={fmt}

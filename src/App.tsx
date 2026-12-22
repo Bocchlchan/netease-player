@@ -34,6 +34,7 @@ import {
   FollowingView,
   DownloadsView,
   InboxView,
+  LevelModal,
   ListenTogetherDrawer,
   LocalMusicView,
   LoginModal,
@@ -57,6 +58,7 @@ import {
   SongMemoryModal,
   SongTable,
   SublistView,
+  VinylCheckinModal,
 } from './lazyComponents'
 import { ContextMenu } from './components/ContextMenu'
 import { ChristmasAtmosphere } from './components/ChristmasAtmosphere'
@@ -149,11 +151,13 @@ export default function App() {
 
   const {
     user, userDetail, userPlaylists, refreshPlaylists, showLogin, openLogin, closeLogin,
-    showProfileSettings, openProfileSettings, closeProfileSettings, applyProfileUpdate,
+    showProfileSettings, openProfileSettings, closeProfileSettings,
+    showLevelModal, openLevelModal, closeLevelModal,
+    showVinylCard, openVinylCard, closeVinylCard, applyProfileUpdate,
     profileTabTarget, loadUserSession, logout, switchAccount,
     likedIds, handleToggleLike, follows, followingEvents, loadFollowing,
     openProfile, otherUserProfile, openUserProfile, handleToggleFollowUser, handleRemoveFollower,
-    handleDailySignin, recordType, recordSongs, handleSelectRecordTab,
+    handleDailySignin, handleVinylCheckin, recordType, recordSongs, handleSelectRecordTab,
     displayedRecent, profileRecent, profileHasRealTimestamps,
   } = useAccount(view, runLoader)
   const {
@@ -828,7 +832,14 @@ export default function App() {
       case 'inbox':
         if (!user) break
         return (
-          <InboxView user={user} onOpenUserProfile={handleOpenUserProfile} />
+          <InboxView
+            user={user}
+            onOpenUserProfile={handleOpenUserProfile}
+            onPlaySong={(s) => void playSong(s, [s])}
+            onOpenAlbum={handleOpenAlbum}
+            onOpenPlaylist={handleOpenPlaylist}
+            onOpenMv={handleOpenMv}
+          />
         )
       case 'local':
         return (
@@ -854,8 +865,11 @@ export default function App() {
             profilePlayTimeMap={profileHasRealTimestamps ? profileRecent.playTimeMap : undefined}
             currentUserId={user.userId}
             onViewAllRecords={() => handleNavigate('record')}
+            onPlaySong={(s) => void playSong(s, [s])}
+            onOpenAlbum={handleOpenAlbum}
             onOpenPlaylist={handleOpenPlaylist}
             onOpenUserProfile={handleOpenUserProfile}
+            onOpenComments={setDrawer}
             onToggleFollowUser={handleToggleFollowUser}
             onRemoveFollower={handleRemoveFollower}
             onCreatePlaylist={() => setPlaylistEditorMode('create')}
@@ -880,8 +894,11 @@ export default function App() {
             currentUserId={user?.userId}
             canSeeFansOrFollows={otherUserProfile.canSeeFansOrFollows ?? true}
             fansOrFollowsPrivacyMessage={otherUserProfile.fansOrFollowsPrivacyMessage}
+            onPlaySong={(s) => void playSong(s, [s])}
+            onOpenAlbum={handleOpenAlbum}
             onOpenPlaylist={handleOpenPlaylist}
             onOpenUserProfile={handleOpenUserProfile}
+            onOpenComments={setDrawer}
             onToggleFollowUser={handleToggleFollowUser}
             renderSongList={renderSongList}
           />
@@ -1137,8 +1154,11 @@ export default function App() {
         onForward={handleNavForward}
         onNavigate={handleNavigate}
         onOpenProfile={openProfile}
+        onOpenLevel={openLevelModal}
+        onOpenVinylCard={openVinylCard}
         onOpenProfileSettings={openProfileSettings}
         onDailySignin={handleDailySignin}
+        onVinylCheckin={handleVinylCheckin}
         onOpenLikedPlaylist={handleOpenLikedPlaylist}
         onToggleSettings={() => {
           setShowLyrics(false)
@@ -1162,7 +1182,9 @@ export default function App() {
           className={
             view === 'library'
               ? 'flex-1 h-full overflow-hidden relative z-10'
-              : 'flex-1 h-full overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable] px-4 sm:px-7 lg:px-10 py-5 sm:py-7 am-fade-y relative z-10'
+              : view === 'inbox'
+                ? 'flex-1 h-full overflow-hidden px-4 sm:px-7 lg:px-10 pt-5 sm:pt-7 pb-4 flex flex-col relative z-10'
+                : 'flex-1 h-full overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable] px-4 sm:px-7 lg:px-10 py-5 sm:py-7 am-fade-y relative z-10'
           }
         >
           <div
@@ -1171,7 +1193,13 @@ export default function App() {
                 ? 'library'
                 : `${view}-${activePlaylist?.id ?? ''}-${activeAlbum?.album?.id ?? ''}-${activeArtist?.artist?.id ?? ''}-${activePodcast?.radio.id ?? ''}-${activeMvId ?? ''}`
             }
-            className={view === 'library' ? 'h-full am-view-enter' : 'am-view-enter'}
+            className={
+              view === 'library'
+                ? 'h-full am-view-enter'
+                : view === 'inbox'
+                  ? 'h-full flex flex-col min-h-0 am-view-enter'
+                  : 'am-view-enter'
+            }
           >
             {errorMsg && (
               <div
@@ -1333,6 +1361,24 @@ export default function App() {
           userDetail={userDetail}
           onClose={closeProfileSettings}
           onSaved={applyProfileUpdate}
+        />
+      </DeferredOverlay>
+      <DeferredOverlay active={showLevelModal}>
+        <LevelModal
+          open={showLevelModal}
+          user={user}
+          fallbackLevel={userDetail?.level}
+          onClose={closeLevelModal}
+        />
+      </DeferredOverlay>
+      <DeferredOverlay active={showVinylCard}>
+        <VinylCheckinModal
+          open={showVinylCard}
+          user={user}
+          likedIds={likedIds}
+          onClose={closeVinylCard}
+          onPlaySong={(s) => void playSong(s, [s])}
+          onToggleLike={(s) => void handleToggleLike(s)}
         />
       </DeferredOverlay>
 

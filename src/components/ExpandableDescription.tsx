@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Copy, X } from 'lucide-react'
+import { useAnimatedPresence } from '../hooks/useAnimatedPresence'
 import { showToastMessage } from '../store/toastStore'
 
 interface ExpandableDescriptionProps {
@@ -20,6 +21,7 @@ export function ExpandableDescription({
   lineClampClass = 'line-clamp-2',
 }: ExpandableDescriptionProps) {
   const [open, setOpen] = useState(false)
+  const modal = useAnimatedPresence(open, 170)
   const trimmed = text?.trim() ?? ''
 
   useEffect(() => {
@@ -60,14 +62,18 @@ export function ExpandableDescription({
         <span className={lineClampClass}>{trimmed}</span>
       </button>
 
-      {open && (
+      {modal.rendered && (
         <div
           onClick={() => setOpen(false)}
-          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/55 backdrop-blur-xs p-4"
+          className={`fixed inset-0 z-[80] flex items-center justify-center bg-black/55 backdrop-blur-xs p-4 ${
+            modal.closing ? 'am-modal-backdrop-exit' : 'am-modal-backdrop'
+          }`}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg rounded-2xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] p-5 am-popover-enter"
+            className={`w-full max-w-lg rounded-2xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] p-5 ${
+              modal.closing ? 'am-modal-card-exit' : 'am-modal-card'
+            }`}
           >
             <div className="flex items-center justify-between gap-3 mb-3">
               <h3 className="text-[15px] font-semibold text-[var(--am-text-primary)] truncate">

@@ -16,15 +16,16 @@ const STORAGE_KEY = 'netease_player_appearance'
 interface AppearanceData {
   ambientIntensity: number
   uiScaleMode: UiScaleMode
+  overlayBlurEnabled: boolean
 }
 
 function loadAppearance(): AppearanceData {
   if (typeof localStorage === 'undefined') {
-    return { ambientIntensity: 1, uiScaleMode: 'auto' }
+    return { ambientIntensity: 1, uiScaleMode: 'auto', overlayBlurEnabled: true }
   }
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return { ambientIntensity: 1, uiScaleMode: 'auto' }
+    if (!raw) return { ambientIntensity: 1, uiScaleMode: 'auto', overlayBlurEnabled: true }
     const parsed = JSON.parse(raw) as Partial<AppearanceData>
     const intensity =
       typeof parsed.ambientIntensity === 'number' && Number.isFinite(parsed.ambientIntensity)
@@ -33,10 +34,16 @@ function loadAppearance(): AppearanceData {
     return {
       ambientIntensity: intensity,
       uiScaleMode: normalizeScaleMode(parsed.uiScaleMode),
+      overlayBlurEnabled: parsed.overlayBlurEnabled !== false,
     }
   } catch {
-    return { ambientIntensity: 1, uiScaleMode: 'auto' }
+    return { ambientIntensity: 1, uiScaleMode: 'auto', overlayBlurEnabled: true }
   }
+}
+
+function applyOverlayBlur(enabled: boolean): void {
+  if (typeof document === 'undefined') return
+  document.documentElement.dataset.overlayBlur = enabled ? 'on' : 'off'
 }
 
 function saveAppearance(next: AppearanceData) {
@@ -65,6 +72,7 @@ interface AppearanceStore extends AppearanceData {
   effectiveUiScale: number
   setAmbientIntensity: (value: number) => void
   setUiScaleMode: (mode: UiScaleMode) => void
+  setOverlayBlurEnabled: (enabled: boolean) => void
   stepUiScale: (dir: 1 | -1) => void
   resetAppearance: () => void
   syncDisplayMetrics: (metrics: DisplayMetrics) => void
@@ -72,6 +80,7 @@ interface AppearanceStore extends AppearanceData {
 
 const initial = loadAppearance()
 setAmbientIntensityOverride(initial.ambientIntensity)
+applyOverlayBlur(initial.overlayBlurEnabled)
 
 const initialMetrics =
   typeof window !== 'undefined' && !window.electronAPI?.getDisplayInfo
@@ -90,6 +99,7 @@ export const useAppearanceStore = create<AppearanceStore>((set, get) => ({
     const next: AppearanceData = {
       ambientIntensity: clamped,
       uiScaleMode: get().uiScaleMode,
+      overlayBlurEnabled: get().overlayBlurEnabled,
     }
     saveAppearance(next)
     set({ ambientIntensity: clamped })
@@ -98,9 +108,24 @@ export const useAppearanceStore = create<AppearanceStore>((set, get) => ({
   setUiScaleMode: (mode) => {
     const normalized = normalizeScaleMode(mode)
     const effective = resolveEffectiveUiScale(normalized)
-    saveAppearance({ ambientIntensity: get().ambientIntensity, uiScaleMode: normalized })
+    saveAppearance({
+      ambientIntensity: get().ambientIntensity,
+      uiScaleMode: normalized,
+      overlayBlurEnabled: get().overlayBlurEnabled,
+    })
     if (effective !== get().effectiveUiScale) applyUiZoom(effective)
     set({ uiScaleMode: normalized, effectiveUiScale: effective })
+  },
+
+  setOverlayBlurEnabled: (enabled) => {
+    const next: AppearanceData = {
+      ambientIntensity: get().ambientIntensity,
+      uiScaleMode: get().uiScaleMode,
+      overlayBlurEnabled: enabled,
+    }
+    saveAppearance(next)
+    applyOverlayBlur(enabled)
+    set({ overlayBlurEnabled: enabled })
   },
 
   stepUiScale: (dir) => {
@@ -116,9 +141,14 @@ export const useAppearanceStore = create<AppearanceStore>((set, get) => ({
   syncDisplayMetrics: (displayMetrics) => set({ displayMetrics }),
 
   resetAppearance: () => {
-    const next: AppearanceData = { ambientIntensity: 1, uiScaleMode: get().uiScaleMode }
+    const next: AppearanceData = {
+      ambientIntensity: 1,
+      uiScaleMode: get().uiScaleMode,
+      overlayBlurEnabled: true,
+    }
     saveAppearance(next)
-    set({ ambientIntensity: 1 })
+    applyOverlayBlur(true)
+    set({ ambientIntensity: 1, overlayBlurEnabled: true })
   },
 }))
 

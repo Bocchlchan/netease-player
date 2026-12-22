@@ -2,9 +2,14 @@ import type { Song } from '../../api/types'
 import { parseLrcWithTranslation, type LyricLine } from '../../core/lyricParser'
 import { localOffsetKey } from '../../core/lyricOffsetStore'
 import {
-  hasScrapableSources, scrapeLyricsForSong, type LyricScrapeNotifyMode, type LyricScrapeResult,
+  fetchExternalLyricCandidates,
+  hasScrapableSources,
+  scrapeLyricsForSong,
+  type LyricScrapeNotifyMode,
+  type LyricScrapeResult,
 } from '../../core/lyricScraper'
 import { needsLyricTranslation, translateLyricsWithBing } from '../../core/lyricTranslator'
+import { hasMaskedLyrics, mergeUncensoredLyrics } from '../../core/lyricUncensor'
 import { showToastMessage } from '../toastStore'
 import type { PlayerGet, PlayerSet, PlayerState } from './types'
 
@@ -42,6 +47,13 @@ export function createLyricSession(set: PlayerSet, get: PlayerGet) {
     }
   }
 
+  function autoUncensor() {
+    const state = get()
+    if (state.currentSong && state.autoUncensorLyricEnabled && hasMaskedLyrics(state.lyrics)) {
+      void state.uncensorCurrentSongLyrics()
+    }
+  }
+
   function autoScrape() {
     const state = get()
     if (state.currentSong && !activePureMusicFlag && state.autoScrapeLyricEnabled &&
@@ -60,11 +72,18 @@ export function createLyricSession(set: PlayerSet, get: PlayerGet) {
       const lyrics = text ? parseLrcWithTranslation(text, '', '', text) : []
       set({ lyrics, isScrapingLyric: false })
     }
-    if (get().lyrics.length) autoTranslate()
-    else autoScrape()
+    if (get().lyrics.length) {
+      autoUncensor()
+      autoTranslate()
+    } else {
+      autoScrape()
+    }
   }
 
-  const actions: Pick<PlayerState, 'scrapeCurrentSongLyrics' | 'translateCurrentSongLyrics'> = {
+  const actions: Pick<
+    PlayerState,
+    'scrapeCurrentSongLyrics' | 'translateCurrentSongLyrics' | 'uncensorCurrentSongLyrics'
+  > = {
     scrapeCurrentSongLyrics: async (options) => {
       const force = Boolean(options?.force)
       const allowNotify = options?.notify !== false
@@ -114,6 +133,7 @@ export function createLyricSession(set: PlayerSet, get: PlayerGet) {
           if (allowNotify && (currentState.lyricScrapeNotifyEnabled || force)) {
             dispatchLyricFoundNotification(targetSong, result, currentState.lyricScrapeNotifyMode)
           }
+          autoUncensor()
           if (!result.hasTranslation) autoTranslate()
           return true
         }
@@ -183,8 +203,61 @@ export function createLyricSession(set: PlayerSet, get: PlayerGet) {
         return false
       }
     },
+
+    uncensorCurrentSongLyrics: async (options) => {
+      const manual = Boolean(options?.manual)
+      const st = get()
+      const targetSong = st.currentSong
+      if (!targetSong || !hasMaskedLyrics(st.lyrics)) {
+        if (manual) showToastMessage('当前歌词未检测到打码内容')
+        return false
+      }
+
+      const expectedSeq = lyricSessionSeq
+      const expectedSongId = targetSong.id
+      try {
+        const matches = await fetchExternalLyricCandidates(targetSong, st.duration, {
+          kugou: st.lyricScrapeSources.kugou,
+          lrclib: st.lyricScrapeSources.lrclib,
+        })
+        const latest = get()
+        if (lyricSessionSeq !== expectedSeq || latest.currentSong?.id !== expectedSongId) {
+          return false
+        }
+        if (matches.length === 0) {
+          if (manual) showToastMessage('暂未找到可用于还原的外部歌词')
+          return false
+        }
+
+        let merged = latest.lyrics
+        let totalRestored = 0
+        const usedSources = new Set<string>()
+        for (const match of matches) {
+          if (!hasMaskedLyrics(merged)) break
+          const res = mergeUncensoredLyrics(merged, match.result.lyrics)
+          if (res.restoredCount > 0) {
+            merged = res.lyrics
+            totalRestored += res.restoredCount
+            usedSources.add(match.result.sourceLabel)
+          }
+        }
+
+        if (totalRestored > 0) {
+          set({ lyrics: merged })
+          if (manual) {
+            showToastMessage(`已还原 ${totalRestored} 句打码歌词（${[...usedSources].join(' / ')}）`)
+          }
+          return true
+        }
+        if (manual) showToastMessage('外部歌词暂未匹配到可还原的词句')
+        return false
+      } catch {
+        if (manual) showToastMessage('歌词去码还原失败，请稍后重试')
+        return false
+      }
+    },
   }
 
   const offsetKey = () => activeLocalFilePath ? localOffsetKey(activeLocalFilePath) : get().currentSong?.id
-  return { actions, reset, onTrackReady, autoScrape, autoTranslate, offsetKey }
+  return { actions, reset, onTrackReady, autoScrape, autoTranslate, autoUncensor, offsetKey }
 }

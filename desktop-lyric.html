@@ -195,6 +195,7 @@
         justify-content: flex-start;
       }
       .line-main {
+        position: relative;
         display: inline-block;
         flex-shrink: 0;
         padding: 0 4px;
@@ -202,10 +203,29 @@
         line-height: 1.34;
         letter-spacing: 0.01em;
         white-space: nowrap;
-        text-shadow:
-          0 2px 10px rgba(0, 0, 0, 0.85),
-          0 1px 2px rgba(0, 0, 0, 0.95);
         transition: color 180ms ease;
+      }
+      .karaoke-dim {
+        color: rgba(255, 255, 255, 0.38);
+      }
+      .karaoke-fill {
+        position: absolute;
+        inset: 0;
+        padding: inherit;
+        pointer-events: none;
+        white-space: nowrap;
+        -webkit-text-stroke: 0px transparent;
+        text-shadow: none;
+      }
+      .karaoke-word {
+        display: inline;
+        color: transparent;
+        -webkit-background-clip: text;
+        background-clip: text;
+        background-size: 220% 100%;
+        background-repeat: no-repeat;
+        background-position-x: calc((1 - var(--am-wp, 0)) * 100%);
+        will-change: background-position;
       }
       .sub-clip {
         margin-top: 2px;
@@ -256,6 +276,12 @@
         text: 'cTunes · 桌面歌词',
         translation: '',
         isPlaying: false,
+        words: [],
+        baseTime: 0,
+        basePerf: performance.now(),
+        playbackRate: 1,
+        lineKey: '',
+        syncSeq: -1,
         fontSize: 26,
         colorIndex: 0,
         showTranslation: true,
@@ -280,7 +306,9 @@
         initialized: false,
         mainText: '',
         rawTranslation: '',
+        lineKey: '',
       }
+      let karaokeRaf = 0
 
       function createLayer() {
         const el = document.createElement('div')
@@ -317,6 +345,12 @@
           subLine,
           enterAnim: null,
           exitAnim: null,
+          karaokeKey: '',
+          dimWrap: null,
+          fillWrap: null,
+          fillSpans: [],
+          wordMeta: [],
+          progressCache: [],
           marquees: {
             main: { key: '', anims: [] },
             sub: { key: '', anims: [] },
@@ -458,13 +492,116 @@
         }
       }
 
+      function getLivePlaybackTime() {
+        if (!state.isPlaying) return state.baseTime
+        return state.baseTime + ((performance.now() - state.basePerf) / 1000) * state.playbackRate
+      }
+
+      function syncKaraokeProgress(layer, timeSec, force = false) {
+        if (!layer || !layer.fillSpans.length || !layer.wordMeta.length) return
+        for (let i = 0; i < layer.wordMeta.length; i++) {
+          const span = layer.fillSpans[i]
+          const w = layer.wordMeta[i]
+          if (!span || !w) continue
+          const dur = w.duration > 0 ? w.duration : 0.01
+          const pct = Math.max(0, Math.min(1, (timeSec - w.start) / dur))
+          const prev = layer.progressCache[i] ?? -1
+          if (
+            force ||
+            (pct === 0 && prev !== 0) ||
+            (pct === 1 && prev !== 1) ||
+            Math.abs(pct - prev) >= 0.0012
+          ) {
+            layer.progressCache[i] = pct
+            span.style.setProperty('--am-wp', pct.toFixed(4))
+          }
+        }
+      }
+
+      function stopKaraokeLoop() {
+        if (karaokeRaf) {
+          cancelAnimationFrame(karaokeRaf)
+          karaokeRaf = 0
+        }
+      }
+
+      function startKaraokeLoop() {
+        if (!state.isPlaying || !currentLayer || !currentLayer.fillSpans.length) {
+          stopKaraokeLoop()
+          if (currentLayer && currentLayer.fillSpans.length) {
+            syncKaraokeProgress(currentLayer, getLivePlaybackTime(), true)
+          }
+          return
+        }
+        if (karaokeRaf) return
+        const tick = () => {
+          karaokeRaf = 0
+          if (!state.isPlaying || !currentLayer || !currentLayer.fillSpans.length) return
+          syncKaraokeProgress(currentLayer, getLivePlaybackTime(), false)
+          karaokeRaf = requestAnimationFrame(tick)
+        }
+        karaokeRaf = requestAnimationFrame(tick)
+      }
+
       function applyLayerContent(layer, mainText, subText) {
         const subFont = Math.max(13, Math.round(state.fontSize * 0.56))
-        layer.mainLine.textContent = mainText
+        const activeColor = COLORS[state.colorIndex % COLORS.length]
+        const hasWords = Array.isArray(state.words) && state.words.length > 0
         layer.mainLine.style.fontSize = `${state.fontSize}px`
         layer.mainLine.style.fontWeight = String(state.fontWeight || 700)
-        layer.mainLine.style.color = COLORS[state.colorIndex % COLORS.length]
-        applyTextEffects(layer.mainLine, true)
+
+        if (hasWords) {
+          const karaokeKey = `${state.lineKey}|${mainText}`
+          if (layer.karaokeKey !== karaokeKey || layer.fillSpans.length !== state.words.length) {
+            layer.mainLine.textContent = ''
+            const dimWrap = document.createElement('span')
+            dimWrap.className = 'karaoke-dim'
+            const fillWrap = document.createElement('span')
+            fillWrap.className = 'karaoke-fill'
+            fillWrap.setAttribute('aria-hidden', 'true')
+            const fillSpans = []
+            for (let i = 0; i < state.words.length; i++) {
+              const wordText = String(state.words[i]?.text ?? '')
+              const dimSpan = document.createElement('span')
+              dimSpan.textContent = wordText
+              dimWrap.appendChild(dimSpan)
+              const fillSpan = document.createElement('span')
+              fillSpan.className = 'karaoke-word'
+              fillSpan.textContent = wordText
+              fillWrap.appendChild(fillSpan)
+              fillSpans.push(fillSpan)
+            }
+            layer.mainLine.appendChild(dimWrap)
+            layer.mainLine.appendChild(fillWrap)
+            layer.dimWrap = dimWrap
+            layer.fillWrap = fillWrap
+            layer.fillSpans = fillSpans
+            layer.karaokeKey = karaokeKey
+            layer.progressCache = new Array(state.words.length).fill(-1)
+          }
+          layer.wordMeta = state.words
+          layer.mainLine.style.color = ''
+          layer.mainLine.style.webkitTextStroke = '0px transparent'
+          layer.mainLine.style.paintOrder = ''
+          layer.mainLine.style.textShadow = 'none'
+          if (layer.dimWrap) applyTextEffects(layer.dimWrap, true)
+          const grad = `linear-gradient(90deg, ${activeColor} 0%, ${activeColor} 46%, transparent 54%, transparent 100%)`
+          for (let i = 0; i < layer.fillSpans.length; i++) {
+            layer.fillSpans[i].style.backgroundImage = grad
+          }
+          syncKaraokeProgress(layer, getLivePlaybackTime(), true)
+        } else {
+          layer.karaokeKey = ''
+          layer.dimWrap = null
+          layer.fillWrap = null
+          layer.fillSpans = []
+          layer.wordMeta = []
+          layer.progressCache = []
+          layer.mainLine.textContent = mainText
+          layer.mainLine.style.color = activeColor
+          applyTextEffects(layer.mainLine, true)
+        }
+
         layer.subLine.textContent = subText
         layer.subLine.style.fontSize = `${subFont}px`
         layer.subLine.style.fontWeight = String(Math.max(400, (state.fontWeight || 700) - 200))
@@ -603,9 +740,11 @@
         toggleBtn.textContent = state.isPlaying ? '⏸' : '▶'
         transBtn.classList.toggle('active', state.showTranslation)
 
+        const effectiveLineKey = state.lineKey || `${mainText}|${rawTranslation}`
         const lineChanged =
           lastLineState.initialized &&
-          (lastLineState.mainText !== mainText ||
+          (lastLineState.lineKey !== effectiveLineKey ||
+            lastLineState.mainText !== mainText ||
             (state.showTranslation && lastLineState.rawTranslation !== rawTranslation))
 
         if (!currentLayer) {
@@ -622,8 +761,10 @@
           initialized: true,
           mainText,
           rawTranslation,
+          lineKey: effectiveLineKey,
         }
 
+        startKaraokeLoop()
         reportRequiredHeight()
         scheduleMarqueeSync()
       }
@@ -708,6 +849,18 @@
         if (typeof payload.text === 'string') state.text = payload.text
         if (typeof payload.translation === 'string') state.translation = payload.translation
         if (typeof payload.isPlaying === 'boolean') state.isPlaying = payload.isPlaying
+        if (Array.isArray(payload.words)) state.words = payload.words
+        if (typeof payload.playbackRate === 'number' && payload.playbackRate > 0) {
+          state.playbackRate = payload.playbackRate
+        }
+        if (typeof payload.lineKey === 'string') state.lineKey = payload.lineKey
+        if (typeof payload.syncSeq === 'number' && payload.syncSeq !== state.syncSeq) {
+          state.syncSeq = payload.syncSeq
+          if (typeof payload.playbackTime === 'number' && Number.isFinite(payload.playbackTime)) {
+            state.baseTime = payload.playbackTime
+            state.basePerf = performance.now()
+          }
+        }
         if (typeof payload.fontSize === 'number') state.fontSize = payload.fontSize
         if (typeof payload.colorIndex === 'number') state.colorIndex = payload.colorIndex
         if (typeof payload.showTranslation === 'boolean') {

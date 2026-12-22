@@ -118,9 +118,11 @@ export interface PlayerState extends PlayerPreferences {
   setAutoScrapeLyricEnabled: (enabled: boolean) => void
   setLyricScrapeNotifyEnabled: (enabled: boolean) => void
   setAutoTranslateLyricEnabled: (enabled: boolean) => void
+  setAutoUncensorLyricEnabled: (enabled: boolean) => void
   setTraditionalLyrics: (enabled: boolean) => void
   scrapeCurrentSongLyrics: (options?: { force?: boolean; notify?: boolean }) => Promise<boolean>
   translateCurrentSongLyrics: (options?: { manual?: boolean }) => Promise<boolean>
+  uncensorCurrentSongLyrics: (options?: { manual?: boolean }) => Promise<boolean>
   setIsAutomixing: (mixing: boolean) => void
   pickNextQueueSong: () => Song | null
   prepareSongPayload: (song: Song) => Promise<PreparedSongPayload | null>

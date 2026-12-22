@@ -22,6 +22,7 @@ import { getSongArtistList, getSongChorus, getSongCover, QUALITY_OPTIONS, type S
 import { formatAudioInfo } from '../core/audioInfo'
 import { notifyAudioClockSeek } from '../core/audioReactive'
 import { useAudioEngine } from '../hooks/useAudioEngine'
+import { useAnimatedPresence } from '../hooks/useAnimatedPresence'
 import { useHifiOutput } from '../store/audioPrefsStore'
 import { openActionMenu, type ContextMenuEntry } from '../store/contextMenuStore'
 import { usePlayerStore } from '../store/playerStore'
@@ -156,6 +157,7 @@ export function PlayerBar({
   onToggleLike,
 }: TopPlayerBarProps) {
   const [showQualityMenu, setShowQualityMenu] = useState(false)
+  const qualityMenu = useAnimatedPresence(showQualityMenu, 160)
   const [isMaximized, setIsMaximized] = useState(false)
   const qualityRef = useRef<HTMLDivElement>(null)
 
@@ -345,8 +347,12 @@ export function PlayerBar({
             )}
           </button>
 
-          {showQualityMenu && (
-            <div className="am-popover-enter am-quality-menu origin-top-left absolute left-0 top-9 w-64 overflow-y-auto rounded-xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] py-1.5 z-50">
+          {qualityMenu.rendered && (
+            <div
+              className={`${
+                qualityMenu.closing ? 'am-popover-exit' : 'am-popover-enter'
+              } am-quality-menu origin-top-left absolute left-0 top-9 w-64 overflow-y-auto rounded-xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] py-1.5 z-50`}
+            >
               <div className="px-3 py-1 text-[11px] font-medium text-[var(--am-text-muted)]">
                 {isLocal ? '本地音频信息' : '音频质量'}
               </div>

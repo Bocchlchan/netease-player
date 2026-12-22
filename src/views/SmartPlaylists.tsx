@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Pencil, Play, Plus, RefreshCw, Trash2, X } from 'lucide-react'
 import type { Song } from '../api/types'
+import { CustomSelect } from '../components/CustomSelect'
 import { SegmentedTabs } from '../components/SegmentedTabs'
 import {
   RULE_TYPES, SMART_SORTS, filterSmartPlaylist, loadSmartPlaylists, saveSmartPlaylists,
@@ -9,7 +10,7 @@ import {
 import { showToastMessage } from '../store/toastStore'
 import type { RenderSongListFn } from './types'
 
-const field = 'min-w-0 max-w-full h-8 px-2 rounded-lg border border-[var(--am-border)] bg-[var(--am-bg-surface)] text-[var(--am-text-primary)] outline-none focus:border-[var(--am-accent)] [&>option]:bg-[var(--am-bg-modal)]'
+const field = 'min-w-0 max-w-full h-8 px-2 rounded-lg border border-[var(--am-border)] bg-[var(--am-bg-surface)] text-[var(--am-text-primary)] outline-none focus:border-[var(--am-accent)]'
 const button = 'h-8 px-3 rounded-lg inline-flex items-center justify-center gap-1.5 whitespace-nowrap font-medium cursor-pointer am-press disabled:opacity-50 disabled:cursor-default'
 const secondary = button + ' border border-[var(--am-border)] bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)]'
 const primary = button + ' bg-[var(--am-accent)] text-[var(--am-accent-fg)] hover:brightness-110'
@@ -61,19 +62,21 @@ function RuleEditor({ list, onChange, onCancel, onSave }: {
         return (
           <div key={i} className="grid grid-cols-[minmax(0,1fr)_auto] max-w-[420px] items-start gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <select
-                aria-label={`条件 ${i + 1}`} value={rule.kind} className={field + ' w-32'}
-                onChange={e => {
-                  const kind = e.target.value as SmartRule['kind']
+              <CustomSelect<SmartRule['kind']>
+                ariaLabel={`条件 ${i + 1}`}
+                value={rule.kind}
+                className="w-32"
+                menuMinWidth={152}
+                options={Object.entries(RULE_TYPES).map(([kind, type]) => ({
+                  value: kind as SmartRule['kind'],
+                  label: type.label,
+                }))}
+                onChange={(kind) => {
                   const type = RULE_TYPES[kind].input
                   const value = type === input ? rule.value : type === 'days' ? '7' : type === 'minutes' ? '3' : ''
                   replaceRule(i, { kind, value })
                 }}
-              >
-                {Object.entries(RULE_TYPES).map(([kind, type]) => (
-                  <option key={kind} value={kind}>{type.label}</option>
-                ))}
-              </select>
+              />
               {input !== 'none' && (
                 <label className="inline-flex flex-1 basis-28 items-center gap-2 min-w-0">
                   {input === 'days' && '近'}
@@ -103,10 +106,17 @@ function RuleEditor({ list, onChange, onCancel, onSave }: {
         <Plus className="size-3.5" /> 添加条件
       </button>
       <div className="flex flex-wrap items-center gap-3 pt-3 border-t border-[var(--am-border)]">
-        <select aria-label="排序方式" className={field} value={list.sort}
-          onChange={e => onChange({ ...list, sort: e.target.value as SmartPlaylist['sort'] })}>
-          {Object.entries(SMART_SORTS).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
-        </select>
+        <CustomSelect<SmartPlaylist['sort']>
+          ariaLabel="排序方式"
+          value={list.sort}
+          className="min-w-[128px]"
+          menuMinWidth={148}
+          options={Object.entries(SMART_SORTS).map(([key, name]) => ({
+            value: key as SmartPlaylist['sort'],
+            label: name,
+          }))}
+          onChange={(sort) => onChange({ ...list, sort })}
+        />
         <label className="inline-flex items-center gap-2">
           最多
           <input type="number" min={1} placeholder="不限" aria-label="最多歌曲数" className={field + ' w-20'}
@@ -206,10 +216,14 @@ export function SmartPlaylists({
       ) : active ? (
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
-            <select aria-label="选择智能歌单" value={active.id} className={field + ' w-56 font-semibold cursor-pointer'}
-              disabled={deleting} onChange={e => setSelectedId(e.target.value)}>
-              {lists.map(list => <option key={list.id} value={list.id}>{list.name}</option>)}
-            </select>
+            <CustomSelect
+              ariaLabel="选择智能歌单"
+              value={active.id}
+              disabled={deleting}
+              className="w-56 font-semibold"
+              options={lists.map((list) => ({ value: list.id, label: list.name }))}
+              onChange={setSelectedId}
+            />
             {deleting ? (
               <>
                 <span>仅删除本机规则，保留所有歌曲。</span>

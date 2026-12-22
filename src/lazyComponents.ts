@@ -60,6 +60,9 @@ export const CommentDrawer = lazy(() =>
 export const ListenTogetherDrawer = lazy(() =>
   import('./components/ListenTogetherDrawer').then((m) => ({ default: m.ListenTogetherDrawer })),
 )
+export const LevelModal = lazy(() =>
+  import('./components/LevelModal').then((m) => ({ default: m.LevelModal })),
+)
 export const LoginModal = lazy(() =>
   import('./components/LoginModal').then((m) => ({ default: m.LoginModal })),
 )
@@ -104,4 +107,7 @@ export const DiscoverPodcastsView = lazy(() =>
 )
 export const SongTable = lazy(() =>
   import('./components/SongTable').then((m) => ({ default: m.SongTable })),
+)
+export const VinylCheckinModal = lazy(() =>
+  import('./components/VinylCheckinModal').then((m) => ({ default: m.VinylCheckinModal })),
 )

@@ -98,10 +98,32 @@ impl Default for PlaybackState {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct LyricWordPayload {
+    pub start: f64,
+    pub duration: f64,
+    pub text: String,
+}
+
+fn default_playback_rate() -> f64 {
+    1.0
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct LyricPayload {
     pub text: String,
     pub translation: String,
     pub is_playing: bool,
+    #[serde(default)]
+    pub words: Vec<LyricWordPayload>,
+    #[serde(default)]
+    pub playback_time: f64,
+    #[serde(default = "default_playback_rate")]
+    pub playback_rate: f64,
+    #[serde(default)]
+    pub line_key: String,
+    #[serde(default)]
+    pub sync_seq: u64,
 }
 
 impl Default for LyricPayload {
@@ -110,6 +132,11 @@ impl Default for LyricPayload {
             text: "cTunes · 桌面歌词".into(),
             translation: String::new(),
             is_playing: false,
+            words: Vec::new(),
+            playback_time: 0.0,
+            playback_rate: 1.0,
+            line_key: String::new(),
+            sync_seq: 0,
         }
     }
 }

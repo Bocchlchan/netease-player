@@ -1,16 +1,23 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Check, Loader2, Lock, Plus, UserCheck, UserMinus, UserPlus, Users } from 'lucide-react'
+import { Check, FileText, Loader2, Lock, Plus, UserCheck, UserMinus, UserPlus, Users } from 'lucide-react'
 import {
   getRelationPage,
+  getUserEvents,
   normalizeImgUrl,
+  toggleLikeDynamic,
+  type DynamicEventItem,
   type PlaylistSummary,
   type Song,
   type UserDetailInfo,
   type UserProfile,
 } from '../api/netease'
+import type { ProfileSubTab } from '../components/AccountPopover'
+import type { CommentTarget } from '../components/CommentDrawer'
+import { DynamicEventCard } from '../components/DynamicEventCard'
 import { PlaylistGrid } from '../components/MediaGrids'
 import { SegmentedTabs } from '../components/SegmentedTabs'
 import { SmoothImage } from '../components/SmoothImage'
+import { showToastMessage } from '../store/toastStore'
 import type { RenderSongListFn } from './types'
 
 type FollowListState = {
@@ -21,6 +28,16 @@ type FollowListState = {
   loading: boolean
   privacyBlocked?: boolean
   privacyMessage?: string
+  error?: string
+}
+
+type NotesListState = {
+  uid: number
+  list: DynamicEventItem[]
+  lasttime: number
+  more: boolean
+  loaded: boolean
+  loading: boolean
   error?: string
 }
 
@@ -36,8 +53,11 @@ export function ProfileView({
   fansOrFollowsPrivacyMessage,
   initialTab = 'overview',
   onViewAllRecords,
+  onPlaySong,
+  onOpenAlbum,
   onOpenPlaylist,
   onOpenUserProfile,
+  onOpenComments,
   onToggleFollowUser,
   onRemoveFollower,
   onCreatePlaylist,
@@ -54,10 +74,13 @@ export function ProfileView({
   currentUserId?: number
   canSeeFansOrFollows?: boolean
   fansOrFollowsPrivacyMessage?: string
-  initialTab?: 'overview' | 'follows' | 'fans'
+  initialTab?: ProfileSubTab
   onViewAllRecords?: () => void
+  onPlaySong?: (song: Song) => void
+  onOpenAlbum?: (id: number) => void
   onOpenPlaylist: (id: number) => void
   onOpenUserProfile?: (uid: number) => void
+  onOpenComments?: (target: CommentTarget) => void
   onToggleFollowUser?: (targetUser: UserProfile, nextFollow: boolean) => Promise<boolean>
   onRemoveFollower?: (follower: UserProfile) => Promise<boolean>
   onCreatePlaylist?: () => void
@@ -65,7 +88,16 @@ export function ProfileView({
   onOpenListeningReport?: () => void
   renderSongList: RenderSongListFn
 }) {
-  const [profileTab, setProfileTab] = useState<'overview' | 'follows' | 'fans'>(initialTab)
+  const [profileTab, setProfileTab] = useState<ProfileSubTab>(initialTab)
+  const [notesState, setNotesState] = useState<NotesListState>(() => ({
+    uid: user.userId,
+    list: [],
+    lasttime: -1,
+    more: false,
+    loaded: false,
+    loading: initialTab === 'notes',
+  }))
+  const [likedOverrides, setLikedOverrides] = useState<Record<string, { liked: boolean; count: number }>>({})
   const [followsState, setFollowsState] = useState<FollowListState>(() => ({
     uid: user.userId,
     list: [],
@@ -166,6 +198,108 @@ export function ProfileView({
     [user.userId, isSelf, canSeeFansOrFollows, fansOrFollowsPrivacyMessage],
   )
 
+  const loadNotesTab = useCallback(
+    async (lasttime = -1) => {
+      const targetUid = user.userId
+      setNotesState((prev) => ({
+        uid: targetUid,
+        list: lasttime === -1 ? [] : prev.uid === targetUid ? prev.list : [],
+        lasttime: lasttime === -1 ? -1 : prev.lasttime,
+        more: lasttime === -1 ? false : prev.more,
+        loaded: lasttime === -1 ? false : prev.loaded,
+        loading: true,
+        error: undefined,
+      }))
+      try {
+        const res = await getUserEvents(targetUid, 25, lasttime)
+        setNotesState((prev) => {
+          if (prev.uid !== targetUid) return prev
+          const merged =
+            lasttime === -1
+              ? res.events
+              : [
+                  ...prev.list,
+                  ...res.events.filter((ev) => !prev.list.some((old) => old.id === ev.id)),
+                ]
+          return {
+            uid: targetUid,
+            list: merged,
+            lasttime: res.lasttime,
+            more: res.more,
+            loaded: true,
+            loading: false,
+          }
+        })
+      } catch (err) {
+        const msg =
+          err instanceof Error && err.message === 'NEED_LOGIN'
+            ? '请登录后查看笔记与动态'
+            : err instanceof Error
+              ? err.message
+              : '加载笔记失败'
+        setNotesState((prev) =>
+          prev.uid === targetUid ? { ...prev, loaded: true, loading: false, error: msg } : prev,
+        )
+      }
+    },
+    [user.userId],
+  )
+
+  const handleLikeEvent = async (ev: DynamicEventItem) => {
+    const threadId = ev.info?.threadId
+    if (!threadId) return
+    const curLiked = likedOverrides[threadId]?.liked ?? Boolean(ev.info?.liked)
+    const curCount = likedOverrides[threadId]?.count ?? (ev.info?.likedCount ?? 0)
+    const nextLiked = !curLiked
+    try {
+      const ok = await toggleLikeDynamic(threadId, nextLiked)
+      if (ok) {
+        setLikedOverrides((prev) => ({
+          ...prev,
+          [threadId]: {
+            liked: nextLiked,
+            count: Math.max(0, curCount + (nextLiked ? 1 : -1)),
+          },
+        }))
+      }
+    } catch {
+      showToastMessage('点赞动态失败')
+    }
+  }
+
+  useEffect(() => {
+    if (initialTab !== 'notes') return
+    let active = true
+    const targetUid = user.userId
+    void getUserEvents(targetUid, 25, -1)
+      .then((res) => {
+        if (!active) return
+        setNotesState({
+          uid: targetUid,
+          list: res.events,
+          lasttime: res.lasttime,
+          more: res.more,
+          loaded: true,
+          loading: false,
+        })
+      })
+      .catch((err) => {
+        if (!active) return
+        const msg =
+          err instanceof Error && err.message === 'NEED_LOGIN'
+            ? '请登录后查看笔记与动态'
+            : err instanceof Error
+              ? err.message
+              : '加载笔记失败'
+        setNotesState((prev) =>
+          prev.uid === targetUid ? { ...prev, loaded: true, loading: false, error: msg } : prev,
+        )
+      })
+    return () => {
+      active = false
+    }
+  }, [initialTab, user.userId])
+
   useEffect(() => {
     if ((initialTab !== 'follows' && initialTab !== 'fans') || (!isSelf && !canSeeFansOrFollows)) {
       return
@@ -216,10 +350,15 @@ export function ProfileView({
   }, [initialTab, user.userId, isSelf, canSeeFansOrFollows])
 
   const handleSelectProfileTab = useCallback(
-    (nextTab: 'overview' | 'follows' | 'fans') => {
+    (nextTab: ProfileSubTab) => {
       setProfileTab(nextTab)
       setConfirmRemoveUid(null)
       if (
+        nextTab === 'notes' &&
+        (notesState.uid !== user.userId || (!notesState.loaded && !notesState.loading))
+      ) {
+        void loadNotesTab(-1)
+      } else if (
         nextTab === 'follows' &&
         (followsState.uid !== user.userId || (!followsState.loaded && !followsState.loading))
       ) {
@@ -233,12 +372,16 @@ export function ProfileView({
     },
     [
       user.userId,
+      notesState.uid,
+      notesState.loaded,
+      notesState.loading,
       followsState.uid,
       followsState.loaded,
       followsState.loading,
       fansState.uid,
       fansState.loaded,
       fansState.loading,
+      loadNotesTab,
       loadRelationTab,
     ],
   )
@@ -334,6 +477,7 @@ export function ProfileView({
   const collectedPlaylists = userPlaylists.filter(
     (p) => p.creator?.userId !== undefined && p.creator.userId !== user.userId,
   )
+  const eventCount = userDetail?.profile?.eventCount ?? user.eventCount ?? 0
   const followsCount = userDetail?.profile?.follows ?? user.follows ?? 0
   const fansCount = userDetail?.profile?.followeds ?? user.followeds ?? 0
   const isProfileFollowed = Boolean(userDetail?.profile?.followed ?? user.followed)
@@ -389,6 +533,13 @@ export function ProfileView({
           <div className="mt-3 flex flex-wrap items-center justify-center sm:justify-start gap-5 text-xs text-[var(--am-text-muted)]">
             <button
               type="button"
+              onClick={() => handleSelectProfileTab('notes')}
+              className="hover:text-[var(--am-text-primary)] transition cursor-pointer"
+            >
+              笔记 <strong className="text-[var(--am-text-primary)]">{eventCount}</strong>
+            </button>
+            <button
+              type="button"
               onClick={() => handleSelectProfileTab('follows')}
               className="hover:text-[var(--am-text-primary)] transition cursor-pointer"
             >
@@ -436,9 +587,10 @@ export function ProfileView({
       </div>
 
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <SegmentedTabs<'overview' | 'follows' | 'fans'>
+        <SegmentedTabs<ProfileSubTab>
           items={[
             { value: 'overview', label: '主页概览' },
+            { value: 'notes', label: `笔记 (${eventCount})` },
             { value: 'follows', label: `关注 (${followsCount})` },
             { value: 'fans', label: `粉丝 (${fansCount})` },
           ]}
@@ -447,6 +599,80 @@ export function ProfileView({
           ariaLabel="个人主页标签"
         />
       </div>
+
+      {profileTab === 'notes' && (() => {
+        const list = notesState.uid === user.userId ? notesState.list : []
+        const isInitialLoading = notesState.loading && list.length === 0
+        return (
+          <section className="space-y-4 max-w-3xl">
+            {isInitialLoading ? (
+              <div className="py-16 flex items-center justify-center gap-2 text-xs text-[var(--am-text-muted)]">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>正在加载笔记与动态...</span>
+              </div>
+            ) : notesState.error && list.length === 0 ? (
+              <div className="py-16 px-6 rounded-2xl border border-dashed border-[var(--am-border)] text-center space-y-3">
+                <FileText className="w-7 h-7 text-[var(--am-text-faint)] mx-auto" />
+                <p className="text-xs text-[var(--am-text-muted)]">{notesState.error}</p>
+                <button
+                  type="button"
+                  onClick={() => void loadNotesTab(-1)}
+                  className="h-8 px-4 rounded-lg border border-[var(--am-border)] bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-primary)] am-press cursor-pointer"
+                >
+                  重新加载
+                </button>
+              </div>
+            ) : list.length === 0 ? (
+              <div className="py-16 rounded-2xl border border-dashed border-[var(--am-border)] text-center space-y-2">
+                <FileText className="w-7 h-7 text-[var(--am-text-faint)] mx-auto" />
+                <p className="text-xs text-[var(--am-text-faint)]">暂无笔记或动态</p>
+              </div>
+            ) : (
+              <>
+                <div className="space-y-4">
+                  {list.map((ev, evIdx) => {
+                    const threadId = ev.info?.threadId
+                    const isLiked = threadId
+                      ? (likedOverrides[threadId]?.liked ?? Boolean(ev.info?.liked))
+                      : false
+                    const likeCount = threadId
+                      ? (likedOverrides[threadId]?.count ?? (ev.info?.likedCount ?? 0))
+                      : 0
+                    return (
+                      <DynamicEventCard
+                        key={ev.id}
+                        ev={ev}
+                        idx={evIdx}
+                        isLiked={isLiked}
+                        likeCount={likeCount}
+                        onLike={(item) => void handleLikeEvent(item)}
+                        onPlaySong={onPlaySong}
+                        onOpenAlbum={onOpenAlbum}
+                        onOpenPlaylist={onOpenPlaylist}
+                        onOpenUserProfile={onOpenUserProfile}
+                        onOpenComments={onOpenComments}
+                      />
+                    )
+                  })}
+                </div>
+                {notesState.more && (
+                  <div className="pt-2 flex justify-center">
+                    <button
+                      type="button"
+                      disabled={notesState.loading}
+                      onClick={() => void loadNotesTab(notesState.lasttime)}
+                      className="h-8 px-4 rounded-lg border border-[var(--am-border)] bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] disabled:opacity-50 am-press cursor-pointer inline-flex items-center gap-1.5"
+                    >
+                      {notesState.loading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      加载更多
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+        )
+      })()}
 
       {profileTab === 'overview' && (
         <>

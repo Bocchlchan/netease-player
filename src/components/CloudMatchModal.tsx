@@ -9,6 +9,7 @@ import {
 } from '../api/netease'
 import { parseNeteaseSongId } from '../core/cloudMatch'
 import { showToastMessage } from '../store/toastStore'
+import { useAnimatedPresence } from '../hooks/useAnimatedPresence'
 import { SmoothImage } from './SmoothImage'
 
 interface CloudMatchModalProps {
@@ -27,12 +28,14 @@ function getInitialQuery(song: Song): string {
 function CloudMatchModalContent({
   song,
   userId,
+  closing,
   onClose,
   onRequireLogin,
   onMatched,
 }: {
   song: Song
   userId?: number
+  closing: boolean
   onClose: () => void
   onRequireLogin: () => void
   onMatched: () => void
@@ -159,11 +162,15 @@ function CloudMatchModalContent({
       onClick={() => {
         if (matchingId === null) onClose()
       }}
-      className="fixed inset-0 z-[80] flex items-center justify-center bg-black/55 backdrop-blur-xs p-4"
+      className={`fixed inset-0 z-[80] flex items-center justify-center bg-black/55 backdrop-blur-xs p-4 ${
+        closing ? 'am-modal-backdrop-exit' : 'am-modal-backdrop'
+      }`}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-xl rounded-2xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] p-5 flex flex-col max-h-[82vh] am-popover-enter"
+        className={`w-full max-w-xl rounded-2xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] p-5 flex flex-col max-h-[82vh] ${
+          closing ? 'am-modal-card-exit' : 'am-modal-card'
+        }`}
       >
         <div className="flex items-start justify-between gap-3 mb-4">
           <div className="min-w-0">
@@ -292,6 +299,17 @@ function CloudMatchModalContent({
 }
 
 export function CloudMatchModal(props: CloudMatchModalProps) {
-  if (!props.song) return null
-  return <CloudMatchModalContent key={props.song.id} {...props} song={props.song} />
+  const [cachedSong, setCachedSong] = useState(props.song)
+  if (props.song && props.song !== cachedSong) setCachedSong(props.song)
+  const { rendered, closing } = useAnimatedPresence(Boolean(props.song), 170)
+  const activeSong = props.song ?? cachedSong
+  if (!rendered || !activeSong) return null
+  return (
+    <CloudMatchModalContent
+      key={activeSong.id}
+      {...props}
+      song={activeSong}
+      closing={closing}
+    />
+  )
 }

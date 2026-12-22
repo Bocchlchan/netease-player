@@ -2,13 +2,19 @@ import { weapiPost } from './client'
 import { encryptedRequest } from './encrypt'
 import type {
   AccountBindingItem,
+  CheckinDayItem,
+  CheckinMilestoneItem,
+  CheckinOverview,
   SavedAccountSummary,
   UpdateProfileInput,
   UserDetailInfo,
   UserFollowPageResult,
+  UserLevelInfo,
   UserPersonalRelationPrivacy,
   UserProfile,
   UserVipInfo,
+  VinylCheckinDetail,
+  VinylCheckinPrize,
 } from './types'
 
 export async function getLoginQrKey(): Promise<string> {
@@ -445,11 +451,65 @@ export async function updateUserProfile(input: UpdateProfileInput): Promise<void
   }
 }
 
+export function parseUserLevel(raw: unknown): UserLevelInfo | null {
+  const obj = raw as {
+    code?: number
+    full?: boolean
+    data?: {
+      level?: number
+      progress?: number
+      nowPlayCount?: number
+      nextPlayCount?: number
+      nowLoginCount?: number
+      nextLoginCount?: number
+      info?: string
+    }
+  } | null
+  if (!obj || obj.code !== 200 || !obj.data || typeof obj.data.level !== 'number') return null
+  const d = obj.data
+  const rawProgress = typeof d.progress === 'number' && Number.isFinite(d.progress) ? d.progress : 0
+  return {
+    level: d.level ?? 0,
+    progress: Math.max(0, Math.min(1, rawProgress)),
+    nowPlayCount: typeof d.nowPlayCount === 'number' ? d.nowPlayCount : 0,
+    nextPlayCount: typeof d.nextPlayCount === 'number' ? d.nextPlayCount : 0,
+    nowLoginCount: typeof d.nowLoginCount === 'number' ? d.nowLoginCount : 0,
+    nextLoginCount: typeof d.nextLoginCount === 'number' ? d.nextLoginCount : 0,
+    info: typeof d.info === 'string' ? d.info : undefined,
+    full: Boolean(obj.full || (d.level ?? 0) >= 10),
+  }
+}
+
+export async function getUserLevel(): Promise<UserLevelInfo> {
+  const data = await weapiPost<{ code?: number; full?: boolean; data?: unknown }>(
+    '/weapi/user/level',
+    {},
+  )
+  if (data.code === 301) throw new Error('NEED_LOGIN')
+  const parsed = parseUserLevel(data)
+  if (!parsed) throw new Error('获取等级信息失败')
+  return parsed
+}
+
 function getTodaySigninKey(now = new Date()): string {
   const y = now.getFullYear()
   const m = String(now.getMonth() + 1).padStart(2, '0')
   const d = String(now.getDate()).padStart(2, '0')
   return `${y}-${m}-${d}`
+}
+
+function buildDefaultDaySlots(now = new Date(), todaySigned = false): CheckinDayItem[] {
+  const items: CheckinDayItem[] = []
+  for (let offset = -3; offset <= 0; offset++) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset)
+    const isToday = offset === 0
+    items.push({
+      label: isToday ? '今天' : `${d.getDate()}日`,
+      signed: isToday ? todaySigned : false,
+      isToday,
+    })
+  }
+  return items
 }
 
 export function isSignedInToday(uid: number): boolean {
@@ -468,39 +528,515 @@ export function markSignedInToday(uid: number): void {
   }
 }
 
-export async function dailySignin(): Promise<{ ok: boolean; alreadySigned?: boolean; message: string }> {
-  const results = await Promise.all([
-    weapiPost<{ code: number; msg?: string; point?: number }>('/weapi/point/dailyTask', { type: 1 }),
-    weapiPost<{ code: number; msg?: string; point?: number }>('/weapi/point/dailyTask', { type: 0 }).catch(
-      () => null,
-    ),
-  ])
-  if (results.some((r) => r?.code === 301)) throw new Error('NEED_LOGIN')
+export function clearSignedInToday(uid: number): void {
+  try {
+    localStorage.removeItem(`netease_player_signin_date_${uid}`)
+  } catch {
+    // ignore storage errors
+  }
+}
 
-  let totalPoints = 0
-  let anySuccess = false
-  let alreadyMsg = ''
-  for (const data of results) {
-    if (!data) continue
-    if (data.code === 200) {
-      anySuccess = true
-      totalPoints += typeof data.point === 'number' ? data.point : 0
-    } else if (data.code === -2 || /重复|已签到/.test(data.msg ?? '')) {
-      alreadyMsg = data.msg || '今日已签到'
+export function isVinylSignedInToday(uid: number): boolean {
+  try {
+    return localStorage.getItem(`netease_player_vinyl_signin_date_${uid}`) === getTodaySigninKey()
+  } catch {
+    return false
+  }
+}
+
+export function markVinylSignedInToday(uid: number): void {
+  try {
+    localStorage.setItem(`netease_player_vinyl_signin_date_${uid}`, getTodaySigninKey())
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function clearVinylSignedInToday(uid: number): void {
+  try {
+    localStorage.removeItem(`netease_player_vinyl_signin_date_${uid}`)
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function parseSignCalendar(
+  raw: unknown,
+  fallbackNowMs = Date.now(),
+): { loaded: boolean; signedToday: boolean; longestStreak: number; currentStreak: number } {
+  const obj = raw as {
+    code?: number
+    data?: { signStr?: string; curTimeStamp?: number }
+  } | null
+  if (!obj || obj.code !== 200 || !obj.data || typeof obj.data.signStr !== 'string') {
+    return { loaded: false, signedToday: false, longestStreak: 0, currentStreak: 0 }
+  }
+  const signs = obj.data.signStr
+  const nowMs = typeof obj.data.curTimeStamp === 'number' && obj.data.curTimeStamp > 0
+    ? obj.data.curTimeStamp
+    : fallbackNowMs
+  const dayIndex = new Date(nowMs).getDate() - 1
+  const signedToday = dayIndex >= 0 && dayIndex < signs.length && signs[dayIndex] === '1'
+
+  let longestStreak = 0
+  let run = 0
+  for (let i = 0; i < signs.length; i++) {
+    run = signs[i] === '1' ? run + 1 : 0
+    if (run > longestStreak) longestStreak = run
+  }
+
+  let currentStreak = 0
+  let cursor = signedToday ? dayIndex : dayIndex - 1
+  while (cursor >= 0 && cursor < signs.length && signs[cursor] === '1') {
+    currentStreak++
+    cursor--
+  }
+
+  return { loaded: true, signedToday, longestStreak, currentStreak }
+}
+
+export function parseSignLotteries(
+  raw: unknown,
+  streakDays = 0,
+): Array<{ day: number; lotteryId: number; claimed: boolean; reached: boolean }> {
+  const obj = raw as {
+    code?: number
+    data?: {
+      lotteryConfig?: Array<{
+        signDay?: number
+        baseLotteryId?: number
+        baseLotteryStatus?: number
+      }>
+    }
+  } | null
+  const list = obj?.code === 200 ? obj.data?.lotteryConfig : undefined
+  if (!Array.isArray(list)) return []
+  return list
+    .filter((item) => typeof item?.signDay === 'number' && item.signDay > 0)
+    .map((item) => ({
+      day: item.signDay ?? 0,
+      lotteryId: typeof item.baseLotteryId === 'number' ? item.baseLotteryId : 0,
+      claimed: item.baseLotteryStatus === 1,
+      reached: streakDays >= (item.signDay ?? 0),
+    }))
+    .sort((a, b) => a.day - b.day)
+}
+
+export function parseMusicSignStatus(raw: unknown): {
+  loaded: boolean
+  signedToday: boolean
+  text?: string
+  todaySignTime?: number
+  days: CheckinDayItem[]
+} {
+  const obj = raw as {
+    code?: number
+    data?: {
+      text?: string
+      subText?: string
+      btnText?: string
+      signInfoList?: Array<{
+        dayText?: string
+        sign?: boolean
+        today?: boolean
+        songCoverUrl?: string | null
+        signTime?: number
+      }>
+    }
+  } | null
+  if (!obj || obj.code !== 200 || !obj.data || typeof obj.data !== 'object') {
+    return { loaded: false, signedToday: false, days: [] }
+  }
+  const d = obj.data
+  let todaySignTime: number | undefined
+  const days: CheckinDayItem[] = Array.isArray(d.signInfoList)
+    ? d.signInfoList.map((item) => {
+        const isToday = Boolean(item.today)
+        if (isToday && typeof item.signTime === 'number' && item.signTime > 0) {
+          todaySignTime = item.signTime
+        }
+        const day: CheckinDayItem = {
+          label: typeof item.dayText === 'string' && item.dayText ? item.dayText : '',
+          signed: Boolean(item.sign),
+          isToday,
+        }
+        if (typeof item.songCoverUrl === 'string' && item.songCoverUrl.trim()) {
+          day.coverUrl = item.songCoverUrl.trim()
+        }
+        return day
+      })
+    : []
+  const todayItem = days.find((day) => day.isToday)
+  const signedToday = todayItem ? todayItem.signed : /查看/.test(d.btnText ?? '')
+  const text = (typeof d.subText === 'string' && d.subText.trim())
+    ? d.subText.trim()
+    : (typeof d.text === 'string' && d.text.trim())
+      ? d.text.trim()
+      : undefined
+  const out: {
+    loaded: boolean
+    signedToday: boolean
+    text?: string
+    todaySignTime?: number
+    days: CheckinDayItem[]
+  } = {
+    loaded: days.length > 0,
+    signedToday,
+    text,
+    days,
+  }
+  if (todaySignTime !== undefined) out.todaySignTime = todaySignTime
+  return out
+}
+
+export function findTodayCheckinRecord(
+  raw: unknown,
+  now = new Date(),
+): { recordId: number; dayTime: number; songCover?: string } | null {
+  const obj = raw as {
+    code?: number
+    data?: Array<{
+      recordId?: number
+      dayTime?: number
+      time?: number
+      songCover?: string | null
+      today?: boolean
+    }>
+  } | null
+  if (!obj || obj.code !== 200 || !Array.isArray(obj.data)) return null
+  const todayKey = getTodaySigninKey(now)
+  for (const item of obj.data) {
+    if (!item || typeof item !== 'object') continue
+    const ts =
+      typeof item.dayTime === 'number' && item.dayTime > 0
+        ? item.dayTime
+        : typeof item.time === 'number' && item.time > 0
+          ? item.time
+          : 0
+    const isMatch = item.today === true || (ts > 0 && getTodaySigninKey(new Date(ts)) === todayKey)
+    if (!isMatch) continue
+    return {
+      recordId: typeof item.recordId === 'number' && item.recordId > 0 ? item.recordId : 0,
+      dayTime: ts,
+      songCover:
+        typeof item.songCover === 'string' && item.songCover.trim()
+          ? item.songCover.trim()
+          : undefined,
     }
   }
-  if (anySuccess) {
+  return null
+}
+
+async function ncmPcPost<T = unknown>(
+  eapiPath: string,
+  payload: Record<string, unknown> = {},
+): Promise<T | null> {
+  if (window.electronAPI?.neteaseEapiPost) {
+    try {
+      const res = await window.electronAPI.neteaseEapiPost(
+        'interface.music.163.com',
+        eapiPath,
+        payload,
+        { os: 'pc' },
+      )
+      return (res as T) ?? null
+    } catch {
+      return null
+    }
+  }
+  const weapiPath = eapiPath.startsWith('/eapi/')
+    ? `/weapi/${eapiPath.slice('/eapi/'.length)}`
+    : eapiPath
+  try {
+    return await weapiPost<T>(weapiPath, payload, { os: 'pc', appver: '2.10.11.201538' })
+  } catch {
+    return null
+  }
+}
+
+async function claimEligibleSignLotteries(longestStreak: number): Promise<number> {
+  const cfg = await ncmPcPost('/eapi/pointmall/user/sign/config', {})
+  const lotteries = parseSignLotteries(cfg, longestStreak)
+  let claimed = 0
+  for (const item of lotteries) {
+    if (item.claimed || item.lotteryId <= 0 || longestStreak < item.day) continue
+    const res = await ncmPcPost<{ code?: number; data?: unknown }>(
+      '/eapi/pointmall/user/sign/lottery/get',
+      { userLotteryId: item.lotteryId },
+    )
+    if (res?.code === 200 && res.data !== null && res.data !== false && res.data !== undefined) {
+      claimed++
+    }
+  }
+  return claimed
+}
+
+export function parseVinylCheckinDetail(raw: unknown): VinylCheckinDetail | null {
+  const obj = raw as {
+    code?: number
+    data?: {
+      time?: number
+      wishWords?: string
+      wishUserNickname?: string | null
+      monthCheckInTotalDay?: number
+      monthCheckInPrizList?: Array<{
+        prizeId?: number
+        day?: number
+        prizeShowName?: string
+        showSubTitle?: string
+        unitNum?: number
+        userPrizeRecordId?: number
+      }>
+      monthCheckInPrizeList?: Array<{
+        prizeId?: number
+        day?: number
+        prizeShowName?: string
+        showSubTitle?: string
+        unitNum?: number
+        userPrizeRecordId?: number
+      }>
+      jumpUrl?: string
+      songInfo?: {
+        songId?: number
+        songName?: string
+        artistName?: string
+        album?: string
+        cover?: string
+        artistIds?: number[]
+      } | null
+    } | null
+  } | null
+  if (!obj || obj.code !== 200 || !obj.data || typeof obj.data !== 'object') return null
+  const d = obj.data
+  const rawPrizes = Array.isArray(d.monthCheckInPrizList)
+    ? d.monthCheckInPrizList
+    : Array.isArray(d.monthCheckInPrizeList)
+      ? d.monthCheckInPrizeList
+      : []
+  const prizes: VinylCheckinPrize[] = rawPrizes
+    .filter((p) => typeof p?.day === 'number' && p.day > 0)
+    .map((p) => ({
+      prizeId: typeof p.prizeId === 'number' ? p.prizeId : 0,
+      day: p.day ?? 0,
+      prizeShowName: typeof p.prizeShowName === 'string' ? p.prizeShowName : '',
+      showSubTitle: typeof p.showSubTitle === 'string' ? p.showSubTitle : '',
+      unitNum: typeof p.unitNum === 'number' ? p.unitNum : 0,
+      claimed: typeof p.userPrizeRecordId === 'number' && p.userPrizeRecordId > 0,
+    }))
+    .sort((a, b) => a.day - b.day)
+
+  let song: VinylCheckinDetail['song']
+  const si = d.songInfo
+  if (si && typeof si.songId === 'number' && si.songId > 0 && si.songName) {
+    const artistNames = (si.artistName ?? '')
+      .split(/\s*[/、,]\s*/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+    const ar = artistNames.map((name, idx) => ({
+      id: Array.isArray(si.artistIds) ? (si.artistIds[idx] ?? 0) : 0,
+      name,
+    }))
+    song = {
+      id: si.songId,
+      name: si.songName,
+      ar: ar.length > 0 ? ar : undefined,
+      al: si.album || si.cover ? { id: 0, name: si.album ?? '', picUrl: si.cover } : undefined,
+    }
+  }
+
+  const jumpUrl =
+    typeof d.jumpUrl === 'string' && /^https?:\/\//i.test(d.jumpUrl.trim())
+      ? d.jumpUrl.trim()
+      : undefined
+
+  return {
+    time: typeof d.time === 'number' && d.time > 0 ? d.time : Date.now(),
+    wishWords: typeof d.wishWords === 'string' ? d.wishWords.trim() : '',
+    wishUserNickname:
+      typeof d.wishUserNickname === 'string' && d.wishUserNickname.trim()
+        ? d.wishUserNickname.trim()
+        : undefined,
+    monthCheckInTotalDay:
+      typeof d.monthCheckInTotalDay === 'number' && d.monthCheckInTotalDay >= 0
+        ? d.monthCheckInTotalDay
+        : undefined,
+    prizes,
+    jumpUrl,
+    song,
+  }
+}
+
+export async function getVinylCheckinDetail(signDayTime = Date.now()): Promise<VinylCheckinDetail> {
+  const [listRaw, signInfoRaw] = await Promise.all([
+    ncmPcPost('/eapi/vipnewcenter/app/level/user/checkin/history/list', {}),
+    ncmPcPost('/eapi/vipnewcenter/app/user/sign/info', {}),
+  ])
+  const todayRec =
+    findTodayCheckinRecord(listRaw) ?? findTodayCheckinRecord(signInfoRaw)
+
+  let payload: Record<string, unknown>
+  if (todayRec && todayRec.recordId > 0) {
+    payload = { type: '2', recordId: String(todayRec.recordId) }
+  } else {
+    const d = new Date(signDayTime)
+    const targetMs = todayRec?.dayTime || new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+    payload = { type: '1', signDayTime: String(targetMs) }
+  }
+
+  const res = await ncmPcPost('/eapi/vipnewcenter/app/level/user/checkin/history/detail', payload)
+  const obj = res as { code?: number; message?: string; msg?: string } | null
+  if (obj?.code === 301) throw new Error('NEED_LOGIN')
+  const parsed = parseVinylCheckinDetail(res)
+  if (!parsed) throw new Error(obj?.message || obj?.msg || '获取乐签详情失败')
+  return parsed
+}
+
+export async function getCheckinOverview(uid: number): Promise<CheckinOverview> {
+  const localDailySigned = isSignedInToday(uid)
+  const localVinylSigned = isVinylSignedInToday(uid)
+
+  const [calendarRaw, configRaw, musicRaw] = await Promise.all([
+    ncmPcPost('/eapi/pointmall/sign/calendar', {}),
+    ncmPcPost('/eapi/pointmall/user/sign/config', {}),
+    ncmPcPost('/eapi/vipnewcenter/app/minidesk/music/sign/pc', { type: 0 }),
+  ])
+
+  const calendar = parseSignCalendar(calendarRaw)
+  const dailySigned = calendar.loaded ? calendar.signedToday : localDailySigned
+  if (calendar.loaded) {
+    if (dailySigned) markSignedInToday(uid)
+    else clearSignedInToday(uid)
+  }
+
+  const parsedLotteries = parseSignLotteries(configRaw, calendar.longestStreak)
+  const dailyMilestones: CheckinMilestoneItem[] = parsedLotteries.length > 0
+    ? parsedLotteries.map((item) => ({
+        day: item.day,
+        claimed: item.claimed,
+        reached: item.reached,
+      }))
+    : [3, 7, 28].map((day) => ({
+        day,
+        claimed: false,
+        reached: calendar.longestStreak >= day,
+      }))
+
+  let dailyRewardHint: string | undefined
+  if (calendar.loaded) {
+    const nextUnclaimed = dailyMilestones.find((m) => !m.claimed && m.day > calendar.currentStreak)
+    if (nextUnclaimed) {
+      dailyRewardHint = `再连签 ${nextUnclaimed.day - calendar.currentStreak} 天可领奖`
+    } else if (calendar.signedToday && calendar.currentStreak > 0) {
+      dailyRewardHint = `已连续签到 ${calendar.currentStreak} 天`
+    } else if (calendar.signedToday) {
+      dailyRewardHint = '今日已完成签到'
+    }
+  }
+
+  const music = parseMusicSignStatus(musicRaw)
+  const vinylSigned = music.loaded ? music.signedToday : localVinylSigned
+  if (music.loaded) {
+    if (vinylSigned) markVinylSignedInToday(uid)
+    else clearVinylSignedInToday(uid)
+  }
+
+  const todayFromStatus = music.days.find((day) => day.isToday)?.coverUrl
+  let vinylTodayCover: string | undefined = todayFromStatus
+  if (music.loaded && vinylSigned && !vinylTodayCover) {
+    const listRaw = await ncmPcPost('/eapi/vipnewcenter/app/level/user/checkin/history/list', {})
+    const todayRec = findTodayCheckinRecord(listRaw)
+    if (todayRec?.songCover) {
+      vinylTodayCover = todayRec.songCover
+    } else {
+      const detail = await getVinylCheckinDetail(todayRec?.dayTime || music.todaySignTime || Date.now()).catch(
+        () => null,
+      )
+      vinylTodayCover = detail?.song?.al?.picUrl
+    }
+  }
+
+  const vinylRecentDays = music.days.length > 0
+    ? music.days.map((day) =>
+        day.isToday && vinylTodayCover ? { ...day, coverUrl: vinylTodayCover } : day,
+      )
+    : buildDefaultDaySlots(new Date(), vinylSigned)
+
+  return {
+    dailyLoaded: calendar.loaded,
+    dailySigned,
+    dailyStreakDays: calendar.loaded ? calendar.currentStreak : undefined,
+    dailyRewardHint,
+    dailyMilestones,
+    vinylLoaded: music.loaded,
+    vinylSigned,
+    vinylText: music.text,
+    vinylRecentDays,
+    vinylTodayCover,
+  }
+}
+
+export async function dailySignin(): Promise<{ ok: boolean; alreadySigned?: boolean; message: string }> {
+  const res = await ncmPcPost<{
+    code?: number
+    message?: string
+    msg?: string
+    data?: { sign?: boolean }
+  }>('/eapi/pointmall/user/sign', {})
+  if (res?.code === 301) throw new Error('NEED_LOGIN')
+
+  if (res?.code === 200 && res.data?.sign === true) {
+    const calRaw = await ncmPcPost('/eapi/pointmall/sign/calendar', {})
+    const cal = parseSignCalendar(calRaw)
+    const claimed = cal.loaded ? await claimEligibleSignLotteries(cal.longestStreak) : 0
     return {
       ok: true,
       alreadySigned: true,
-      message: totalPoints > 0 ? `签到成功，获得 +${totalPoints} 积分` : '签到成功',
+      message: claimed > 0 ? '签到成功，奖励已领取' : '签到成功',
     }
   }
-  if (alreadyMsg) {
-    return { ok: false, alreadySigned: true, message: alreadyMsg }
+
+  const errMsg = res?.message || res?.msg || ''
+  if (res?.code === -2 || /已签到|重复/.test(errMsg)) {
+    return { ok: true, alreadySigned: true, message: errMsg || '今日已签到' }
   }
-  const fallbackMsg = results.find((r) => r?.msg)?.msg || '今日已签到'
-  return { ok: false, alreadySigned: false, message: fallbackMsg }
+  return {
+    ok: false,
+    alreadySigned: false,
+    message: errMsg || '签到失败，请稍后重试',
+  }
+}
+
+export async function vinylCheckin(): Promise<{
+  ok: boolean
+  alreadySigned?: boolean
+  message: string
+}> {
+  const res = await ncmPcPost<{ code?: number; message?: string; msg?: string; data?: unknown }>(
+    '/eapi/vip-center-bff/task/sign',
+    {},
+  )
+  if (res?.code === 301) throw new Error('NEED_LOGIN')
+
+  const ok = res?.code === 200 && res.data !== null && res.data !== false && res.data !== undefined
+  if (ok) {
+    const detail = await getVinylCheckinDetail(Date.now()).catch(() => null)
+    const songName = detail?.song?.name
+    return {
+      ok: true,
+      alreadySigned: true,
+      message: songName ? `打卡成功，今日歌曲：${songName}` : '黑胶乐签打卡成功',
+    }
+  }
+
+  const errMsg = res?.message || res?.msg || ''
+  if (res?.code === -2 || /已打卡|已签到|重复/.test(errMsg)) {
+    return { ok: true, alreadySigned: true, message: errMsg || '今日已完成黑胶乐签' }
+  }
+  return {
+    ok: false,
+    alreadySigned: false,
+    message: errMsg || '黑胶乐签打卡失败',
+  }
 }
 
 export async function sendPhoneCaptcha(phone: string, ctcode = '86'): Promise<boolean> {

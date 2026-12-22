@@ -9,7 +9,9 @@ import {
   type UserProfile,
 } from '../api/netease'
 import { showToastMessage } from '../store/toastStore'
+import { useAnimatedPresence } from '../hooks/useAnimatedPresence'
 import { SegmentedTabs } from './SegmentedTabs'
+import { SmoothHeight } from './SmoothHeight'
 
 interface ProfileSettingsModalProps {
   open: boolean
@@ -274,10 +276,24 @@ export function ProfileSettingsModal({
   onClose,
   onSaved,
 }: ProfileSettingsModalProps) {
-  if (!open || !user) return null
+  const [cachedUser, setCachedUser] = useState(user)
+  if (user && user !== cachedUser) setCachedUser(user)
+  const { rendered, closing } = useAnimatedPresence(Boolean(open && user), 170)
+  const activeUser = user ?? cachedUser
+  if (!rendered || !activeUser) return null
   return (
-    <div className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4 am-modal-backdrop">
-      <div className="w-full max-w-md rounded-2xl bg-[var(--am-bg-modal)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] p-6 relative am-modal-card">
+    <div
+      onClick={onClose}
+      className={`fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4 ${
+        closing ? 'am-modal-backdrop-exit' : 'am-modal-backdrop'
+      }`}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className={`w-full max-w-md rounded-2xl bg-[var(--am-bg-modal)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] p-6 relative ${
+          closing ? 'am-modal-card-exit' : 'am-modal-card'
+        }`}
+      >
         <button
           type="button"
           aria-label="关闭个人信息设置"
@@ -290,13 +306,15 @@ export function ProfileSettingsModal({
         <p className="text-xs text-[var(--am-text-muted)] mt-1">
           修改基础资料；头像与社交绑定请前往网易云网页端调整
         </p>
-        <ProfileSettingsForm
-          key={user.userId}
-          user={user}
-          userDetail={userDetail}
-          onClose={onClose}
-          onSaved={onSaved}
-        />
+        <SmoothHeight duration={240} className="-mx-1 -mb-1" innerClassName="px-1 pb-1">
+          <ProfileSettingsForm
+            key={activeUser.userId}
+            user={activeUser}
+            userDetail={userDetail}
+            onClose={onClose}
+            onSaved={onSaved}
+          />
+        </SmoothHeight>
       </div>
     </div>
   )

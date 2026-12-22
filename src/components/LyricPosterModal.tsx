@@ -10,6 +10,7 @@ import {
 import type { LyricLine } from '../core/lyricParser'
 import { convertLyricText, useTraditionalConverter } from '../core/lyricScript'
 import { usePlayerStore } from '../store/playerStore'
+import { useAnimatedPresence } from '../hooks/useAnimatedPresence'
 import { showToastMessage } from '../store/toastStore'
 
 function buildInitialSelection(lyrics: LyricLine[], anchorIdx: number): number[] {
@@ -120,7 +121,11 @@ export function LyricPosterModal({
     }
   }, [open, song, selectedLines, theme, showTranslation, hasAnyTranslation, showCoverMeta])
 
-  if (!open || !song) return null
+  const [cachedSong, setCachedSong] = useState(song)
+  if (song && song !== cachedSong) setCachedSong(song)
+  const { rendered, closing } = useAnimatedPresence(Boolean(open && song), 170)
+  const activeSong = song ?? cachedSong
+  if (!rendered || !activeSong) return null
 
   const toggleIndex = (idx: number) => {
     setSelectedIndices((prev) => {
@@ -151,7 +156,7 @@ export function LyricPosterModal({
 
   const handleSaveImage = async () => {
     if (!previewUrl) return
-    const safeName = `${song.name}-${getSongArtists(song)}-歌词卡片.png`.replace(/[\\/:*?"<>|]/g, '_')
+    const safeName = `${activeSong.name}-${getSongArtists(activeSong)}-歌词卡片.png`.replace(/[\\/:*?"<>|]/g, '_')
     if (window.electronAPI?.saveImageFile) {
       const res = await window.electronAPI.saveImageFile(previewUrl, safeName)
       if (res.ok) {
@@ -171,17 +176,21 @@ export function LyricPosterModal({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-[85] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+      className={`fixed inset-0 z-[85] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 ${
+        closing ? 'am-modal-backdrop-exit' : 'am-modal-backdrop'
+      }`}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[820px] max-h-[86vh] rounded-2xl bg-[var(--am-bg-modal)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] flex flex-col overflow-hidden am-popover-enter"
+        className={`w-full max-w-[820px] max-h-[86vh] rounded-2xl bg-[var(--am-bg-modal)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] flex flex-col overflow-hidden ${
+          closing ? 'am-modal-card-exit' : 'am-modal-card'
+        }`}
       >
         <div className="px-5 py-3.5 border-b border-[var(--am-border-subtle)] flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <ImageIcon className="w-4 h-4 text-[var(--am-accent)] shrink-0" />
             <span className="text-sm font-semibold text-[var(--am-text-primary)] truncate">
-              歌词分享卡片 · 《{song.name}》
+              歌词分享卡片 · 《{activeSong.name}》
             </span>
           </div>
           <button

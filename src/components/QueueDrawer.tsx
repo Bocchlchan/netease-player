@@ -22,6 +22,7 @@ import { useAudioPrefsStore } from '../store/audioPrefsStore'
 import { openCopyMenu } from '../store/contextMenuStore'
 import { usePlayerStore } from '../store/playerStore'
 import { showToastMessage } from '../store/toastStore'
+import { useAnimatedPresence } from '../hooks/useAnimatedPresence'
 import { SmoothImage } from './SmoothImage'
 
 interface QueueDrawerProps {
@@ -85,6 +86,7 @@ export function QueueDrawer({
   const [dragFromIdx, setDragFromIdx] = useState<number | null>(null)
   const [dragOverIdx, setDragOverIdx] = useState<number | null>(null)
   const [showTimerMenu, setShowTimerMenu] = useState(false)
+  const timerMenu = useAnimatedPresence(showTimerMenu, 150)
   const [showSaveForm, setShowSaveForm] = useState(false)
   const [saveName, setSaveName] = useState('')
   const [savingPlaylist, setSavingPlaylist] = useState(false)
@@ -333,8 +335,12 @@ export function QueueDrawer({
                         : '定时'}
                   </span>
                 </button>
-                {showTimerMenu && (
-                  <div className="absolute left-0 top-full mt-1.5 z-30 w-40 p-1 rounded-xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] am-popover-enter">
+                {timerMenu.rendered && (
+                  <div
+                    className={`absolute left-0 top-full mt-1.5 z-30 w-40 p-1 rounded-xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] ${
+                      timerMenu.closing ? 'am-popover-exit' : 'am-popover-enter'
+                    }`}
+                  >
                     <button
                       onClick={() => {
                         clearSleepTimer()

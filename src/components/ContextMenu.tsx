@@ -17,6 +17,7 @@ import {
   User,
 } from 'lucide-react'
 import { type ContextMenuIcon, useContextMenuStore } from '../store/contextMenuStore'
+import { useAnimatedPresence } from '../hooks/useAnimatedPresence'
 
 function renderIcon(icon?: ContextMenuIcon) {
   const cls = 'w-3.5 h-3.5 shrink-0 opacity-85'
@@ -57,6 +58,10 @@ function renderIcon(icon?: ContextMenuIcon) {
 export function ContextMenu() {
   const menu = useContextMenuStore((s) => s.menu)
   const close = useContextMenuStore((s) => s.close)
+  const [cachedMenu, setCachedMenu] = useState(menu)
+  if (menu && menu !== cachedMenu) setCachedMenu(menu)
+  const { rendered, closing } = useAnimatedPresence(Boolean(menu), 150)
+  const activeMenu = menu ?? cachedMenu
   const boxRef = useRef<HTMLDivElement | null>(null)
   const [pos, setPos] = useState<{ left: number; top: number; maxHeight: number }>({
     left: 0,
@@ -121,7 +126,7 @@ export function ContextMenu() {
     setPos({ left, top, maxHeight })
   }, [menu])
 
-  if (!menu) return null
+  if (!rendered || !activeMenu) return null
 
   return (
     <div
@@ -129,9 +134,11 @@ export function ContextMenu() {
       style={{ left: pos.left, top: pos.top, maxHeight: pos.maxHeight }}
       onPointerDown={(e) => e.stopPropagation()}
       onContextMenu={(e) => e.preventDefault()}
-      className="fixed z-[85] min-w-[176px] max-w-[270px] overflow-y-auto no-scrollbar p-1 rounded-xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] am-popover-enter"
+      className={`fixed z-[85] min-w-[176px] max-w-[270px] overflow-y-auto no-scrollbar p-1 rounded-xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] ${
+        closing ? 'am-popover-exit' : 'am-popover-enter'
+      }`}
     >
-      {menu.items.map((item, idx) =>
+      {activeMenu.items.map((item, idx) =>
         item.separator ? (
           <div key={`sep-${idx}`} className="my-1 h-px bg-[var(--am-border-subtle)] mx-1.5" />
         ) : (

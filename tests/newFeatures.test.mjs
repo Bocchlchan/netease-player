@@ -32,14 +32,29 @@ const { filterSmartPlaylist, loadSmartPlaylists, saveSmartPlaylists, validFilter
 const { buildSongUrlParams, getMvSource } = await server.ssrLoadModule('/src/api/catalog.ts')
 const {
   checkLoginQr,
+  findTodayCheckinRecord,
   formatVipExpiry,
   getLoginQrKey,
   isSignedInToday,
+  isVinylSignedInToday,
   loginWithCookie,
   markSignedInToday,
+  markVinylSignedInToday,
   parseAccountBindings,
+  parseMusicSignStatus,
+  parseSignCalendar,
+  parseSignLotteries,
+  parseUserLevel,
+  parseVinylCheckinDetail,
   parseVipInfo,
 } = await server.ssrLoadModule('/src/api/user.ts')
+const {
+  getEffectiveConvUnread,
+  loadInboxReadState,
+  markAllInboxReadInState,
+  markConversationReadInState,
+  parsePrivateMessage,
+} = await server.ssrLoadModule('/src/core/privateMsg.ts')
 const { parseNeteaseSongId } = await server.ssrLoadModule('/src/core/cloudMatch.ts')
 const {
   ALL_FX_ENGINES,
@@ -727,4 +742,286 @@ test('VIP parser, binding parser, and daily signin state helpers work accurately
   markSignedInToday(101)
   assert.equal(isSignedInToday(101), true)
   assert.equal(isSignedInToday(202), false)
+
+  assert.equal(isVinylSignedInToday(101), false)
+  markVinylSignedInToday(101)
+  assert.equal(isVinylSignedInToday(101), true)
+  assert.equal(isVinylSignedInToday(202), false)
+
+  assert.deepEqual(
+    parseUserLevel({
+      code: 200,
+      full: false,
+      data: {
+        level: 9,
+        progress: 0.42,
+        nowPlayCount: 12000,
+        nextPlayCount: 20000,
+        nowLoginCount: 300,
+        nextLoginCount: 350,
+        info: '60G音乐云盘$黑名单上限120',
+      },
+    }),
+    {
+      level: 9,
+      progress: 0.42,
+      nowPlayCount: 12000,
+      nextPlayCount: 20000,
+      nowLoginCount: 300,
+      nextLoginCount: 350,
+      info: '60G音乐云盘$黑名单上限120',
+      full: false,
+    },
+  )
+  assert.equal(parseUserLevel({ code: 301 }), null)
+
+  const dec22 = new Date(2026, 11, 22, 12, 0, 0).getTime()
+  const cal = parseSignCalendar(
+    {
+      code: 200,
+      data: { signStr: '0000000000000000000111000000000', curTimeStamp: dec22 },
+    },
+    dec22,
+  )
+  assert.deepEqual(cal, {
+    loaded: true,
+    signedToday: true,
+    longestStreak: 3,
+    currentStreak: 3,
+  })
+  const calUnsigned = parseSignCalendar(
+    {
+      code: 200,
+      data: { signStr: '0000000000000000000110000000000', curTimeStamp: dec22 },
+    },
+    dec22,
+  )
+  assert.deepEqual(calUnsigned, {
+    loaded: true,
+    signedToday: false,
+    longestStreak: 2,
+    currentStreak: 2,
+  })
+
+  assert.deepEqual(
+    parseSignLotteries(
+      {
+        code: 200,
+        data: {
+          lotteryConfig: [
+            { signDay: 7, baseLotteryId: 2, baseLotteryStatus: 0 },
+            { signDay: 3, baseLotteryId: 1, baseLotteryStatus: 1 },
+          ],
+        },
+      },
+      3,
+    ),
+    [
+      { day: 3, lotteryId: 1, claimed: true, reached: true },
+      { day: 7, lotteryId: 2, claimed: false, reached: false },
+    ],
+  )
+
+  assert.deepEqual(
+    parseMusicSignStatus({
+      code: 200,
+      data: {
+        text: '黑胶乐签',
+        subText: '再打卡6天有惊喜',
+        btnText: '查看乐签',
+        signInfoList: [
+          { dayText: '19日', sign: false, today: false },
+          { dayText: '今天', sign: true, today: true },
+        ],
+      },
+    }),
+    {
+      loaded: true,
+      signedToday: true,
+      text: '再打卡6天有惊喜',
+      days: [
+        { label: '19日', signed: false, isToday: false },
+        { label: '今天', signed: true, isToday: true },
+      ],
+    },
+  )
+
+  const vinylDetail = parseVinylCheckinDetail({
+    code: 200,
+    data: {
+      time: dec22,
+      wishWords: '音乐为媒，期待与你一日一会',
+      wishUserNickname: null,
+      monthCheckInTotalDay: 1,
+      monthCheckInPrizList: [
+        { prizeId: 9, day: 7, prizeShowName: '成长值', showSubTitle: '30', unitNum: 30, userPrizeRecordId: 0 },
+      ],
+      jumpUrl: 'https://music.163.com/member',
+      songInfo: {
+        songId: 4242,
+        songName: 'CHALICE OF MIND',
+        artistName: 'Artist A / Artist B',
+        album: 'Demo Album',
+        cover: 'https://p1.music.126.net/demo.jpg',
+        artistIds: [1, 2],
+      },
+    },
+  })
+  assert.equal(vinylDetail?.monthCheckInTotalDay, 1)
+  assert.equal(vinylDetail?.wishWords, '音乐为媒，期待与你一日一会')
+  assert.equal(vinylDetail?.song?.id, 4242)
+  assert.deepEqual(vinylDetail?.song?.ar, [
+    { id: 1, name: 'Artist A' },
+    { id: 2, name: 'Artist B' },
+  ])
+  assert.equal(vinylDetail?.prizes[0]?.day, 7)
+  assert.equal(vinylDetail?.prizes[0]?.unitNum, 30)
+  assert.equal(vinylDetail?.jumpUrl, 'https://music.163.com/member')
+
+  assert.deepEqual(
+    findTodayCheckinRecord(
+      {
+        code: 200,
+        data: [
+          { recordId: 1001, dayTime: dec22 - 86400000, songCover: 'https://p1.music.126.net/old.jpg' },
+          { recordId: 1002, dayTime: dec22, songCover: 'https://p1.music.126.net/today.jpg' },
+        ],
+      },
+      new Date(dec22),
+    ),
+    { recordId: 1002, dayTime: dec22, songCover: 'https://p1.music.126.net/today.jpg' },
+  )
+})
+
+test('private message parser handles rich cards and unsupported placeholders cleanly', () => {
+  assert.deepEqual(parsePrivateMessage('hello world'), {
+    kind: 'text',
+    text: 'hello world',
+    previewText: 'hello world',
+  })
+
+  const unsupported = parsePrivateMessage(
+    JSON.stringify({ msg: '当前版本无法显示该信息，请在应用市场下载最新版app', type: 22 }),
+  )
+  assert.equal(unsupported.kind, 'unsupported')
+  assert.equal(unsupported.previewText, '[暂不支持的消息]')
+
+  const cardWithPlaceholder = parsePrivateMessage(
+    JSON.stringify({
+      msg: '当前版本无法显示该信息，请在应用市场下载最新版app',
+      generalMsg: {
+        title: '一起听邀请',
+        subTitle: '快来加入房间',
+        webUrl: 'https://music.163.com/test',
+      },
+    }),
+  )
+  assert.equal(cardWithPlaceholder.kind, 'card')
+  assert.equal(cardWithPlaceholder.title, '一起听邀请')
+  assert.equal(cardWithPlaceholder.subtitle, '快来加入房间')
+  assert.equal(cardWithPlaceholder.text, '')
+  assert.equal(cardWithPlaceholder.webUrl, 'https://music.163.com/test')
+
+  const songMsg = parsePrivateMessage(
+    JSON.stringify({
+      msg: '听这首',
+      song: { id: 123, name: 'Test Song', ar: [{ id: 1, name: 'Artist' }] },
+    }),
+  )
+  assert.equal(songMsg.kind, 'song')
+  assert.equal(songMsg.title, 'Test Song')
+  assert.equal(songMsg.text, '听这首')
+
+  const imgMsg = parsePrivateMessage(
+    JSON.stringify({
+      msg: '当前版本无法显示该信息，请在应用市场下载最新版app',
+      picInfo: { origUrl: 'https://p1.music.126.net/a.jpg' },
+    }),
+  )
+  assert.equal(imgMsg.kind, 'image')
+  assert.equal(imgMsg.imageUrl, 'https://p1.music.126.net/a.jpg')
+})
+
+test('inbox read state watermarks clear unread counts persistently until newer messages arrive', () => {
+  const conv1 = {
+    fromUser: { userId: 20, nickname: 'PeerA', avatarUrl: '' },
+    toUser: { userId: 10, nickname: 'Me', avatarUrl: '' },
+    lastMsg: 'hi',
+    lastMsgTime: 1000,
+    newMsgCount: 5,
+  }
+  const conv2 = {
+    fromUser: { userId: 30, nickname: 'PeerB', avatarUrl: '' },
+    toUser: { userId: 10, nickname: 'Me', avatarUrl: '' },
+    lastMsg: 'hey',
+    lastMsgTime: 2000,
+    newMsgCount: 12,
+  }
+
+  let state = loadInboxReadState(10)
+  assert.equal(getEffectiveConvUnread(conv1, 10, state), 5)
+
+  state = markConversationReadInState(10, state, 20, 1000)
+  assert.equal(getEffectiveConvUnread(conv1, 10, state), 0)
+  assert.equal(getEffectiveConvUnread({ ...conv1, lastMsgTime: 1500, newMsgCount: 1 }, 10, state), 1)
+  assert.equal(getEffectiveConvUnread(conv2, 10, state), 12)
+
+  state = markAllInboxReadInState(10, state, [conv1, conv2], 3000, 4000)
+  const reloaded = loadInboxReadState(10)
+  assert.equal(getEffectiveConvUnread(conv1, 10, reloaded), 0)
+  assert.equal(getEffectiveConvUnread(conv2, 10, reloaded), 0)
+  assert.equal(reloaded.commentsLastRead, 3000)
+  assert.equal(reloaded.atLastRead, 4000)
+})
+
+test('lyricUncensor detects masked lines and restores them cleanly with offset alignment', async () => {
+  const { isMaskedLyricLine, hasMaskedLyrics, mergeUncensoredLyrics } =
+    await server.ssrLoadModule('/src/core/lyricUncensor.ts')
+
+  assert.equal(isMaskedLyricLine('I do not give a f***'), true)
+  assert.equal(isMaskedLyricLine('f*ck that noise'), true)
+  assert.equal(isMaskedLyricLine('别**说话'), true)
+  assert.equal(isMaskedLyricLine('你＊＊＊真好'), true)
+  assert.equal(isMaskedLyricLine('***'), false)
+  assert.equal(isMaskedLyricLine('* * *'), false)
+  assert.equal(isMaskedLyricLine('Normal lyric line'), false)
+  assert.equal(isMaskedLyricLine('Footnote*'), false)
+
+  const original = [
+    { time: 10, text: 'We stay up all night' },
+    { time: 14, text: 'Running through the city lights' },
+    {
+      time: 18,
+      text: 'I do not give a f***',
+      translation: '我才不在乎',
+      romaji: 'test',
+      words: [{ start: 18, duration: 1, text: 'f***' }],
+    },
+    { time: 22, text: '别**说话', translation: '别瞎说' },
+  ]
+  assert.equal(hasMaskedLyrics(original), true)
+
+  const external = [
+    { time: 11.2, text: 'We stay up all night' },
+    { time: 15.2, text: 'Running through the city lights' },
+    { time: 19.2, text: 'I do not give a fuck' },
+    { time: 23.2, text: '别他妈说话' },
+    { time: 40, text: 'Unrelated line' },
+  ]
+
+  const merged = mergeUncensoredLyrics(original, external)
+  assert.equal(merged.restoredCount, 2)
+  assert.equal(merged.lyrics[0].text, 'We stay up all night')
+  assert.equal(merged.lyrics[2].text, 'I do not give a fuck')
+  assert.equal(merged.lyrics[2].translation, '我才不在乎')
+  assert.equal(merged.lyrics[2].romaji, 'test')
+  assert.equal(merged.lyrics[2].words, undefined)
+  assert.equal(merged.lyrics[3].text, '别他妈说话')
+  assert.equal(merged.lyrics[3].translation, '别瞎说')
+  assert.equal(hasMaskedLyrics(merged.lyrics), false)
+
+  const badExt = [{ time: 18, text: 'Completely different song lyric here' }]
+  const untouched = mergeUncensoredLyrics(original, badExt)
+  assert.equal(untouched.restoredCount, 0)
+  assert.equal(untouched.lyrics[2].text, 'I do not give a f***')
 })

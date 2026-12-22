@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getSongArtists, getSongCover } from '../api/netease'
-import { findActiveLyricIndex } from '../core/lyricParser'
-import { convertLyricText, useTraditionalConverter } from '../core/lyricScript'
+import { findActiveLyricIndex, normalizeLyricSpaces } from '../core/lyricParser'
+import { convertLyricText, convertLyricWords, useTraditionalConverter } from '../core/lyricScript'
 import { usePlayerStore } from '../store/playerStore'
 import { useAudioPrefsStore } from '../store/audioPrefsStore'
 import { showToastMessage } from '../store/toastStore'
@@ -31,10 +31,32 @@ export function useDesktopIntegration() {
   useEffect(() => {
     const send = window.electronAPI?.updateDesktopLyric
     if (!desktopLyricOpen || !send) return
-    let last: { text: string; translation: string; isPlaying: boolean } | undefined
+    let last:
+      | {
+          lineKey: string
+          text: string
+          translation: string
+          isPlaying: boolean
+          playbackRate: number
+          hasWords: boolean
+          baseTime: number
+          basePerf: number
+          syncSeq: number
+        }
+      | undefined
     const sync = (state: ReturnType<typeof usePlayerStore.getState>) => {
-      const { currentSong, lyrics, currentTime, lyricOffsetSec, isPlaying, traditionalLyrics } = state
-      const line = lyrics[findActiveLyricIndex(lyrics, currentTime + lyricOffsetSec)]
+      const {
+        currentSong,
+        lyrics,
+        currentTime,
+        lyricOffsetSec,
+        isPlaying,
+        playbackRate,
+        traditionalLyrics,
+      } = state
+      const adjTime = currentTime + lyricOffsetSec
+      const activeIdx = findActiveLyricIndex(lyrics, adjTime)
+      const line = lyrics[activeIdx]
       const text = line?.text
         ? convertLyricText(line.text, traditionalLyrics, tradConverter)
         : currentSong?.name || 'cTunes · 桌面歌词'
@@ -43,13 +65,60 @@ export function useDesktopIntegration() {
         : currentSong
           ? getSongArtists(currentSong)
           : ''
-      if (last?.text === text && last.translation === translation && last.isPlaying === isPlaying) return
-      last = { text, translation, isPlaying }
-      send(last)
+      const lineWords = line?.words?.length
+        ? convertLyricWords(line.words, line.text, traditionalLyrics, tradConverter)
+        : null
+      const words = lineWords
+        ? line!.words!.map((w, wi) => ({
+            start: w.start,
+            duration: w.duration > 0 ? w.duration : 0.01,
+            text: normalizeLyricSpaces(lineWords[wi] ?? ''),
+          }))
+        : []
+      const hasWords = words.length > 0
+      const lineKey = `${currentSong?.id ?? 0}:${activeIdx}:${hasWords ? 'w' : 'l'}:${text}:${translation}`
+      const effectiveRate = isWasapi ? 1 : playbackRate
+      const now = performance.now()
+      const expectedTime = last
+        ? last.isPlaying
+          ? last.baseTime + ((now - last.basePerf) / 1000) * last.playbackRate
+          : last.baseTime
+        : adjTime
+      const driftThreshold = isPlaying ? 0.18 : 0.05
+      const needsSync =
+        !last ||
+        last.lineKey !== lineKey ||
+        last.isPlaying !== isPlaying ||
+        last.playbackRate !== effectiveRate ||
+        (hasWords && Math.abs(adjTime - expectedTime) > driftThreshold)
+      if (!needsSync) return
+
+      const syncSeq = (last?.syncSeq ?? 0) + 1
+      last = {
+        lineKey,
+        text,
+        translation,
+        isPlaying,
+        playbackRate: effectiveRate,
+        hasWords,
+        baseTime: adjTime,
+        basePerf: now,
+        syncSeq,
+      }
+      send({
+        text,
+        translation,
+        isPlaying,
+        words,
+        playbackTime: adjTime,
+        playbackRate: effectiveRate,
+        lineKey,
+        syncSeq,
+      })
     }
     sync(usePlayerStore.getState())
     return usePlayerStore.subscribe(sync)
-  }, [desktopLyricOpen, tradConverter])
+  }, [desktopLyricOpen, tradConverter, isWasapi])
 
   useEffect(() => {
     const offCmd = window.electronAPI?.onPlayerCommand?.((cmd) => {

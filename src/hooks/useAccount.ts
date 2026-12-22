@@ -12,10 +12,12 @@ import {
   getUserPlaylists,
   logoutAccount,
   markSignedInToday,
+  markVinylSignedInToday,
   removeFollowerUser,
   saveCurrentAccount,
   switchSavedAccount,
   toggleFollowUser,
+  vinylCheckin,
   type DynamicEventItem,
   type PlaylistSummary,
   type RecentPlayItem,
@@ -46,6 +48,8 @@ export function useAccount(view: ViewMode, runLoader: ViewLoader) {
   const [recordSongs, setRecordSongs] = useState<Song[]>([])
   const [showLogin, setShowLogin] = useState(false)
   const [showProfileSettings, setShowProfileSettings] = useState(false)
+  const [showLevelModal, setShowLevelModal] = useState(false)
+  const [showVinylCard, setShowVinylCard] = useState(false)
   const [profileTabTarget, setProfileTabTarget] = useState<{ tab: ProfileSubTab; nonce: number }>({
     tab: 'overview',
     nonce: 0,
@@ -53,6 +57,10 @@ export function useAccount(view: ViewMode, runLoader: ViewLoader) {
   const openLogin = useCallback(() => setShowLogin(true), [])
   const openProfileSettings = useCallback(() => setShowProfileSettings(true), [])
   const closeProfileSettings = useCallback(() => setShowProfileSettings(false), [])
+  const openLevelModal = useCallback(() => setShowLevelModal(true), [])
+  const closeLevelModal = useCallback(() => setShowLevelModal(false), [])
+  const openVinylCard = useCallback(() => setShowVinylCard(true), [])
+  const closeVinylCard = useCallback(() => setShowVinylCard(false), [])
   const { likedIds, replaceLikes, handleToggleLike } = useSongLikes(user?.userId, openLogin)
   const { cloudRecentSongs, syncCloudRecent, applyCloudRecent, clearCloudRecent } = useRecentSync(
     user?.userId,
@@ -343,7 +351,7 @@ export function useAccount(view: ViewMode, runLoader: ViewLoader) {
     try {
       const res = await dailySignin()
       showToastMessage(res.message)
-      if (res.ok || res.alreadySigned) {
+      if (res.ok) {
         markSignedInToday(user.userId)
         return true
       }
@@ -354,6 +362,30 @@ export function useAccount(view: ViewMode, runLoader: ViewLoader) {
         setShowLogin(true)
       } else {
         showToastMessage(err instanceof Error ? err.message : '签到失败')
+      }
+      return false
+    }
+  }, [user])
+
+  const handleVinylCheckin = useCallback(async (): Promise<boolean> => {
+    if (!user) {
+      setShowLogin(true)
+      return false
+    }
+    try {
+      const res = await vinylCheckin()
+      showToastMessage(res.message)
+      if (res.ok || res.alreadySigned) {
+        markVinylSignedInToday(user.userId)
+        return true
+      }
+      return false
+    } catch (err) {
+      if (err instanceof Error && err.message === 'NEED_LOGIN') {
+        showToastMessage('登录已过期，请重新登录')
+        setShowLogin(true)
+      } else {
+        showToastMessage(err instanceof Error ? err.message : '黑胶乐签打卡失败')
       }
       return false
     }
@@ -407,11 +439,13 @@ export function useAccount(view: ViewMode, runLoader: ViewLoader) {
   return {
     user, userDetail, userPlaylists, refreshPlaylists, showLogin, openLogin,
     closeLogin: () => setShowLogin(false), showProfileSettings, openProfileSettings,
-    closeProfileSettings, applyProfileUpdate, profileTabTarget,
+    closeProfileSettings, showLevelModal, openLevelModal, closeLevelModal,
+    showVinylCard, openVinylCard, closeVinylCard,
+    applyProfileUpdate, profileTabTarget,
     loadUserSession, logout, switchAccount,
     likedIds, handleToggleLike, follows, followingEvents, loadFollowing,
     openProfile, otherUserProfile, openUserProfile, handleToggleFollowUser, handleRemoveFollower,
-    handleDailySignin, recordType, recordSongs, handleSelectRecordTab,
+    handleDailySignin, handleVinylCheckin, recordType, recordSongs, handleSelectRecordTab,
     displayedRecent, profileRecent, profileHasRealTimestamps,
   }
 }

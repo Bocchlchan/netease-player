@@ -10,7 +10,9 @@ import {
   type Song,
   type UserProfile,
 } from '../api/netease'
+import { useAnimatedPresence } from '../hooks/useAnimatedPresence'
 import { showToastMessage } from '../store/toastStore'
+import { SmoothHeight } from './SmoothHeight'
 import { SmoothImage } from './SmoothImage'
 
 export function AddToPlaylistModal({
@@ -32,6 +34,11 @@ export function AddToPlaylistModal({
   const [creating, setCreating] = useState(false)
   const [newName, setNewName] = useState('')
   const [showCreate, setShowCreate] = useState(false)
+  const hasSongs = Boolean(songs && songs.length > 0)
+  const [cachedSongs, setCachedSongs] = useState<Song[] | null>(songs)
+  if (hasSongs && songs !== cachedSongs) setCachedSongs(songs)
+  const { rendered, closing } = useAnimatedPresence(hasSongs, 170)
+  const activeSongs = hasSongs ? songs : cachedSongs
 
   useEffect(() => {
     if (!songs) return
@@ -42,7 +49,7 @@ export function AddToPlaylistModal({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [songs, onClose])
 
-  if (!songs || songs.length === 0) return null
+  if (!rendered || !activeSongs || activeSongs.length === 0) return null
 
   const ownedPlaylists = user
     ? userPlaylists.filter(
@@ -50,7 +57,7 @@ export function AddToPlaylistModal({
       )
     : []
 
-  const validIds = songs.map((s) => s.id).filter((id) => id > 0)
+  const validIds = activeSongs.map((s) => s.id).filter((id) => id > 0)
 
   const handleAdd = async (playlist: PlaylistSummary) => {
     if (busyId !== null) return
@@ -119,16 +126,20 @@ export function AddToPlaylistModal({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-[80] bg-black/55 backdrop-blur-sm flex items-center justify-center p-4"
+      className={`fixed inset-0 z-[80] bg-black/55 backdrop-blur-sm flex items-center justify-center p-4 ${
+        closing ? 'am-modal-backdrop-exit' : 'am-modal-backdrop'
+      }`}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[420px] rounded-2xl bg-[var(--am-bg-modal)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] overflow-hidden am-popover-enter"
+        className={`w-full max-w-[420px] rounded-2xl bg-[var(--am-bg-modal)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] overflow-hidden ${
+          closing ? 'am-modal-card-exit' : 'am-modal-card'
+        }`}
       >
         <div className="px-5 py-3.5 border-b border-[var(--am-border-subtle)] flex items-center justify-between">
           <div className="flex items-center gap-2 text-sm font-semibold text-[var(--am-text-primary)]">
             <ListPlus className="w-4 h-4 text-[var(--am-accent)]" />
-            <span>收藏到歌单（{songs.length} 首）</span>
+            <span>收藏到歌单（{activeSongs.length} 首）</span>
           </div>
           <button
             type="button"
@@ -139,7 +150,8 @@ export function AddToPlaylistModal({
           </button>
         </div>
 
-        <div className="px-3 pt-3 pb-6 space-y-2 max-h-[62vh] overflow-y-auto no-scrollbar am-fade-y-tight">
+        <SmoothHeight duration={240}>
+          <div className="px-3 pt-3 pb-6 space-y-2 max-h-[62vh] overflow-y-auto no-scrollbar am-fade-y-tight">
           {showCreate ? (
             <form
               onSubmit={(e) => void handleQuickCreate(e)}
@@ -214,7 +226,8 @@ export function AddToPlaylistModal({
               </button>
             ))
           )}
-        </div>
+          </div>
+        </SmoothHeight>
       </div>
     </div>
   )
@@ -238,6 +251,13 @@ export function PlaylistEditorModal({
   const [tagsText, setTagsText] = useState('')
   const [privacy, setPrivacy] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [cachedMode, setCachedMode] = useState(mode)
+  const [cachedPlaylist, setCachedPlaylist] = useState(playlist)
+  if (mode && mode !== cachedMode) setCachedMode(mode)
+  if (mode && playlist !== cachedPlaylist) setCachedPlaylist(playlist)
+  const { rendered, closing } = useAnimatedPresence(Boolean(mode), 170)
+  const activeMode = mode ?? cachedMode
+  const activePlaylist = mode ? playlist : cachedPlaylist
 
   useEffect(() => {
     if (!mode) return
@@ -248,11 +268,11 @@ export function PlaylistEditorModal({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [mode, onClose])
 
-  if (!mode) return null
+  if (!rendered || !activeMode) return null
 
-  const initialName = mode === 'edit' ? (playlist?.name ?? '') : ''
-  const initialDesc = mode === 'edit' ? (playlist?.description ?? '') : ''
-  const initialTags = mode === 'edit' ? (playlist?.tags ?? []).join(' ') : ''
+  const initialName = activeMode === 'edit' ? (activePlaylist?.name ?? '') : ''
+  const initialDesc = activeMode === 'edit' ? (activePlaylist?.description ?? '') : ''
+  const initialTags = activeMode === 'edit' ? (activePlaylist?.tags ?? []).join(' ') : ''
   const currentName = name || initialName
   const currentDesc = desc || initialDesc
   const currentTags = tagsText || initialTags
@@ -268,26 +288,26 @@ export function PlaylistEditorModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (submitting) return
-    const finalName = (mode === 'edit' ? (name === '' ? initialName : name) : name).trim()
+    const finalName = (activeMode === 'edit' ? (name === '' ? initialName : name) : name).trim()
     if (!finalName) {
       showToastMessage('请输入歌单名称')
       return
     }
     setSubmitting(true)
     try {
-      if (mode === 'create') {
+      if (activeMode === 'create') {
         await createPlaylist(finalName, privacy)
         showToastMessage(`已新建歌单《${finalName}》`)
         onSaved()
         handleClose()
-      } else if (playlist) {
+      } else if (activePlaylist) {
         const finalDesc = (desc === '' ? initialDesc : desc).trim()
         const finalTags = (tagsText === '' ? initialTags : tagsText)
           .split(/[\s,，;；]+/)
           .map((t) => t.trim())
           .filter(Boolean)
           .slice(0, 3)
-        await updatePlaylistMeta(playlist.id, finalName, finalDesc, finalTags)
+        await updatePlaylistMeta(activePlaylist.id, finalName, finalDesc, finalTags)
         showToastMessage('歌单信息已更新')
         onSaved({ name: finalName, description: finalDesc, tags: finalTags })
         handleClose()
@@ -307,20 +327,24 @@ export function PlaylistEditorModal({
   return (
     <div
       onClick={handleClose}
-      className="fixed inset-0 z-[80] bg-black/55 backdrop-blur-sm flex items-center justify-center p-4"
+      className={`fixed inset-0 z-[80] bg-black/55 backdrop-blur-sm flex items-center justify-center p-4 ${
+        closing ? 'am-modal-backdrop-exit' : 'am-modal-backdrop'
+      }`}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[430px] rounded-2xl bg-[var(--am-bg-modal)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] overflow-hidden am-popover-enter"
+        className={`w-full max-w-[430px] rounded-2xl bg-[var(--am-bg-modal)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] overflow-hidden ${
+          closing ? 'am-modal-card-exit' : 'am-modal-card'
+        }`}
       >
         <div className="px-5 py-3.5 border-b border-[var(--am-border-subtle)] flex items-center justify-between">
           <div className="flex items-center gap-2 text-sm font-semibold text-[var(--am-text-primary)]">
-            {mode === 'create' ? (
+            {activeMode === 'create' ? (
               <FolderPlus className="w-4 h-4 text-[var(--am-accent)]" />
             ) : (
               <Pencil className="w-4 h-4 text-[var(--am-accent)]" />
             )}
-            <span>{mode === 'create' ? '新建歌单' : '编辑歌单信息'}</span>
+            <span>{activeMode === 'create' ? '新建歌单' : '编辑歌单信息'}</span>
           </div>
           <button
             type="button"
@@ -336,7 +360,7 @@ export function PlaylistEditorModal({
             <label className="text-xs font-medium text-[var(--am-text-muted)]">歌单名称</label>
             <input
               type="text"
-              value={mode === 'edit' ? currentName : name}
+              value={activeMode === 'edit' ? currentName : name}
               onChange={(e) => setName(e.target.value)}
               placeholder="请输入歌单标题..."
               maxLength={40}
@@ -345,7 +369,7 @@ export function PlaylistEditorModal({
             />
           </div>
 
-          {mode === 'create' ? (
+          {activeMode === 'create' ? (
             <label className="flex items-center gap-2 text-xs text-[var(--am-text-secondary)] cursor-pointer">
               <input
                 type="checkbox"
@@ -397,7 +421,7 @@ export function PlaylistEditorModal({
               disabled={submitting}
               className="h-8 px-4 rounded-lg bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] cursor-pointer disabled:opacity-60"
             >
-              {submitting ? '保存中...' : mode === 'create' ? '创建' : '保存修改'}
+              {submitting ? '保存中...' : activeMode === 'create' ? '创建' : '保存修改'}
             </button>
           </div>
         </form>

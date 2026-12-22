@@ -9,7 +9,9 @@ import {
   type PlaylistSummary,
   type Song,
 } from '../api/netease'
+import { SmoothHeight } from './SmoothHeight'
 import { SmoothImage } from './SmoothImage'
+import { useAnimatedPresence } from '../hooks/useAnimatedPresence'
 
 export function SimilarModal({
   song,
@@ -25,6 +27,10 @@ export function SimilarModal({
   const [songs, setSongs] = useState<Song[]>([])
   const [playlists, setPlaylists] = useState<PlaylistSummary[]>([])
   const [loading, setLoading] = useState(false)
+  const [cachedSong, setCachedSong] = useState(song)
+  if (song && song !== cachedSong) setCachedSong(song)
+  const { rendered, closing } = useAnimatedPresence(Boolean(song), 170)
+  const activeSong = song ?? cachedSong
 
   const songId = song?.id ?? null
 
@@ -59,22 +65,26 @@ export function SimilarModal({
     }
   }, [songId])
 
-  if (!song) return null
+  if (!rendered || !activeSong) return null
 
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-[80] bg-black/55 backdrop-blur-sm flex items-center justify-center p-4"
+      className={`fixed inset-0 z-[80] bg-black/55 backdrop-blur-sm flex items-center justify-center p-4 ${
+        closing ? 'am-modal-backdrop-exit' : 'am-modal-backdrop'
+      }`}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[540px] max-h-[78vh] rounded-2xl bg-[var(--am-bg-modal)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] flex flex-col overflow-hidden am-popover-enter"
+        className={`w-full max-w-[540px] max-h-[78vh] rounded-2xl bg-[var(--am-bg-modal)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] flex flex-col overflow-hidden ${
+          closing ? 'am-modal-card-exit' : 'am-modal-card'
+        }`}
       >
         <div className="px-5 py-3.5 border-b border-[var(--am-border-subtle)] flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <Sparkles className="w-4 h-4 text-[var(--am-accent)] shrink-0" />
             <span className="text-sm font-semibold text-[var(--am-text-primary)] truncate">
-              与《{song.name}》相似的推荐
+              与《{activeSong.name}》相似的推荐
             </span>
           </div>
           <button
@@ -86,7 +96,8 @@ export function SimilarModal({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto no-scrollbar px-5 pt-4 pb-7 space-y-6 am-fade-y-tight">
+        <SmoothHeight duration={260}>
+          <div className="max-h-[calc(78vh-54px)] overflow-y-auto no-scrollbar px-5 pt-4 pb-7 space-y-6 am-fade-y-tight">
           {loading ? (
             <div className="py-12 text-center text-xs text-[var(--am-text-muted)]">正在寻找相似歌曲...</div>
           ) : (
@@ -163,7 +174,8 @@ export function SimilarModal({
               )}
             </>
           )}
-        </div>
+          </div>
+        </SmoothHeight>
       </div>
     </div>
   )

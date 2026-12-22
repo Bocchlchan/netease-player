@@ -24,7 +24,9 @@ import {
   type SongMemoryStats,
   type UserProfile,
 } from '../api/netease'
+import { SmoothHeight } from './SmoothHeight'
 import { SmoothImage } from './SmoothImage'
+import { useAnimatedPresence } from '../hooks/useAnimatedPresence'
 
 function formatDurationMinutes(minutes: number): string {
   if (minutes < 60) return `${minutes} 分钟`
@@ -63,6 +65,10 @@ export function SongMemoryModal({
   const songId = song?.id ?? 0
   const songDurationMs = song ? getSongDurationMs(song) : 0
   const userId = user?.userId ?? null
+  const [cachedSong, setCachedSong] = useState(song)
+  if (song && song !== cachedSong) setCachedSong(song)
+  const { rendered, closing } = useAnimatedPresence(Boolean(song), 170)
+  const activeSong = song ?? cachedSong
 
   const [fetchedKey, setFetchedKey] = useState('')
   const [stats, setStats] = useState<SongMemoryStats | null>(null)
@@ -116,15 +122,15 @@ export function SongMemoryModal({
     }
   }, [requestKey, songId, songDurationMs, userId, reloadNonce])
 
-  if (!song) return null
+  if (!rendered || !activeSong) return null
 
   const loading = Boolean(requestKey) && fetchedKey !== requestKey
   const activeStats = requestKey && fetchedKey === requestKey ? stats : null
   const activeError = requestKey && fetchedKey === requestKey ? error : null
 
-  const cover = getSongCover(song, '120y120') || fallbackCover || ''
-  const artistsText = getSongArtists(song)
-  const albumName = song.al?.name ?? song.album?.name ?? ''
+  const cover = getSongCover(activeSong, '120y120') || fallbackCover || ''
+  const artistsText = getSongArtists(activeSong)
+  const albumName = activeSong.al?.name ?? activeSong.album?.name ?? ''
   const recentText = formatRecentDateTime(recentPlayTime)
 
   const durationMinutes =
@@ -150,11 +156,15 @@ export function SongMemoryModal({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-[80] bg-black/55 backdrop-blur-sm flex items-center justify-center p-4"
+      className={`fixed inset-0 z-[80] bg-black/55 backdrop-blur-sm flex items-center justify-center p-4 ${
+        closing ? 'am-modal-backdrop-exit' : 'am-modal-backdrop'
+      }`}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[520px] max-h-[82vh] rounded-2xl bg-[var(--am-bg-modal)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] flex flex-col overflow-hidden am-popover-enter"
+        className={`w-full max-w-[520px] max-h-[82vh] rounded-2xl bg-[var(--am-bg-modal)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] flex flex-col overflow-hidden ${
+          closing ? 'am-modal-card-exit' : 'am-modal-card'
+        }`}
       >
         <div className="px-5 py-3.5 border-b border-[var(--am-border-subtle)] flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2 min-w-0">
@@ -185,24 +195,25 @@ export function SongMemoryModal({
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto no-scrollbar px-5 pt-4 pb-7 space-y-5 am-fade-y-tight">
-          <div className="flex items-center gap-3.5 p-3 rounded-xl bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)]">
-            {cover ? (
-              <SmoothImage
-                src={cover}
-                alt={song.name}
-                wrapperClassName="w-12 h-12 rounded-lg ring-1 ring-[var(--am-border)] shrink-0"
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <div className="w-12 h-12 rounded-lg bg-[var(--am-bg-card)] border border-[var(--am-border)] flex items-center justify-center text-[var(--am-text-muted)] shrink-0">
-                <Disc3 className="w-5 h-5" />
-              </div>
-            )}
-            <div className="min-w-0 flex-1">
-              <div className="text-[14px] font-semibold text-[var(--am-text-primary)] truncate">
-                {song.name}
-              </div>
+        <SmoothHeight duration={260}>
+          <div className="max-h-[calc(82vh-54px)] overflow-y-auto no-scrollbar px-5 pt-4 pb-7 space-y-5 am-fade-y-tight">
+            <div className="flex items-center gap-3.5 p-3 rounded-xl bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)]">
+              {cover ? (
+                <SmoothImage
+                  src={cover}
+                  alt={activeSong.name}
+                  wrapperClassName="w-12 h-12 rounded-lg ring-1 ring-[var(--am-border)] shrink-0"
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <div className="w-12 h-12 rounded-lg bg-[var(--am-bg-card)] border border-[var(--am-border)] flex items-center justify-center text-[var(--am-text-muted)] shrink-0">
+                  <Disc3 className="w-5 h-5" />
+                </div>
+              )}
+              <div className="min-w-0 flex-1">
+                <div className="text-[14px] font-semibold text-[var(--am-text-primary)] truncate">
+                  {activeSong.name}
+                </div>
               <div className="text-xs text-[var(--am-text-muted)] truncate mt-0.5">
                 {artistsText}
                 {albumName ? ` · ${albumName}` : ''}
@@ -236,7 +247,7 @@ export function SongMemoryModal({
                 登录后查看你的专属听歌记忆
               </p>
               <p className="text-xs text-[var(--am-text-muted)]">
-                登录网易云音乐账号即可回溯第一次听《{song.name}》的时间与累计播放记录
+                登录网易云音乐账号即可回溯第一次听《{activeSong.name}》的时间与累计播放记录
               </p>
               <button
                 type="button"
@@ -252,7 +263,7 @@ export function SongMemoryModal({
             </div>
           ) : loading ? (
             <div className="py-12 text-center text-xs text-[var(--am-text-muted)]">
-              正在获取《{song.name}》的回忆坐标...
+              正在获取《{activeSong.name}》的回忆坐标...
             </div>
           ) : activeError ? (
             <div className="rounded-2xl bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)] p-6 text-center space-y-3">
@@ -308,7 +319,7 @@ export function SongMemoryModal({
               ) : (
                 <div className="rounded-2xl bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)] p-5 text-center space-y-1.5">
                   <p className="text-sm font-medium text-[var(--am-text-primary)]">
-                    暂未生成《{song.name}》的初次听歌坐标
+                    暂未生成《{activeSong.name}》的初次听歌坐标
                   </p>
                   <p className="text-xs text-[var(--am-text-muted)]">
                     你可能还未完整收听过这首歌，或初次收听记录将在次日更新
@@ -477,7 +488,8 @@ export function SongMemoryModal({
               )}
             </>
           )}
-        </div>
+          </div>
+        </SmoothHeight>
       </div>
     </div>
   )

@@ -7,6 +7,7 @@ import {
   Music2,
 } from 'lucide-react'
 import { normalizeImgUrl, type UserDetailInfo, type UserProfile } from '../api/netease'
+import { useAnimatedPresence } from '../hooks/useAnimatedPresence'
 import type { ViewMode } from '../types/view'
 import { AccountPopover, type ProfileSubTab } from './AccountPopover'
 import { SmoothImage } from './SmoothImage'
@@ -22,8 +23,11 @@ interface TopNavBarProps {
   onForward: () => void
   onNavigate: (target: ViewMode) => void
   onOpenProfile: (tab?: ProfileSubTab) => void
+  onOpenLevel: () => void
+  onOpenVinylCard: () => void
   onOpenProfileSettings: () => void
   onDailySignin: () => Promise<boolean>
+  onVinylCheckin: () => Promise<boolean>
   onOpenLikedPlaylist: () => void
   onToggleSettings: () => void
   onOpenLogin: () => void
@@ -42,8 +46,11 @@ export function TopNavBar({
   onForward,
   onNavigate,
   onOpenProfile,
+  onOpenLevel,
+  onOpenVinylCard,
   onOpenProfileSettings,
   onDailySignin,
+  onVinylCheckin,
   onOpenLikedPlaylist,
   onToggleSettings,
   onOpenLogin,
@@ -51,6 +58,8 @@ export function TopNavBar({
   onLogout,
 }: TopNavBarProps) {
   const [openMenu, setOpenMenu] = useState<'account' | 'media' | null>(null)
+  const mediaMenu = useAnimatedPresence(openMenu === 'media', 160)
+  const accountMenu = useAnimatedPresence(openMenu === 'account' && Boolean(user), 160)
 
   useEffect(() => {
     if (!openMenu) return
@@ -105,8 +114,12 @@ export function TopNavBar({
             <span>{mediaLabel}</span>
             <ChevronDown className="w-3 h-3 text-[var(--am-text-muted)] ml-1" />
           </button>
-          {openMenu === 'media' && (
-            <div className="am-popover-enter origin-top-left overflow-y-auto max-h-[calc(100cqh-var(--am-player-height)-3rem)] absolute left-0 top-7 w-40 rounded-lg bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] p-1 z-50">
+          {mediaMenu.rendered && (
+            <div
+              className={`${
+                mediaMenu.closing ? 'am-popover-exit' : 'am-popover-enter'
+              } origin-top-left overflow-y-auto max-h-[calc(100cqh-var(--am-player-height)-3rem)] absolute left-0 top-7 w-40 rounded-lg bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] p-1 z-50`}
+            >
               <button
                 onClick={() => {
                   setOpenMenu(null)
@@ -255,15 +268,19 @@ export function TopNavBar({
               <span className="am-account-name max-w-[84px] truncate">{user.nickname}</span>
               <ChevronDown className="w-3 h-3 text-[var(--am-text-muted)]" />
             </button>
-            {openMenu === 'account' && (
+            {accountMenu.rendered && (
               <AccountPopover
                 user={user}
                 userDetail={userDetail}
+                closing={accountMenu.closing}
                 onClose={() => setOpenMenu(null)}
                 onOpenProfile={onOpenProfile}
+                onOpenLevel={onOpenLevel}
+                onOpenVinylCard={onOpenVinylCard}
                 onOpenInbox={() => onNavigate('inbox')}
                 onOpenProfileSettings={onOpenProfileSettings}
                 onDailySignin={onDailySignin}
+                onVinylCheckin={onVinylCheckin}
                 onOpenLogin={onOpenLogin}
                 onSwitchAccount={onSwitchAccount}
                 onLogout={onLogout}

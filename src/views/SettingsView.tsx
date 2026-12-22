@@ -33,6 +33,7 @@ import { SegmentedTabs } from '../components/SegmentedTabs'
 import { FontSettings } from '../components/FontSettings'
 import { EqualizerSettings } from '../components/EqualizerSettings'
 import { useAppearanceStore } from '../store/appearanceStore'
+import { useAnimatedPresence } from '../hooks/useAnimatedPresence'
 import { useAudioPrefsStore, useHifiOutput } from '../store/audioPrefsStore'
 import { FX_ENGINE_LIST, FX_GROUPS, useLyricFxStore } from '../store/lyricFxStore'
 import { THEME_PRESETS, getThemeLabel } from '../core/themes'
@@ -46,6 +47,14 @@ const AUTHOR_NAME = 'Bocchichan'
 const GITHUB_HANDLE = '@Bocchlchan'
 const GITHUB_REPO_URL = 'https://github.com/Bocchlchan/netease-player'
 const APP_VERSION = pkg.version
+const DESKTOP_LYRIC_COLORS = [
+  { hex: '#ffffff', label: '纯白' },
+  { hex: '#ffd166', label: '暖黄' },
+  { hex: '#ff758f', label: '樱粉' },
+  { hex: '#72efdd', label: '薄荷' },
+  { hex: '#8ecae6', label: '冰蓝' },
+  { hex: '#a7f3d0', label: '青柠' },
+] as const
 
 function formatVersion(raw: string): string {
   return `v${raw.trim().replace(/^[vV]+/, '')}`
@@ -147,6 +156,7 @@ function QualitySelect({
   onChange: (q: AudioQualityLevel, label: string) => void
 }) {
   const [open, setOpen] = useState(false)
+  const menu = useAnimatedPresence(open, 160)
   const wrapRef = useRef<HTMLDivElement | null>(null)
   const activeOption = QUALITY_OPTIONS.find((q) => q.value === value) ?? QUALITY_OPTIONS[2]
 
@@ -183,8 +193,12 @@ function QualitySelect({
         />
       </button>
 
-      {open && (
-        <div className="absolute right-0 top-full mt-1.5 z-40 w-52 p-1 rounded-xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] am-popover-enter">
+      {menu.rendered && (
+        <div
+          className={`absolute right-0 top-full mt-1.5 z-40 w-52 p-1 rounded-xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] ${
+            menu.closing ? 'am-popover-exit' : 'am-popover-enter'
+          }`}
+        >
           {QUALITY_OPTIONS.map((opt) => {
             const selected = opt.value === value
             return (
@@ -231,6 +245,7 @@ function AudioOutputSelect({
   onChange: (deviceId: string, label: string) => void
 }) {
   const [open, setOpen] = useState(false)
+  const menu = useAnimatedPresence(open, 160)
   const wrapRef = useRef<HTMLDivElement | null>(null)
   const realOptions = devices
     .filter((d) => d.deviceId && d.deviceId !== 'default')
@@ -278,29 +293,39 @@ function AudioOutputSelect({
         />
       </button>
 
-      {open && (
-        <div className="absolute right-0 top-full mt-1.5 z-40 w-64 max-h-60 overflow-y-auto p-1 rounded-xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] am-popover-enter">
-          {options.map((opt) => {
-            const selected = opt.id === activeOption.id
-            return (
-              <button
-                key={opt.id || 'default'}
-                type="button"
-                onClick={() => {
-                  onChange(opt.id, opt.label)
-                  setOpen(false)
-                }}
-                className={`w-full px-2.5 py-1.5 rounded-lg flex items-center justify-between gap-2 text-xs text-left cursor-pointer transition ${
-                  selected
-                    ? 'bg-[var(--am-seg-track)] text-[var(--am-text-primary)] font-semibold'
-                    : 'text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
-                }`}
-              >
-                <span className="truncate">{opt.label}</span>
-                {selected && <Check className="w-3.5 h-3.5 text-[var(--am-accent)] shrink-0" />}
-              </button>
-            )
-          })}
+      {menu.rendered && (
+        <div
+          className={`absolute right-0 top-full mt-1.5 z-40 w-64 max-h-60 flex flex-col overflow-hidden rounded-xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] ${
+            menu.closing ? 'am-popover-exit' : 'am-popover-enter'
+          }`}
+        >
+          <div
+            className={`min-h-0 flex-1 overflow-y-auto my-1.5 mr-1 pl-1 pr-0.5 ${
+              options.length > 6 ? 'pt-3 pb-5 am-fade-y-tight' : ''
+            }`}
+          >
+            {options.map((opt) => {
+              const selected = opt.id === activeOption.id
+              return (
+                <button
+                  key={opt.id || 'default'}
+                  type="button"
+                  onClick={() => {
+                    onChange(opt.id, opt.label)
+                    setOpen(false)
+                  }}
+                  className={`w-full px-2.5 py-1.5 rounded-lg flex items-center justify-between gap-2 text-xs text-left cursor-pointer transition ${
+                    selected
+                      ? 'bg-[var(--am-seg-track)] text-[var(--am-text-primary)] font-semibold'
+                      : 'text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
+                  }`}
+                >
+                  <span className="truncate">{opt.label}</span>
+                  {selected && <Check className="w-3.5 h-3.5 text-[var(--am-accent)] shrink-0" />}
+                </button>
+              )
+            })}
+          </div>
         </div>
       )}
     </div>
@@ -343,6 +368,7 @@ export function SettingsView({
   const autoScrapeLyricEnabled = usePlayerStore((s) => s.autoScrapeLyricEnabled)
   const lyricScrapeNotifyEnabled = usePlayerStore((s) => s.lyricScrapeNotifyEnabled)
   const autoTranslateLyricEnabled = usePlayerStore((s) => s.autoTranslateLyricEnabled)
+  const autoUncensorLyricEnabled = usePlayerStore((s) => s.autoUncensorLyricEnabled)
   const traditionalLyrics = usePlayerStore((s) => s.traditionalLyrics)
   const {
     setQuality,
@@ -359,6 +385,7 @@ export function SettingsView({
     setAutoScrapeLyricEnabled,
     setLyricScrapeNotifyEnabled,
     setAutoTranslateLyricEnabled,
+    setAutoUncensorLyricEnabled,
     setTraditionalLyrics,
   } = usePlayerStore.getState()
 
@@ -400,6 +427,11 @@ export function SettingsView({
     setAutoTranslateLyricEnabled(next)
     showToastMessage(next ? '已开启必应自动翻译歌词' : '已关闭自动翻译歌词')
   }
+  const onToggleAutoUncensorLyric = () => {
+    const next = !autoUncensorLyricEnabled
+    setAutoUncensorLyricEnabled(next)
+    showToastMessage(next ? '已开启歌词去码还原' : '已关闭歌词去码还原')
+  }
   const onToggleTraditionalLyrics = () => {
     const next = !traditionalLyrics
     setTraditionalLyrics(next)
@@ -407,11 +439,12 @@ export function SettingsView({
   }
 
   const ambientIntensity = useAppearanceStore((s) => s.ambientIntensity)
+  const overlayBlurEnabled = useAppearanceStore((s) => s.overlayBlurEnabled)
   const uiScaleMode = useAppearanceStore((s) => s.uiScaleMode)
   const effectiveUiScale = useAppearanceStore((s) => s.effectiveUiScale)
   const displayMetrics = useAppearanceStore((s) => s.displayMetrics)
   const setUiScaleMode = useAppearanceStore((s) => s.setUiScaleMode)
-  const { setAmbientIntensity, resetAppearance } = useAppearanceStore.getState()
+  const { setAmbientIntensity, setOverlayBlurEnabled, resetAppearance } = useAppearanceStore.getState()
   const outputDeviceId = useAudioPrefsStore((s) => s.outputDeviceId)
   const outputDeviceLabel = useAudioPrefsStore((s) => s.outputDeviceLabel)
   const outputEngine = useAudioPrefsStore((s) => s.outputEngine)
@@ -600,6 +633,33 @@ export function SettingsView({
       if (!active) return
       setDesktopConfig(cfg)
     })
+    const offLyricData = window.electronAPI.onDesktopLyricData?.((payload) => {
+      if (!active) return
+      setDesktopConfig((prev) =>
+        prev
+          ? {
+              ...prev,
+              desktopLyricStyle: {
+                ...prev.desktopLyricStyle,
+                ...(typeof payload.fontSize === 'number' ? { fontSize: payload.fontSize } : {}),
+                ...(typeof payload.colorIndex === 'number' ? { colorIndex: payload.colorIndex } : {}),
+                ...(typeof payload.showTranslation === 'boolean'
+                  ? { showTranslation: payload.showTranslation }
+                  : {}),
+                ...(typeof payload.locked === 'boolean' ? { locked: payload.locked } : {}),
+                ...(payload.fontWeight === 400 || payload.fontWeight === 700
+                  ? { fontWeight: payload.fontWeight }
+                  : {}),
+                ...(payload.strokeStyle === 'shadow' ||
+                payload.strokeStyle === 'outline' ||
+                payload.strokeStyle === 'none'
+                  ? { strokeStyle: payload.strokeStyle }
+                  : {}),
+              },
+            }
+          : prev,
+      )
+    })
     if (window.electronAPI?.getGpuStatus) {
       void window.electronAPI.getGpuStatus().then((status) => {
         if (active) setGpuStatus(status)
@@ -612,6 +672,7 @@ export function SettingsView({
     }
     return () => {
       active = false
+      offLyricData?.()
       navigator.mediaDevices?.removeEventListener?.('devicechange', syncDevices)
     }
   }, [])
@@ -644,6 +705,28 @@ export function SettingsView({
         : prev,
     )
     if (successText) showToastMessage(successText)
+  }
+
+  const toggleDesktopLyricLocked = () => {
+    if (!desktopConfig) return
+    const next = !desktopConfig.desktopLyricStyle.locked
+    if (window.electronAPI?.setDesktopLyricLocked) {
+      void window.electronAPI.setDesktopLyricLocked(next)
+    } else {
+      updateLyricStyle({ locked: next })
+    }
+    setDesktopConfig((prev) =>
+      prev
+        ? {
+            ...prev,
+            desktopLyricStyle: {
+              ...prev.desktopLyricStyle,
+              locked: next,
+            },
+          }
+        : prev,
+    )
+    showToastMessage(next ? '已锁定桌面歌词（鼠标穿透）' : '已解锁桌面歌词')
   }
 
   const handleCheckUpdate = async () => {
@@ -981,6 +1064,17 @@ export function SettingsView({
                     />
                   }
                 />
+                <SettingRow
+                  title="弹窗毛玻璃模糊"
+                  description="弹窗磨砂滤镜，关了给显卡放假"
+                  control={
+                    <Switch
+                      checked={overlayBlurEnabled}
+                      label="弹窗毛玻璃模糊"
+                      onToggle={() => setOverlayBlurEnabled(!overlayBlurEnabled)}
+                    />
+                  }
+                />
                 {resolvedTheme === 'dark' && (
                   <SettingRow
                     title="背景氛围光强度"
@@ -1015,8 +1109,8 @@ export function SettingsView({
                   title="界面缩放 (DPI)"
                   description={
                     uiScaleMode === 'auto'
-                      ? `跟随系统${displayMetrics ? `（${Math.round(displayMetrics.scaleFactor * 100)}%）` : ''} · Ctrl +/- 调整，Ctrl 0 恢复`
-                      : `在系统缩放基础上调整至 ${Math.round(effectiveUiScale * 100)}% · Ctrl 0 恢复`
+                      ? `跟系统${displayMetrics ? `（${Math.round(displayMetrics.scaleFactor * 100)}%）` : ''} · Ctrl +/- 缩放`
+                      : `当前 ${Math.round(effectiveUiScale * 100)}% · Ctrl 0 归位`
                   }
                   control={
                     <div className="flex flex-wrap items-center gap-1">
@@ -1250,6 +1344,90 @@ export function SettingsView({
                   {desktopConfig && (
                     <>
                       <SettingRow
+                        title="锁定鼠标穿透"
+                        description="防误触，顶部悬停解锁"
+                        control={
+                          <Switch
+                            checked={desktopConfig.desktopLyricStyle.locked}
+                            label="锁定鼠标穿透"
+                            onToggle={toggleDesktopLyricLocked}
+                          />
+                        }
+                      />
+                      <SettingRow
+                        title="显示歌词翻译"
+                        description="同步双语译文"
+                        control={
+                          <Switch
+                            checked={desktopConfig.desktopLyricStyle.showTranslation}
+                            label="桌面歌词显示翻译"
+                            onToggle={() =>
+                              updateLyricStyle({
+                                showTranslation: !desktopConfig.desktopLyricStyle.showTranslation,
+                              })
+                            }
+                          />
+                        }
+                      />
+                      <SettingRow
+                        title="桌面歌词字号"
+                        description={`${Math.round(desktopConfig.desktopLyricStyle.fontSize)}px`}
+                        control={
+                          <div className="flex items-center gap-2.5">
+                            <input
+                              type="range"
+                              min={18}
+                              max={44}
+                              step={2}
+                              value={Math.max(18, Math.min(44, desktopConfig.desktopLyricStyle.fontSize))}
+                              onChange={(e) => updateLyricStyle({ fontSize: Number(e.target.value) })}
+                              aria-label="桌面歌词字号"
+                              className="w-32 accent-[var(--am-accent)] cursor-pointer"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => updateLyricStyle({ fontSize: 26 }, '已恢复默认桌面歌词字号')}
+                              className="h-7 px-2.5 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-[11px] font-medium text-[var(--am-text-secondary)] am-press cursor-pointer"
+                            >
+                              重置
+                            </button>
+                          </div>
+                        }
+                      />
+                      <SettingRow
+                        title="桌面歌词配色"
+                        description={
+                          DESKTOP_LYRIC_COLORS[
+                            desktopConfig.desktopLyricStyle.colorIndex % DESKTOP_LYRIC_COLORS.length
+                          ]?.label ?? '纯白'
+                        }
+                        control={
+                          <div className="flex items-center gap-2" role="radiogroup" aria-label="桌面歌词配色">
+                            {DESKTOP_LYRIC_COLORS.map((color, idx) => {
+                              const active =
+                                desktopConfig.desktopLyricStyle.colorIndex % DESKTOP_LYRIC_COLORS.length === idx
+                              return (
+                                <button
+                                  key={color.hex}
+                                  type="button"
+                                  role="radio"
+                                  aria-checked={active}
+                                  aria-label={color.label}
+                                  title={color.label}
+                                  onClick={() => updateLyricStyle({ colorIndex: idx })}
+                                  className={`w-6 h-6 rounded-full border cursor-pointer transition-transform ${
+                                    active
+                                      ? 'scale-110 ring-2 ring-[var(--am-accent)] ring-offset-2 ring-offset-[var(--am-bg-main)] border-white/60'
+                                      : 'border-black/25 hover:scale-105'
+                                  }`}
+                                  style={{ backgroundColor: color.hex }}
+                                />
+                              )
+                            })}
+                          </div>
+                        }
+                      />
+                      <SettingRow
                         title="桌面歌词字重"
                         description="文字粗细"
                         control={
@@ -1316,6 +1494,17 @@ export function SettingsView({
                       checked={autoTranslateLyricEnabled}
                       label="自动翻译歌词"
                       onToggle={onToggleAutoTranslateLyric}
+                    />
+                  }
+                />
+                <SettingRow
+                  title="歌词去码还原"
+                  description="自动用外部词库还原 ***"
+                  control={
+                    <Switch
+                      checked={autoUncensorLyricEnabled}
+                      label="歌词去码还原"
+                      onToggle={onToggleAutoUncensorLyric}
                     />
                   }
                 />

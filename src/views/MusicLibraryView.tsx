@@ -42,6 +42,7 @@ import {
   type LibrarySongSort,
 } from '../core/libraryData'
 import type { CommentTarget } from '../components/CommentDrawer'
+import { CustomSelect } from '../components/CustomSelect'
 import { AlbumGrid, PlaylistGrid } from '../components/MediaGrids'
 import { PlaylistSkeleton, SongListSkeleton } from '../components/LoadingSkeleton'
 import type { ShareTarget } from '../components/ShareModal'
@@ -887,17 +888,19 @@ export function MusicLibraryView({
                 )}
                 {section === 'songs' && (
                   <>
-                    <select
+                    <CustomSelect<LibrarySongSort>
                       value={songSort}
-                      onChange={(e) => setSongSort(e.target.value as LibrarySongSort)}
-                      aria-label="排序方式"
-                      className="h-8 px-2.5 rounded-lg bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)] text-xs text-[var(--am-text-primary)] outline-none cursor-pointer"
-                    >
-                      <option value="default">默认排序</option>
-                      <option value="name">按歌名</option>
-                      <option value="artist">按艺人</option>
-                      <option value="album">按专辑</option>
-                    </select>
+                      ariaLabel="排序方式"
+                      className="min-w-[104px]"
+                      menuMinWidth={132}
+                      options={[
+                        { value: 'default', label: '默认排序' },
+                        { value: 'name', label: '按歌名' },
+                        { value: 'artist', label: '按艺人' },
+                        { value: 'album', label: '按专辑' },
+                      ]}
+                      onChange={setSongSort}
+                    />
                     {filteredSongs.length > 0 && (
                       <>
                         <button

@@ -11,7 +11,9 @@ import {
 } from '../api/netease'
 import { startQrLogin, type QrState } from '../core/qrLogin'
 import { showToastMessage } from '../store/toastStore'
+import { useAnimatedPresence } from '../hooks/useAnimatedPresence'
 import { SegmentedTabs } from './SegmentedTabs'
+import { SmoothHeight } from './SmoothHeight'
 
 interface LoginModalProps {
   open: boolean
@@ -34,6 +36,7 @@ export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
   const [loggingIn, setLoggingIn] = useState(false)
   const onCloseRef = useRef(onClose)
   const onSuccessRef = useRef(onSuccess)
+  const { rendered, closing } = useAnimatedPresence(open, 170)
 
   useEffect(() => {
     onCloseRef.current = onClose
@@ -94,7 +97,7 @@ export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
     })
   }, [open])
 
-  if (!open) return null
+  if (!rendered) return null
 
   const handleClose = () => {
     setCookieInput('')
@@ -191,8 +194,16 @@ export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4 am-modal-backdrop">
-      <div className="w-full max-w-sm rounded-2xl bg-[var(--am-bg-modal)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] p-6 relative text-center am-modal-card">
+    <div
+      className={`fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4 ${
+        closing ? 'am-modal-backdrop-exit' : 'am-modal-backdrop'
+      }`}
+    >
+      <div
+        className={`w-full max-w-sm rounded-2xl bg-[var(--am-bg-modal)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] p-6 relative text-center ${
+          closing ? 'am-modal-card-exit' : 'am-modal-card'
+        }`}
+      >
         <button
           aria-label="关闭登录"
           onClick={handleClose}
@@ -220,6 +231,7 @@ export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
           />
         </div>
 
+        <SmoothHeight duration={260} className="-mx-1 -mb-1" innerClassName="px-1 pb-1">
         {mode === 'qr' ? (
           <>
             <div className="mt-5 flex justify-center">
@@ -357,6 +369,7 @@ export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
             </button>
           </form>
         )}
+        </SmoothHeight>
       </div>
     </div>
   )

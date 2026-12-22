@@ -9,6 +9,9 @@ import {
   type Song,
 } from '../api/netease'
 
+import { useAnimatedPresence } from '../hooks/useAnimatedPresence'
+import { SmoothHeight } from './SmoothHeight'
+
 const SEARCH_HISTORY_KEY = 'netease_player_search_history'
 
 function loadHistory(): string[] {
@@ -55,6 +58,8 @@ export function SearchBox({
   const wrapRef = useRef<HTMLDivElement | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const hotLoadedRef = useRef(false)
+  const showResults = open && Boolean(value.trim() || history.length > 0 || hotList.length > 0)
+  const resultsMenu = useAnimatedPresence(showResults, 150)
 
   useEffect(() => {
     if (!open) return
@@ -184,8 +189,13 @@ export function SearchBox({
         )}
       </form>
 
-      {open && (value.trim() || history.length > 0 || hotList.length > 0) && (
-        <div className="am-search-results absolute right-0 top-full mt-2 w-[320px] overflow-y-auto no-scrollbar rounded-2xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] p-3 z-50 am-popover-enter">
+      {resultsMenu.rendered && (
+        <div
+          className={`am-search-results absolute right-0 top-full mt-2 w-[320px] overflow-y-auto no-scrollbar rounded-2xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] p-3 z-50 ${
+            resultsMenu.closing ? 'am-popover-exit' : 'am-popover-enter'
+          }`}
+        >
+          <SmoothHeight duration={220}>
           {value.trim().length > 0 ? (
             <div className="space-y-2.5">
               <button
@@ -373,6 +383,7 @@ export function SearchBox({
               )}
             </div>
           )}
+          </SmoothHeight>
         </div>
       )}
     </div>

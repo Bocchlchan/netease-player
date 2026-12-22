@@ -453,6 +453,11 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       set({ autoTranslateLyricEnabled: enabled })
       if (enabled) lyrics.autoTranslate()
     },
+    setAutoUncensorLyricEnabled: (enabled) => {
+      savePreference('autoUncensorLyricEnabled', enabled)
+      set({ autoUncensorLyricEnabled: enabled })
+      if (enabled) lyrics.autoUncensor()
+    },
     setTraditionalLyrics: (enabled) => {
       savePreference('traditionalLyrics', enabled)
       set({ traditionalLyrics: enabled })

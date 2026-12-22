@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from 'zustand'
-import { ChevronDown, FileUp } from 'lucide-react'
+import { FileUp } from 'lucide-react'
 import {
   chooseFont, fontStore, importFont, loadCloudFonts, resetFonts, type FontTarget,
 } from '../store/fontStore'
 import { showToastMessage } from '../store/toastStore'
+import { CustomSelect, type CustomSelectOption } from './CustomSelect'
 
 const commonFonts = ['Microsoft YaHei', 'SimSun', 'SimHei', 'KaiTi', 'FangSong', 'Segoe UI', 'Arial']
 const labels: Record<string, string> = {
@@ -21,6 +22,17 @@ function FontRow({ target, families }: { target: FontTarget; families: string[] 
   const label = isUi ? '界面字体' : '歌词字体'
   const selected = value.startsWith('local:') ? value.slice(6) : ''
   const fileName = useStore(fontStore, (state) => state.files[target]?.name)
+  const options = useMemo<CustomSelectOption[]>(() => {
+    const list: CustomSelectOption[] = []
+    if (!isUi) list.push({ value: 'inherit', label: '跟随界面字体' })
+    list.push({ value: 'auto', label: '自动（云端苹方）' })
+    if (fileName) list.push({ value: 'file', label: fileName })
+    if (selected && !families.includes(selected)) list.push({ value, label: selected })
+    for (const name of families) {
+      list.push({ value: 'local:' + name, label: labels[name] ?? name })
+    }
+    return list
+  }, [families, fileName, isUi, selected, value])
 
   async function handleImport(file?: File) {
     if (!file) return
@@ -47,24 +59,16 @@ function FontRow({ target, families }: { target: FontTarget; families: string[] 
         {missing && value === 'file' && <p className="text-xs text-[var(--am-accent)]">文件不可用，请重新导入</p>}
       </div>
       <div className="flex items-center gap-2">
-        <div className="relative">
-          <select
-            id={'font-' + target}
-            value={value}
-            disabled={busy}
-            onChange={(e) => chooseFont(target, e.target.value)}
-            className="w-48 h-8 appearance-none truncate pl-3 pr-7 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-medium text-[var(--am-text-primary)] cursor-pointer focus-visible:outline-[var(--am-accent)] [&_option]:bg-[var(--am-bg-popover)]"
-          >
-            {!isUi && <option value="inherit">跟随界面字体</option>}
-            <option value="auto">自动（云端苹方）</option>
-            {fileName && <option value="file">{fileName}</option>}
-            {selected && !families.includes(selected) && <option value={value}>{selected}</option>}
-            {families.map((name) => (
-              <option key={name} value={'local:' + name}>{labels[name] ?? name}</option>
-            ))}
-          </select>
-          <ChevronDown className="pointer-events-none absolute top-2.5 right-2.5 w-3 h-3 text-[var(--am-text-muted)]" />
-        </div>
+        <CustomSelect
+          id={'font-' + target}
+          value={value}
+          options={options}
+          disabled={busy}
+          ariaLabel={label}
+          className="w-48"
+          menuMinWidth={210}
+          onChange={(next) => chooseFont(target, next)}
+        />
         <button type="button" onClick={() => input.current?.click()} disabled={busy}
           aria-label={'导入' + label} title="导入 TTF、OTF、WOFF 或 WOFF2 字体，最大 32 MB"
           className="h-8 px-2.5 inline-flex gap-1 items-center rounded-lg border border-[var(--am-border)] text-xs text-[var(--am-text-secondary)] cursor-pointer hover:bg-[var(--am-bg-surface-hover)]">

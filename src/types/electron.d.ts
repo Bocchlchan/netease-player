@@ -15,10 +15,21 @@ import type {
   UpdateCheckResult,
 } from '../api/types'
 
+interface DesktopLyricWordPayload {
+  start: number
+  duration: number
+  text: string
+}
+
 interface DesktopLyricPayload {
   text: string
   translation: string
   isPlaying: boolean
+  words?: DesktopLyricWordPayload[]
+  playbackTime?: number
+  playbackRate?: number
+  lineKey?: string
+  syncSeq?: number
 }
 
 declare global {

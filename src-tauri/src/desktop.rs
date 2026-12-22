@@ -1,6 +1,7 @@
 use crate::config::{
     get_desktop_lyric_style, load_lyric_bounds, save_lyric_bounds, update_lyric_style_patch,
-    AppState, DesktopLyricStyle, LyricBounds, LyricPayload, PlaybackState, ProgrammaticResize,
+    AppState, DesktopLyricStyle, LyricBounds, LyricPayload, LyricWordPayload, PlaybackState,
+    ProgrammaticResize,
 };
 use crate::fonts;
 use crate::library::can_read_local_audio;
@@ -29,6 +30,11 @@ pub struct DesktopLyricEventData {
     pub text: String,
     pub translation: String,
     pub is_playing: bool,
+    pub words: Vec<LyricWordPayload>,
+    pub playback_time: f64,
+    pub playback_rate: f64,
+    pub line_key: String,
+    pub sync_seq: u64,
     pub font_size: f64,
     pub color_index: u32,
     pub show_translation: bool,
@@ -61,6 +67,11 @@ fn build_lyric_event_data(state: &AppState) -> DesktopLyricEventData {
         text: payload.text,
         translation: payload.translation,
         is_playing: payload.is_playing,
+        words: payload.words,
+        playback_time: payload.playback_time,
+        playback_rate: payload.playback_rate,
+        line_key: payload.line_key,
+        sync_seq: payload.sync_seq,
         font_size: style.font_size,
         color_index: style.color_index,
         show_translation: style.show_translation,

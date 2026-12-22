@@ -25,6 +25,7 @@ const keys = {
   autoScrapeLyricEnabled: 'auto_scrape_lyric',
   lyricScrapeNotifyEnabled: 'lyric_scrape_notify',
   autoTranslateLyricEnabled: 'auto_translate_lyric',
+  autoUncensorLyricEnabled: 'auto_uncensor_lyric',
   traditionalLyrics: 'traditional_lyrics',
 }
 
@@ -102,6 +103,7 @@ export function loadPreferences() {
     autoScrapeLyricEnabled: read(keys.autoScrapeLyricEnabled) !== 'false',
     lyricScrapeNotifyEnabled: read(keys.lyricScrapeNotifyEnabled) !== 'false',
     autoTranslateLyricEnabled: read(keys.autoTranslateLyricEnabled) !== 'false',
+    autoUncensorLyricEnabled: read(keys.autoUncensorLyricEnabled) !== 'false',
     traditionalLyrics: read(keys.traditionalLyrics) === 'true',
     lyricScrapeNotifyMode,
     lyricScrapeSources: readLyricSources(),

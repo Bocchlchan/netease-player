@@ -220,6 +220,17 @@
   }
 }
 
+@keyframes am-scale-out {
+  from {
+    opacity: 1;
+    transform: scale3d(1, 1, 1);
+  }
+  to {
+    opacity: 0;
+    transform: scale3d(0.94, 0.94, 1);
+  }
+}
+
 @keyframes am-toast-in {
   from {
     opacity: 0;
@@ -244,6 +255,15 @@
   }
   to {
     opacity: 1;
+  }
+}
+
+@keyframes am-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
   }
 }
 
@@ -272,12 +292,27 @@
   animation: am-scale-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+.am-popover-exit {
+  animation: am-scale-out 160ms cubic-bezier(0.4, 0, 1, 1) both;
+  pointer-events: none;
+}
+
 .am-modal-backdrop {
   animation: am-fade-in 200ms ease-out both;
 }
 
+.am-modal-backdrop-exit {
+  animation: am-fade-out 170ms ease-in both;
+  pointer-events: none;
+}
+
 .am-modal-card {
   animation: am-scale-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.am-modal-card-exit {
+  animation: am-scale-out 170ms cubic-bezier(0.4, 0, 1, 1) both;
+  pointer-events: none;
 }
 
 .am-toast-enter {
@@ -286,6 +321,140 @@
 
 .am-toast-exit {
   animation: am-toast-out 180ms ease-in both;
+}
+
+@keyframes am-pill-pop {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0) scale(0.86);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes am-check-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes am-text-swap {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 3px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.am-pill-pop {
+  animation: am-pill-pop 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.am-check-pop {
+  animation: am-check-pop 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.am-text-swap {
+  animation: am-text-swap 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.am-smooth-height {
+  transition-property: height;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .am-pill-pop,
+  .am-check-pop,
+  .am-text-swap,
+  .am-popover-exit,
+  .am-modal-backdrop-exit,
+  .am-modal-card-exit {
+    animation: none;
+  }
+  .am-smooth-height {
+    transition: none;
+  }
+}
+
+:root[data-overlay-blur="on"],
+:root[data-theme="dark"][data-overlay-blur="on"] {
+  --am-bg-modal: rgba(34, 34, 38, 0.78);
+  --am-bg-drawer: rgba(24, 24, 28, 0.76);
+  --am-bg-popover: rgba(34, 34, 38, 0.72);
+}
+
+:root[data-theme="light"][data-overlay-blur="on"] {
+  --am-bg-modal: rgba(255, 255, 255, 0.8);
+  --am-bg-drawer: rgba(250, 250, 252, 0.78);
+  --am-bg-popover: rgba(255, 255, 255, 0.72);
+}
+
+:root[data-theme="christmas"][data-overlay-blur="on"] {
+  --am-bg-modal: rgba(20, 30, 26, 0.8);
+  --am-bg-drawer: rgba(16, 25, 22, 0.76);
+  --am-bg-popover: rgba(20, 30, 26, 0.74);
+}
+
+:root[data-overlay-blur="on"] :is(
+  .am-popover-enter,
+  .am-popover-exit,
+  .am-modal-card,
+  .am-modal-card-exit,
+  .am-search-results,
+  .am-quality-menu,
+  [class*="bg-[var(--am-bg-popover)]"],
+  [class*="bg-[var(--am-bg-modal)]"],
+  [class*="bg-[var(--am-bg-drawer)]"]
+) {
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+}
+
+:root[data-overlay-blur="on"] :is(.am-modal-backdrop, .am-modal-backdrop-exit) {
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+:root[data-overlay-blur="on"] dialog::backdrop {
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+:root[data-overlay-blur="off"] :is(
+  .am-popover-enter,
+  .am-popover-exit,
+  .am-modal-card,
+  .am-modal-card-exit,
+  .am-modal-backdrop,
+  .am-modal-backdrop-exit,
+  .am-search-results,
+  .am-quality-menu,
+  [class*="bg-[var(--am-bg-popover)]"],
+  [class*="bg-[var(--am-bg-modal)]"],
+  [class*="bg-[var(--am-bg-drawer)]"]
+) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+:root[data-overlay-blur="off"] dialog::backdrop {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 @property --am-mask-l {
