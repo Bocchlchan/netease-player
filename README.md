@@ -81,7 +81,8 @@ GitHub 托管机器排队时，可以在安装了 Xcode、Node 和双架构 Rust
 repo_root=$(git rev-parse --show-toplevel)
 release_dir=$(mktemp -d)
 caffeinate -i bash .github/scripts/build-macos-local.sh mac-sync-v2.0.35 "$release_dir/release" &&
-  (cd "$release_dir" && GH_REPO=Bocchlchan/netease-player GITHUB_REF_NAME=mac-sync-v2.0.35 node "$repo_root/.github/scripts/sync-macos-release.mjs")
+  (cd "$release_dir" && GH_REPO=Bocchlchan/netease-player GITHUB_REF_NAME=mac-sync-v2.0.35 node "$repo_root/.github/scripts/sync-macos-release.mjs") &&
+  gh workflow run release-notes.yml --ref mac -f source_tag=mac-sync-v2.0.35
 ```
 
 本机构建串行执行检查和打包，降低编译优先级并复用 Cargo 缓存。两个 DMG 均通过磁盘镜像、版本、签名和架构校验后才写入输出目录。Intel 版在 Apple Silicon 上交叉编译，运行测试使用本机架构。
