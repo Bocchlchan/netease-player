@@ -18,15 +18,13 @@ permissions:
 jobs:
   build:
     name: Build macOS (${{ matrix.target }})
-    runs-on: ${{ matrix.runner }}
+    runs-on: macos-15-intel
+    env:
+      CARGO_BUILD_JOBS: "2"
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - target: aarch64-apple-darwin
-            runner: macos-15
-          - target: x86_64-apple-darwin
-            runner: macos-15-intel
+        target: [aarch64-apple-darwin, x86_64-apple-darwin]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -63,16 +61,12 @@ jobs:
             fs.writeFileSync(path, fs.readFileSync(path, 'utf8').replace(pattern, (_, prefix) => prefix + version))
           }
           JS
-      - name: Run lint and tests
-        shell: bash
+      - run: npm run lint
+      - run: /usr/bin/time -l npm test
+      - name: Run Rust tests
         env:
           CARGO_PROFILE_TEST_DEBUG: "0"
-        run: |
-          npm run test:rust &
-          rust_pid=$!
-          npm run lint
-          npm test
-          wait "$rust_pid"
+        run: /usr/bin/time -l npm run test:rust
       - name: Build DMG
         run: |
           if [ -n "$SIGN_IDENTITY" ]; then
@@ -85,7 +79,7 @@ jobs:
           else
             export APPLE_SIGNING_IDENTITY=-
           fi
-          npx tauri build --target ${{ matrix.target }}
+          /usr/bin/time -l npx tauri build --target ${{ matrix.target }}
         env:
           SIGN_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           SIGN_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
