@@ -1,4 +1,4 @@
-import { Download, RotateCw, ShieldAlert } from 'lucide-react'
+import { Download, RotateCw, SearchX, ShieldAlert } from 'lucide-react'
 import {
   DESKTOP_DOWNLOAD_URL,
   isSearchRiskControlCode,
@@ -10,6 +10,17 @@ import { AlbumGrid, ArtistGrid, MvGrid, PlaylistGrid, RadioGrid } from '../compo
 import { SegmentedTabs } from '../components/SegmentedTabs'
 import { SmoothImage } from '../components/SmoothImage'
 import type { RenderSongListFn, SearchResultsState, SearchTab } from './types'
+
+const SEARCH_TAB_LABELS: Record<SearchTab, string> = {
+  1: '单曲',
+  10: '专辑',
+  100: '歌手',
+  1000: '歌单',
+  1004: 'MV',
+  1006: '歌词',
+  1009: '播客',
+  1002: '用户',
+}
 
 function getTabItemCount(tab: SearchTab, results: SearchResultsState): number {
   switch (tab) {
@@ -59,11 +70,13 @@ export function SearchView({
   onPlaySong: (song: Song, queue: Song[]) => void
   renderSongList: RenderSongListFn
 }) {
-  const showBlockedNotice =
-    Boolean(searchResults.errorMessage) && getTabItemCount(searchTab, searchResults) === 0
+  const itemCount = getTabItemCount(searchTab, searchResults)
+  const hasErrorNotice = Boolean(searchResults.errorMessage) && itemCount === 0
+  const showEmptyNotice = !hasErrorNotice && itemCount === 0
   const isWeb = typeof window !== 'undefined' && !window.electronAPI
   const isRiskControl = isSearchRiskControlCode(searchResults.errorCode)
-  const showDesktopDownload = isWeb && isRiskControl
+  const showDesktopDownload = isWeb && (isRiskControl || showEmptyNotice)
+  const tabLabel = SEARCH_TAB_LABELS[searchTab]
 
   return (
     <div className="w-full">
@@ -88,19 +101,27 @@ export function SearchView({
         />
       </div>
 
-      {showBlockedNotice ? (
+      {hasErrorNotice || showEmptyNotice ? (
         <div className="max-w-lg mx-auto my-12 p-6 rounded-2xl bg-[var(--am-bg-card)] border border-[var(--am-border)] text-center space-y-3">
-          <div className="w-11 h-11 mx-auto rounded-full bg-amber-500/12 text-amber-500 flex items-center justify-center">
-            <ShieldAlert className="w-5 h-5" />
+          <div
+            className={`w-11 h-11 mx-auto rounded-full flex items-center justify-center ${
+              hasErrorNotice
+                ? 'bg-amber-500/12 text-amber-500'
+                : 'bg-[var(--am-bg-surface)] text-[var(--am-text-muted)]'
+            }`}
+          >
+            {hasErrorNotice ? <ShieldAlert className="w-5 h-5" /> : <SearchX className="w-5 h-5" />}
           </div>
           <h2 className="text-[15px] font-semibold text-[var(--am-text-primary)]">
-            {isRiskControl && isWeb
-              ? '网页版搜索触发网易云风控'
-              : isRiskControl
-                ? '搜索触发网易云风控'
-                : '搜索请求受限'}
+            {hasErrorNotice
+              ? isRiskControl && isWeb
+                ? '网页版搜索触发网易云风控'
+                : isRiskControl
+                  ? '搜索触发网易云风控'
+                  : '搜索请求受限'
+              : `未找到相关${tabLabel}`}
           </h2>
-          {typeof searchResults.errorCode === 'number' && (
+          {hasErrorNotice && typeof searchResults.errorCode === 'number' && (
             <div>
               <span className="inline-block px-2 py-0.5 rounded-full bg-amber-500/12 text-amber-600 dark:text-amber-400 text-[11px] font-mono tabular-nums">
                 错误码 {searchResults.errorCode}
@@ -108,7 +129,11 @@ export function SearchView({
             </div>
           )}
           <p className="text-[13px] leading-relaxed text-[var(--am-text-muted)]">
-            {searchResults.errorMessage}
+            {hasErrorNotice
+              ? searchResults.errorMessage
+              : isWeb
+                ? '当前未获取到搜索结果。若登录后或搜索热门关键词也同样为空，可能是网页版服务器出口受到网易云风控或静默限制，建议下载桌面端直连使用，或在顶部搜索框尝试点选下拉联想。'
+                : '可尝试更换关键词或切换其他分类。'}
           </p>
           {(showDesktopDownload || onRetry) && (
             <div className="pt-1 flex flex-wrap items-center justify-center gap-2.5">

@@ -675,9 +675,10 @@ export async function searchMulti(
     mvs.length > 0 ||
     djRadios.length > 0 ||
     users.length > 0
-  const errorMessage = !hasAny
-    ? formatSearchErrorMessage(data.code, data.message ?? data.msg)
-    : undefined
+  const errorMessage =
+    !hasAny && typeof data.code === 'number'
+      ? formatSearchErrorMessage(data.code, data.message ?? data.msg)
+      : undefined
   return {
     songs,
     lyricSongs,
