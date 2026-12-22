@@ -69,9 +69,11 @@ npm run build
 ## 软件更新与发布
 
 - 在设置中启用启动检查和自动安装，新版本会在下载及 SHA-256 校验完成后倒计时安装，并重新打开 cTunes。
-- Mac 客户端只检查 `mac-v<版本号>` 发布记录，并选择当前芯片对应的 DMG。自动安装时会检查新应用的 Bundle ID、版本、架构和代码签名。应用目录不可写时可在更新提示中打开 DMG 手动安装。
+- Mac 客户端检查独立的 `mac-v<版本号>` 和已同步的 `v<版本号>` 发布记录，只接受版本和当前芯片匹配且带校验值的 DMG。旧版客户端只认识独立的 `mac-v`，首次使用共同 Release 时可手动安装，或先通过独立发布升级更新器。自动安装时会检查新应用的 Bundle ID、版本、架构和代码签名。应用目录不可写时可在更新提示中打开 DMG 手动安装。
 - 开发模式通过 DMG 手动安装，不会覆盖运行中的开发程序。
-- Mac 构建工作流在 `mac` 分支生成两个架构的安装包供测试，只有 `mac-v` 版本标签触发 Mac GitHub Release。Windows 分支的发布流程独立。
+- Mac 构建工作流在 `mac` 分支生成两个架构的安装包供测试；`mac-v<版本号>` 保持独立发布。
+- Windows 先发布正式且可编辑的 `v<版本号>` Release。经 Windows 维护者启用发版提示后，发布说明和 Assets 中的提示文件会指向最近一次正式 Mac 更新。
+- Mac 验收后给 `mac` 提交打 `mac-sync-v<版本号>` 标签。推送标签后，两份 DMG 会追加到同版本的现有 Release；两份都确认上传后，工作流才移除 Mac 暂未更新的提示。如果最新一次同步和上一次同步之间有仅发布 Windows 的版本，其 Mac 提示会链接到前后两个已同步的版本。Windows 安装包和其他发布说明保留。
 - 正式公开分发时可配置 GitHub Actions 的 `APPLE_CERTIFICATE`、`APPLE_CERTIFICATE_PASSWORD`、`APPLE_SIGNING_IDENTITY`、`APPLE_ID`、`APPLE_PASSWORD`、`APPLE_TEAM_ID`，完成 Developer ID 签名和 Apple 公证；没有这些凭据时使用本地测试用签名。
 
 ## 离线测试

@@ -129,6 +129,23 @@ fn is_allowed_download_url(raw: &str) -> bool {
     )
 }
 
+fn release_version(tag: &str) -> Option<&str> {
+    let version = tag.strip_prefix("mac-").unwrap_or(tag).strip_prefix('v')?;
+    let valid = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+    (version.split('.').count() == 3 && version.split('.').all(valid)).then_some(version)
+}
+
+fn is_mac_release_download(raw: &str) -> bool {
+    let Some((tag, file)) = raw
+        .strip_prefix("https://github.com/Bocchlchan/netease-player/releases/download/")
+        .and_then(|path| path.split_once('/'))
+    else {
+        return false;
+    };
+    let arch = if cfg!(target_arch = "aarch64") { "aarch64" } else { "x64" };
+    release_version(tag).is_some_and(|version| file == format!("cTunes_{version}_{arch}.dmg"))
+}
+
 fn parse_sha256_digest(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
     let hex_part = trimmed
@@ -284,9 +301,7 @@ async fn download_installer_internal(
     expected_sha256: Option<&str>,
     expected_size: Option<u64>,
 ) -> Result<PathBuf, String> {
-    if !is_allowed_download_url(url)
-        || !url.starts_with("https://github.com/Bocchlchan/netease-player/releases/download/mac-v")
-    {
+    if !is_mac_release_download(url) {
         return Err("不受信任的更新下载地址".into());
     }
     let expected = expected_sha256
@@ -643,11 +658,12 @@ pub async fn app_check_update(state: State<'_, AppState>) -> Result<UpdateCheckR
                     && r.get("prerelease").and_then(Value::as_bool) != Some(true)
                     && r.get("tag_name")
                         .and_then(Value::as_str)
-                        .is_some_and(|tag| tag.starts_with("mac-v"))
+                        .and_then(release_version)
+                        .is_some()
                     && r.get("assets")
                         .and_then(Value::as_array)
                         .and_then(|assets| select_installer_asset(assets))
-                        .is_some_and(|a| a.sha256.is_some())
+                        .is_some_and(|a| a.sha256.is_some() && is_mac_release_download(&a.url))
             })
             .max_by_key(|r| parse_semver(r.get("tag_name").and_then(Value::as_str).unwrap_or("")))
     });
@@ -815,6 +831,21 @@ mod tests {
         ));
         assert!(!is_allowed_download_url("https://example.com/cTunes.dmg"));
         assert!(!is_allowed_download_url("http://github.com/cTunes.dmg"));
+    }
+
+    #[test]
+    fn accepts_mac_installers_on_standalone_and_shared_releases() {
+        let prefix = "https://github.com/Bocchlchan/netease-player/releases/download";
+        let arch = if cfg!(target_arch = "aarch64") { "aarch64" } else { "x64" };
+        let other_arch = if arch == "aarch64" { "x64" } else { "aarch64" };
+        for tag in ["v2.0.40", "mac-v2.0.40"] {
+            assert!(is_mac_release_download(&format!("{prefix}/{tag}/cTunes_2.0.40_{arch}.dmg")));
+            assert!(!is_mac_release_download(&format!("{prefix}/{tag}/cTunes_2.0.40_{other_arch}.dmg")));
+            assert!(!is_mac_release_download(&format!("{prefix}/{tag}/cTunes_2.0.39_{arch}.dmg")));
+        }
+        assert!(!is_mac_release_download(&format!("{prefix}/mac-sync-v2.0.40/cTunes_2.0.40_{arch}.dmg")));
+        assert!(!is_mac_release_download(&format!("{prefix}/v2.0.40/cTunes_2.0.40_x64-setup.exe")));
+        assert!(!is_mac_release_download(&format!("https://github.com/other/repo/releases/download/v2.0.40/cTunes_2.0.40_{arch}.dmg")));
     }
 
     #[test]
