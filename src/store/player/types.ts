@@ -127,6 +127,7 @@ export interface PlayerState extends PlayerPreferences {
   setAutoTranslateLyricEnabled: (enabled: boolean) => void
   setAutoUncensorLyricEnabled: (enabled: boolean) => void
   setTraditionalLyrics: (enabled: boolean) => void
+  setAutoCheckinEnabled: (enabled: boolean) => void
   scrapeCurrentSongLyrics: (options?: {
     force?: boolean
     notify?: boolean

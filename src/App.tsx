@@ -69,6 +69,7 @@ import { PlayerBar } from './components/PlayerBar'
 import { ToastBanner } from './components/ToastBanner'
 import { TopNavBar } from './components/TopNavBar'
 import { UpdateBanner } from './components/UpdateBanner'
+import { useAutoCheckin } from './hooks/useAutoCheckin'
 import { useAutoUpdater } from './hooks/useAutoUpdater'
 import { useDesktopIntegration } from './hooks/useDesktopIntegration'
 import { useDownloads } from './hooks/useDownloads'
@@ -182,6 +183,7 @@ export default function App() {
   } = usePlaylists({ user, userPlaylists, refreshPlaylists, openLogin, setView, runLoader })
   const { desktopLyricOpen, handleToggleDesktopLyric } = useDesktopIntegration()
   useAutoUpdater()
+  useAutoCheckin(user?.userId ?? null)
   const listenTogether = useListenTogether(user, openLogin)
 
   const currentSong = usePlayerStore((s) => s.currentSong)

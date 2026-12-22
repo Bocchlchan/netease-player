@@ -519,6 +519,10 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       savePreference('traditionalLyrics', enabled)
       set({ traditionalLyrics: enabled })
     },
+    setAutoCheckinEnabled: (enabled) => {
+      savePreference('autoCheckinEnabled', enabled)
+      set({ autoCheckinEnabled: enabled })
+    },
 
     adjustLyricOffset: (deltaSec) => {
       set((s) => {

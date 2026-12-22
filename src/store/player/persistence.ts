@@ -28,6 +28,7 @@ const keys = {
   autoTranslateLyricEnabled: 'auto_translate_lyric',
   autoUncensorLyricEnabled: 'auto_uncensor_lyric',
   traditionalLyrics: 'traditional_lyrics',
+  autoCheckinEnabled: 'auto_checkin',
 }
 
 function read(key: string) {
@@ -114,6 +115,7 @@ export function loadPreferences() {
     autoTranslateLyricEnabled: read(keys.autoTranslateLyricEnabled) !== 'false',
     autoUncensorLyricEnabled: read(keys.autoUncensorLyricEnabled) !== 'false',
     traditionalLyrics: read(keys.traditionalLyrics) === 'true',
+    autoCheckinEnabled: read(keys.autoCheckinEnabled) === 'true',
     lyricScrapeNotifyMode,
     lyricScrapeSources: readLyricSources(),
   }
