@@ -410,6 +410,7 @@
   --am-bg-popover: rgba(20, 30, 26, 0.74);
 }
 
+/* Keep the standard declaration last so CSS minification preserves it for WebView2. */
 :root[data-overlay-blur="on"] :is(
   .am-popover-enter,
   .am-popover-exit,
@@ -421,18 +422,18 @@
   [class*="bg-[var(--am-bg-modal)]"],
   [class*="bg-[var(--am-bg-drawer)]"]
 ) {
-  backdrop-filter: blur(22px) saturate(180%);
   -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
 }
 
 :root[data-overlay-blur="on"] :is(.am-modal-backdrop, .am-modal-backdrop-exit) {
-  backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
 }
 
 :root[data-overlay-blur="on"] dialog::backdrop {
-  backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
 }
 
 :root[data-overlay-blur="off"] :is(
@@ -448,13 +449,13 @@
   [class*="bg-[var(--am-bg-modal)]"],
   [class*="bg-[var(--am-bg-drawer)]"]
 ) {
-  backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 
 :root[data-overlay-blur="off"] dialog::backdrop {
-  backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 
 @property --am-mask-l {
