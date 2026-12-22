@@ -399,20 +399,6 @@ export function SongTable({
                       },
                     ]
                   : []),
-                {
-                  label: '下载歌曲',
-                  icon: 'download',
-                  onSelect: () => onDownload(song),
-                },
-                ...(onOpenComments
-                  ? [
-                      {
-                        label: '查看评论',
-                        icon: 'comment' as const,
-                        onSelect: () => onOpenComments(song),
-                      },
-                    ]
-                  : []),
                 ...(onOpenSimilar
                   ? [
                       {
@@ -440,11 +426,6 @@ export function SongTable({
                       },
                     ]
                   : []),
-                {
-                  label: '分享…',
-                  icon: 'share',
-                  onSelect: () => onShare(song),
-                },
                 { separator: true },
                 ...(albumId && albumName
                   ? [
