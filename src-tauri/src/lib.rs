@@ -28,6 +28,7 @@ use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 fn build_browser_args(video_decode_mode: &str) -> String {
     let mut args = vec![
         "--enable-gpu-rasterization".to_string(),
+        "--enable-gpu-compositing".to_string(),
         "--ignore-gpu-blocklist".to_string(),
         "--enable-webgl".to_string(),
         "--disable-renderer-backgrounding".to_string(),
@@ -35,16 +36,17 @@ fn build_browser_args(video_decode_mode: &str) -> String {
         "--disable-backgrounding-occluded-windows".to_string(),
         "--autoplay-policy=no-user-gesture-required".to_string(),
     ];
+    #[cfg(windows)]
+    args.push("--use-angle=d3d11".into());
     if video_decode_mode == "software" {
         args.push("--disable-accelerated-video-decode".into());
+        args.push("--enable-features=CanvasOopRasterization".into());
         args.push("--disable-features=D3D11VideoDecoder,MediaFoundationVideoDecoder".into());
     } else {
         args.push("--enable-accelerated-video-decode".into());
         args.push(
-            "--enable-features=D3D11VideoDecoder,DirectCompositionUseNV12DecodeSwapChain".into(),
+            "--enable-features=CanvasOopRasterization,D3D11VideoDecoder,DirectCompositionUseNV12DecodeSwapChain".into(),
         );
-        #[cfg(windows)]
-        args.push("--use-angle=d3d11".into());
     }
     args.join(" ")
 }

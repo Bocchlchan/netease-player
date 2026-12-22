@@ -422,18 +422,36 @@
   [class*="bg-[var(--am-bg-modal)]"],
   [class*="bg-[var(--am-bg-drawer)]"]
 ) {
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
-  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  backdrop-filter: blur(16px) saturate(160%);
+}
+
+:root[data-overlay-blur="on"] :is(.am-popover-enter, .am-popover-exit, .am-modal-card, .am-modal-card-exit) {
+  will-change: transform, opacity;
+  backface-visibility: hidden;
 }
 
 :root[data-overlay-blur="on"] :is(.am-modal-backdrop, .am-modal-backdrop-exit) {
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
+  will-change: opacity;
 }
 
 :root[data-overlay-blur="on"] dialog::backdrop {
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
+}
+
+/* Avoid a redundant second GPU blur pass when the backdrop is already blurred. */
+:root[data-overlay-blur="on"] :is(.am-modal-backdrop, .am-modal-backdrop-exit) > :is(
+  .am-modal-card,
+  .am-modal-card-exit,
+  [class*="bg-[var(--am-bg-popover)]"],
+  [class*="bg-[var(--am-bg-modal)]"]
+),
+:root[data-overlay-blur="on"] dialog[open] {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 :root[data-overlay-blur="off"] :is(
