@@ -1,16 +1,14 @@
 import { useEffect, useState } from 'react'
 import {
-  Bell,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   LogIn,
-  LogOut,
   Music2,
-  User as UserIcon,
 } from 'lucide-react'
-import { normalizeImgUrl, type UserProfile } from '../api/netease'
+import { normalizeImgUrl, type UserDetailInfo, type UserProfile } from '../api/netease'
 import type { ViewMode } from '../types/view'
+import { AccountPopover, type ProfileSubTab } from './AccountPopover'
 import { SmoothImage } from './SmoothImage'
 
 interface TopNavBarProps {
@@ -18,13 +16,18 @@ interface TopNavBarProps {
   canGoBack: boolean
   canGoForward: boolean
   user: UserProfile | null
+  userDetail: UserDetailInfo | null
   userPlaylistsCount: number
   onBack: () => void
   onForward: () => void
   onNavigate: (target: ViewMode) => void
+  onOpenProfile: (tab?: ProfileSubTab) => void
+  onOpenProfileSettings: () => void
+  onDailySignin: () => Promise<boolean>
   onOpenLikedPlaylist: () => void
   onToggleSettings: () => void
   onOpenLogin: () => void
+  onSwitchAccount: (userId: number) => Promise<void>
   onLogout: () => void
 }
 
@@ -33,13 +36,18 @@ export function TopNavBar({
   canGoBack,
   canGoForward,
   user,
+  userDetail,
   userPlaylistsCount,
   onBack,
   onForward,
   onNavigate,
+  onOpenProfile,
+  onOpenProfileSettings,
+  onDailySignin,
   onOpenLikedPlaylist,
   onToggleSettings,
   onOpenLogin,
+  onSwitchAccount,
   onLogout,
 }: TopNavBarProps) {
   const [openMenu, setOpenMenu] = useState<'account' | 'media' | null>(null)
@@ -248,38 +256,18 @@ export function TopNavBar({
               <ChevronDown className="w-3 h-3 text-[var(--am-text-muted)]" />
             </button>
             {openMenu === 'account' && (
-              <div className="am-popover-enter origin-top-right absolute right-0 top-7 w-36 rounded-lg bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] p-1 z-50">
-                <button
-                  onClick={() => {
-                    setOpenMenu(null)
-                    onNavigate('profile')
-                  }}
-                  className="w-full px-2.5 py-1.5 rounded text-left text-xs hover:bg-[var(--am-accent)] hover:text-[var(--am-accent-fg)] inline-flex items-center gap-2 cursor-pointer"
-                >
-                  <UserIcon className="w-3.5 h-3.5" />
-                  个人主页
-                </button>
-                <button
-                  onClick={() => {
-                    setOpenMenu(null)
-                    onNavigate('inbox')
-                  }}
-                  className="w-full px-2.5 py-1.5 rounded text-left text-xs hover:bg-[var(--am-accent)] hover:text-[var(--am-accent-fg)] inline-flex items-center gap-2 cursor-pointer"
-                >
-                  <Bell className="w-3.5 h-3.5" />
-                  消息中心
-                </button>
-                <button
-                  onClick={() => {
-                    setOpenMenu(null)
-                    onLogout()
-                  }}
-                  className="w-full px-2.5 py-1.5 rounded text-left text-xs hover:bg-[var(--am-accent)] hover:text-[var(--am-accent-fg)] inline-flex items-center gap-2 cursor-pointer"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  退出登录
-                </button>
-              </div>
+              <AccountPopover
+                user={user}
+                userDetail={userDetail}
+                onClose={() => setOpenMenu(null)}
+                onOpenProfile={onOpenProfile}
+                onOpenInbox={() => onNavigate('inbox')}
+                onOpenProfileSettings={onOpenProfileSettings}
+                onDailySignin={onDailySignin}
+                onOpenLogin={onOpenLogin}
+                onSwitchAccount={onSwitchAccount}
+                onLogout={onLogout}
+              />
             )}
           </div>
         ) : (

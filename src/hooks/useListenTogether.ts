@@ -308,32 +308,16 @@ export function useListenTogether(
 
   useEffect(() => {
     let cancelled = false
-    void Promise.resolve().then(async () => {
+    void Promise.resolve().then(() => {
       if (cancelled) return
-      if (!userId) {
+      if (!userId || (activeRoom.current && activeRoom.current.userId !== userId)) {
         resetRoomState()
-        return
-      }
-      if (activeRoom.current && activeRoom.current.userId !== userId) resetRoomState()
-      if (!window.electronAPI?.neteaseEapiPost) return
-      try {
-        const status = await getListenTogetherStatus()
-        if (cancelled) return
-        if (status.inRoom && status.roomInfo?.roomId) {
-          applyRoomInfo(status.roomInfo, userId)
-          if (status.roomInfo.mode === 'multi' && status.multiPlayback) {
-            void applyMultiSnapshot(status.roomInfo.roomId, status.multiPlayback, false)
-          }
-        } else {
-          resetRoomState()
-        }
-      } catch {
       }
     })
     return () => {
       cancelled = true
     }
-  }, [userId, resetRoomState, applyMultiSnapshot, applyRoomInfo])
+  }, [userId, resetRoomState])
 
   useEffect(() => {
     if (!inRoom || !roomId || roomMode !== 'multi') return

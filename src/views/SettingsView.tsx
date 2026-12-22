@@ -37,7 +37,7 @@ import { useAudioPrefsStore, useHifiOutput } from '../store/audioPrefsStore'
 import { FX_ENGINE_LIST, FX_GROUPS, useLyricFxStore } from '../store/lyricFxStore'
 import { THEME_PRESETS, getThemeLabel } from '../core/themes'
 import { UI_SCALE_PRESETS } from '../core/dpr'
-import { usePlayerStore, type ThemeMode } from '../store/playerStore'
+import { usePlayerStore, type StartupPlayMode, type ThemeMode } from '../store/playerStore'
 import { showToastMessage } from '../store/toastStore'
 
 type SettingsSection = 'appearance' | 'lyrics' | 'playback' | 'downloads' | 'general' | 'about'
@@ -331,7 +331,7 @@ export function SettingsView({
   const themeMode = usePlayerStore((s) => s.themeMode)
   const resolvedTheme = usePlayerStore((s) => s.resolvedTheme)
   const adaptiveThemeEnabled = usePlayerStore((s) => s.adaptiveThemeEnabled)
-  const autoPlayLast = usePlayerStore((s) => s.autoPlayLast)
+  const startupPlayMode = usePlayerStore((s) => s.startupPlayMode)
   const showTranslation = usePlayerStore((s) => s.showTranslation)
   const showSpectrum = usePlayerStore((s) => s.showSpectrum)
   const showLyricAudioBadge = usePlayerStore((s) => s.showLyricAudioBadge)
@@ -349,7 +349,7 @@ export function SettingsView({
     setDownloadQuality,
     setThemeMode,
     setAdaptiveThemeEnabled,
-    setAutoPlayLast,
+    setStartupPlayMode,
     setShowTranslation,
     setShowSpectrum,
     setShowLyricAudioBadge,
@@ -370,10 +370,15 @@ export function SettingsView({
     setThemeMode(mode)
     showToastMessage(`外观模式已切换为：${getThemeLabel(mode)}`)
   }
-  const onToggleAutoPlayLast = () => {
-    const next = !autoPlayLast
-    setAutoPlayLast(next)
-    showToastMessage(next ? '已开启启动自动续播上次歌曲' : '已关闭启动自动续播')
+  const onSelectStartupPlayMode = (mode: StartupPlayMode) => {
+    setStartupPlayMode(mode)
+    showToastMessage(
+      mode === 'remember'
+        ? '启动时将跟随上次退出前的播放/暂停状态'
+        : mode === 'always'
+          ? '已开启启动自动续播上次歌曲'
+          : '已设为启动时仅恢复歌曲和进度',
+    )
   }
   const onToggleMvMiniWindow = () => {
     const next = !mvMiniWindowEnabled
@@ -1327,13 +1332,19 @@ export function SettingsView({
                   control={<QualitySelect value={quality} onChange={setQuality} />}
                 />
                 <SettingRow
-                  title="启动时续播上次歌曲"
-                  description="关闭时仅恢复歌曲和进度，不自动播放"
+                  title="启动时播放状态"
+                  description="跟随上次：按退出前状态 · 自动播放：每次启动续播 · 仅恢复：只恢复歌曲和进度"
                   control={
-                    <Switch
-                      checked={autoPlayLast}
-                      label="启动时续播上次歌曲"
-                      onToggle={onToggleAutoPlayLast}
+                    <SegmentedTabs<StartupPlayMode>
+                      items={[
+                        { value: 'remember', label: '跟随上次' },
+                        { value: 'always', label: '自动播放' },
+                        { value: 'never', label: '仅恢复' },
+                      ]}
+                      value={startupPlayMode}
+                      onChange={onSelectStartupPlayMode}
+                      size="sm"
+                      ariaLabel="启动时播放状态"
                     />
                   }
                 />

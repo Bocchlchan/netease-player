@@ -182,13 +182,9 @@ export function findLabEngineByWarpPattern(prefix7: string): `lab_${string}` | u
 
 export const LAB_ENGINE_IDS: readonly `lab_${string}`[] = LAB_ENGINE_SPECS.map((s) => s.id)
 
-export const LAB_ENGINE_MAP: ReadonlyMap<string, LabEngineSpec> = new Map(
+const LAB_ENGINE_MAP: ReadonlyMap<string, LabEngineSpec> = new Map(
   LAB_ENGINE_SPECS.map((s) => [s.id, s]),
 )
-
-export function isLabEngineId(id: string): id is `lab_${string}` {
-  return LAB_ENGINE_MAP.has(id)
-}
 
 export function getLabEngineSpec(id: string): LabEngineSpec | undefined {
   return LAB_ENGINE_MAP.get(id)

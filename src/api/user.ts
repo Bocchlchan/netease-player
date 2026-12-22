@@ -1,10 +1,14 @@
 import { weapiPost } from './client'
 import { encryptedRequest } from './encrypt'
 import type {
+  AccountBindingItem,
+  SavedAccountSummary,
+  UpdateProfileInput,
   UserDetailInfo,
   UserFollowPageResult,
   UserPersonalRelationPrivacy,
   UserProfile,
+  UserVipInfo,
 } from './types'
 
 export async function getLoginQrKey(): Promise<string> {
@@ -40,11 +44,42 @@ export async function getAccountInfo(): Promise<UserProfile | null> {
   return data.profile ?? null
 }
 
-export async function logoutAccount(): Promise<void> {
+export async function logoutAccount(userId?: number): Promise<void> {
   await weapiPost('/weapi/logout', {}).catch(() => {})
   if (window.electronAPI) {
+    if (userId && window.electronAPI.removeSavedAccount) {
+      await window.electronAPI.removeSavedAccount(userId).catch(() => {})
+    }
     await window.electronAPI.clearCookies()
   }
+}
+
+export async function listSavedAccounts(): Promise<SavedAccountSummary[]> {
+  if (!window.electronAPI?.listSavedAccounts) return []
+  return window.electronAPI.listSavedAccounts().catch(() => [])
+}
+
+export async function saveCurrentAccount(profile: UserProfile): Promise<SavedAccountSummary[]> {
+  if (!window.electronAPI?.saveCurrentAccount || !profile.userId) return []
+  return window.electronAPI
+    .saveCurrentAccount({
+      userId: profile.userId,
+      nickname: profile.nickname,
+      avatarUrl: profile.avatarUrl,
+    })
+    .catch(() => [])
+}
+
+export async function switchSavedAccount(userId: number): Promise<boolean> {
+  if (!window.electronAPI?.switchAccount) {
+    throw new Error('当前版本不支持切换账号，请重启或更新客户端')
+  }
+  return window.electronAPI.switchAccount(userId)
+}
+
+export async function removeSavedAccount(userId: number): Promise<SavedAccountSummary[]> {
+  if (!window.electronAPI?.removeSavedAccount) return []
+  return window.electronAPI.removeSavedAccount(userId)
 }
 
 export async function getUserDetail(uid: number): Promise<UserDetailInfo | null> {
@@ -295,16 +330,177 @@ export async function removeFollowerUser(
   return { removed: true, unblacklisted }
 }
 
-export async function dailySignin(): Promise<{ ok: boolean; message: string }> {
-  const data = await weapiPost<{ code: number; msg?: string; point?: number }>(
-    '/weapi/point/dailyTask',
-    { type: 1 },
+export function formatVipExpiry(expireTime?: number): string {
+  if (!expireTime || !Number.isFinite(expireTime) || expireTime <= 0) return ''
+  const d = new Date(expireTime)
+  if (Number.isNaN(d.getTime())) return ''
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}.${m}.${day}到期`
+}
+
+export function parseVipInfo(raw: unknown, now = Date.now()): UserVipInfo {
+  const obj = raw as {
+    code?: number
+    data?: {
+      redVipLevel?: number
+      associator?: { vipCode?: number; expireTime?: number }
+      musicPackage?: { vipCode?: number; expireTime?: number }
+    }
+  } | null
+  const data = obj?.data
+  const redVipLevel = typeof data?.redVipLevel === 'number' ? data.redVipLevel : undefined
+  const assocExp = typeof data?.associator?.expireTime === 'number' ? data.associator.expireTime : 0
+  const pkgExp = typeof data?.musicPackage?.expireTime === 'number' ? data.musicPackage.expireTime : 0
+
+  if (assocExp > now) {
+    return { isVip: true, label: '黑胶VIP', expireTime: assocExp, redVipLevel }
+  }
+  if (pkgExp > now) {
+    return { isVip: true, label: '音乐包', expireTime: pkgExp, redVipLevel }
+  }
+  return { isVip: false, label: '普通用户', redVipLevel }
+}
+
+export async function getVipInfo(): Promise<UserVipInfo | null> {
+  for (const path of [
+    '/weapi/music-vip-membership/client/vip/info',
+    '/weapi/music-vip-membership/front/vip/info',
+  ]) {
+    try {
+      const data = await weapiPost<{ code?: number; data?: unknown }>(path, {})
+      if (data?.code === 200 && data.data) {
+        return parseVipInfo(data)
+      }
+    } catch {
+      // try fallback endpoint
+    }
+  }
+  return null
+}
+
+const BINDING_LABELS: Record<number, string> = {
+  1: '手机',
+  2: '新浪微博',
+  5: '腾讯QQ',
+  10: '微信',
+  11: '网易邮箱',
+  12: '网易通行证',
+  14: 'Apple ID',
+}
+
+export function parseAccountBindings(raw: unknown): AccountBindingItem[] {
+  const obj = raw as {
+    code?: number
+    bindings?: Array<{ id?: number; type?: number; expired?: boolean }>
+  } | null
+  if (!Array.isArray(obj?.bindings)) return []
+  const seen = new Set<number>()
+  const out: AccountBindingItem[] = []
+  for (const item of obj.bindings) {
+    const type = typeof item.type === 'number' ? item.type : -1
+    const label = BINDING_LABELS[type]
+    if (!label || seen.has(type)) continue
+    seen.add(type)
+    out.push({
+      id: typeof item.id === 'number' ? item.id : undefined,
+      type,
+      label,
+      expired: Boolean(item.expired),
+    })
+  }
+  return out
+}
+
+export async function getAccountBindings(uid: number): Promise<AccountBindingItem[]> {
+  const data = await weapiPost<{ code?: number; bindings?: unknown }>(
+    `/weapi/user/binding/${uid}`,
+    {},
   )
   if (data.code === 301) throw new Error('NEED_LOGIN')
-  if (data.code === 200) {
-    return { ok: true, message: data.point ? `签到成功，获得 +${data.point} 积分` : '签到成功' }
+  if (data.code !== 200) throw new Error('加载绑定信息失败')
+  return parseAccountBindings(data)
+}
+
+export async function updateUserProfile(input: UpdateProfileInput): Promise<void> {
+  const nickname = input.nickname.trim()
+  if (!nickname) {
+    throw new Error('昵称不能为空')
   }
-  return { ok: false, message: data.msg || '今日已签到' }
+  const data = await weapiPost<{ code?: number; message?: string; msg?: string }>(
+    '/weapi/user/profile/update',
+    {
+      nickname,
+      signature: input.signature.trim(),
+      gender: input.gender,
+      birthday: input.birthday,
+      province: input.province,
+      city: input.city,
+    },
+  )
+  if (data.code === 301) throw new Error('NEED_LOGIN')
+  if (data.code !== 200) {
+    throw new Error(data.message || data.msg || `保存资料失败 (${data.code ?? '未知错误'})`)
+  }
+}
+
+function getTodaySigninKey(now = new Date()): string {
+  const y = now.getFullYear()
+  const m = String(now.getMonth() + 1).padStart(2, '0')
+  const d = String(now.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+export function isSignedInToday(uid: number): boolean {
+  try {
+    return localStorage.getItem(`netease_player_signin_date_${uid}`) === getTodaySigninKey()
+  } catch {
+    return false
+  }
+}
+
+export function markSignedInToday(uid: number): void {
+  try {
+    localStorage.setItem(`netease_player_signin_date_${uid}`, getTodaySigninKey())
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export async function dailySignin(): Promise<{ ok: boolean; alreadySigned?: boolean; message: string }> {
+  const results = await Promise.all([
+    weapiPost<{ code: number; msg?: string; point?: number }>('/weapi/point/dailyTask', { type: 1 }),
+    weapiPost<{ code: number; msg?: string; point?: number }>('/weapi/point/dailyTask', { type: 0 }).catch(
+      () => null,
+    ),
+  ])
+  if (results.some((r) => r?.code === 301)) throw new Error('NEED_LOGIN')
+
+  let totalPoints = 0
+  let anySuccess = false
+  let alreadyMsg = ''
+  for (const data of results) {
+    if (!data) continue
+    if (data.code === 200) {
+      anySuccess = true
+      totalPoints += typeof data.point === 'number' ? data.point : 0
+    } else if (data.code === -2 || /重复|已签到/.test(data.msg ?? '')) {
+      alreadyMsg = data.msg || '今日已签到'
+    }
+  }
+  if (anySuccess) {
+    return {
+      ok: true,
+      alreadySigned: true,
+      message: totalPoints > 0 ? `签到成功，获得 +${totalPoints} 积分` : '签到成功',
+    }
+  }
+  if (alreadyMsg) {
+    return { ok: false, alreadySigned: true, message: alreadyMsg }
+  }
+  const fallbackMsg = results.find((r) => r?.msg)?.msg || '今日已签到'
+  return { ok: false, alreadySigned: false, message: fallbackMsg }
 }
 
 export async function sendPhoneCaptcha(phone: string, ctcode = '86'): Promise<boolean> {

@@ -11,10 +11,10 @@ import type {
 import type { AdaptiveTheme } from '../../core/colorExtractor'
 import type { LyricLine } from '../../core/lyricParser'
 import type { ResolvedTheme, ThemeMode } from '../../core/themes'
-import type { PlayerPreferences } from './persistence'
+import type { PlayerPreferences, StartupPlayMode } from './persistence'
 
 type PlayMode = 'sequence' | 'loop' | 'shuffle'
-export type { ResolvedTheme, ThemeMode }
+export type { ResolvedTheme, StartupPlayMode, ThemeMode }
 type SleepTimerMode = 'off' | 'afterTrack' | 'countdown'
 
 interface PlayOptions {
@@ -105,6 +105,7 @@ export interface PlayerState extends PlayerPreferences {
   setAdaptiveThemeEnabled: (enabled: boolean) => void
   setThemeMode: (mode: ThemeMode) => void
   setAutoPlayLast: (enabled: boolean) => void
+  setStartupPlayMode: (mode: StartupPlayMode) => void
   setShowTranslation: (enabled: boolean) => void
   setShowRomaji: (enabled: boolean) => void
   adjustLyricOffset: (deltaSec: number) => void

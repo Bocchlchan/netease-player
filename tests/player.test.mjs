@@ -188,7 +188,7 @@ test('长队列续播保留当前歌曲和前后顺序，清空后不再恢复',
   const list = Array.from({ length: 160 }, (_, i) => ({ id: i + 1, name: 'Song ' + (i + 1) }))
   const { playSong, restoreLastSession, clearQueue, nextSong, removeFromQueue } = player.getState()
   await playSong(list[120], list)
-  player.setState({ currentSong: null, queue: [], currentIndex: -1, autoPlayLast: true })
+  player.setState({ currentSong: null, queue: [], currentIndex: -1, autoPlayLast: true, startupPlayMode: 'always' })
   restoreLastSession()
   assert.equal(player.getState().currentIndex, 120)
   assert.equal(player.getState().queue.length, 160)
@@ -208,7 +208,7 @@ test('关闭自动续播时仍恢复上次歌曲、队列和进度并保持暂�
   seekTo(53.4)
   player.setState({
     currentSong: null, queue: [], currentIndex: -1,
-    currentTime: 0, pendingSeekTime: null, isPlaying: false, autoPlayLast: false,
+    currentTime: 0, pendingSeekTime: null, isPlaying: false, autoPlayLast: false, startupPlayMode: 'never',
   })
   restoreLastSession()
   assert.equal(player.getState().currentSong?.id, songs[1].id)
@@ -216,6 +216,25 @@ test('关闭自动续播时仍恢复上次歌曲、队列和进度并保持暂�
   assert.equal(player.getState().pendingSeekTime, 53.4)
   assert.equal(player.getState().currentTime, 53.4)
   assert.equal(player.getState().isPlaying, false)
+})
+
+test('跟随上次播放状态时，暂停退出不自动播放，播放退出自动续播', async () => {
+  const { playSong, setIsPlaying, restoreLastSession, setStartupPlayMode } = player.getState()
+  setStartupPlayMode('remember')
+  await playSong(songs[1], songs)
+  setIsPlaying(false)
+  player.setState({ currentSong: null, queue: [], currentIndex: -1, isPlaying: false })
+  restoreLastSession()
+  await new Promise((r) => setTimeout(r, 20))
+  assert.equal(player.getState().currentSong?.id, songs[1].id)
+  assert.equal(player.getState().isPlaying, false)
+
+  setIsPlaying(true)
+  player.setState({ currentSong: null, queue: [], currentIndex: -1, isPlaying: false })
+  restoreLastSession()
+  await new Promise((r) => setTimeout(r, 20))
+  assert.equal(player.getState().currentSong?.id, songs[1].id)
+  assert.equal(player.getState().isPlaying, true)
 })
 
 test('兼容老版本漏掉当前歌曲的队列，保存空间不足时保留相邻曲目', async () => {

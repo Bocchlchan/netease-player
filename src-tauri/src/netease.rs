@@ -1,4 +1,4 @@
-use crate::config::{save_config_locked, save_cookies_map, AppState};
+use crate::config::{save_config_locked, save_cookies_map, AppState, SAVED_ACCOUNTS_FILE};
 use aes::Aes128;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
@@ -7,7 +7,7 @@ use cipher::{BlockEncryptMut, KeyInit};
 use md5::{Digest, Md5};
 use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
 use rand::RngCore;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -249,6 +249,161 @@ fn encrypt_eapi_params(api_path: &str, data: &Value) -> String {
     let hex_upper = hex::encode_upper(encrypted);
     let encoded = utf8_percent_encode(&hex_upper, NON_ALPHANUMERIC);
     format!("params={encoded}")
+}
+
+const MAX_SAVED_ACCOUNTS: usize = 10;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SavedAccount {
+    user_id: i64,
+    nickname: String,
+    avatar_url: String,
+    music_u: String,
+    #[serde(default)]
+    csrf: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedAccountSummary {
+    pub user_id: i64,
+    pub nickname: String,
+    pub avatar_url: String,
+    pub active: bool,
+}
+
+fn load_saved_accounts(dir: &std::path::Path) -> Vec<SavedAccount> {
+    let path = dir.join(SAVED_ACCOUNTS_FILE);
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    serde_json::from_str::<Vec<SavedAccount>>(&text).unwrap_or_default()
+}
+
+fn save_saved_accounts(dir: &std::path::Path, accounts: &[SavedAccount]) {
+    let _ = std::fs::create_dir_all(dir);
+    let path = dir.join(SAVED_ACCOUNTS_FILE);
+    if let Ok(text) = serde_json::to_string_pretty(accounts) {
+        let _ = std::fs::write(path, text);
+    }
+}
+
+fn upsert_saved_account_entry(
+    accounts: &mut Vec<SavedAccount>,
+    user_id: i64,
+    nickname: &str,
+    avatar_url: &str,
+    cookies: &HashMap<String, String>,
+) -> bool {
+    if user_id <= 0 {
+        return false;
+    }
+    let Some(music_u) = cookies
+        .get("MUSIC_U")
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+    else {
+        return false;
+    };
+    let csrf = cookies
+        .get("__csrf")
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    accounts.retain(|item| item.user_id != user_id);
+    accounts.insert(
+        0,
+        SavedAccount {
+            user_id,
+            nickname: nickname.trim().to_string(),
+            avatar_url: avatar_url.trim().to_string(),
+            music_u: music_u.to_string(),
+            csrf,
+        },
+    );
+    accounts.truncate(MAX_SAVED_ACCOUNTS);
+    true
+}
+
+fn saved_account_summaries(
+    accounts: &[SavedAccount],
+    active_music_u: Option<&str>,
+) -> Vec<SavedAccountSummary> {
+    accounts
+        .iter()
+        .map(|item| SavedAccountSummary {
+            user_id: item.user_id,
+            nickname: item.nickname.clone(),
+            avatar_url: item.avatar_url.clone(),
+            active: active_music_u.is_some_and(|cur| !cur.is_empty() && cur == item.music_u),
+        })
+        .collect()
+}
+
+fn apply_saved_account_cookies(jar: &mut HashMap<String, String>, entry: &SavedAccount) {
+    let device_id = jar.get("deviceId").filter(|s| !s.is_empty()).cloned();
+    jar.clear();
+    if let Some(id) = device_id {
+        jar.insert("deviceId".into(), id);
+    }
+    jar.insert("MUSIC_U".into(), entry.music_u.clone());
+    if let Some(ref token) = entry.csrf {
+        if !token.is_empty() {
+            jar.insert("__csrf".into(), token.clone());
+        }
+    }
+    jar.remove("MUSIC_A");
+}
+
+#[tauri::command]
+pub fn netease_list_saved_accounts(state: State<'_, AppState>) -> Vec<SavedAccountSummary> {
+    let jar = state.cookies.lock().unwrap();
+    let accounts = load_saved_accounts(&state.data_dir);
+    saved_account_summaries(&accounts, jar.get("MUSIC_U").map(String::as_str))
+}
+
+#[tauri::command]
+pub fn netease_save_current_account(
+    state: State<'_, AppState>,
+    user_id: i64,
+    nickname: String,
+    avatar_url: String,
+) -> Vec<SavedAccountSummary> {
+    let jar = state.cookies.lock().unwrap();
+    let mut accounts = load_saved_accounts(&state.data_dir);
+    if upsert_saved_account_entry(&mut accounts, user_id, &nickname, &avatar_url, &jar) {
+        save_saved_accounts(&state.data_dir, &accounts);
+    }
+    saved_account_summaries(&accounts, jar.get("MUSIC_U").map(String::as_str))
+}
+
+#[tauri::command]
+pub fn netease_switch_account(state: State<'_, AppState>, user_id: i64) -> Result<bool, String> {
+    let mut jar = state.cookies.lock().unwrap();
+    let accounts = load_saved_accounts(&state.data_dir);
+    let entry = accounts
+        .iter()
+        .find(|item| item.user_id == user_id)
+        .ok_or_else(|| "未找到该账号的本地会话，请重新登录".to_string())?;
+    apply_saved_account_cookies(&mut jar, entry);
+    save_cookies_map(&state.data_dir, &jar);
+    Ok(true)
+}
+
+#[tauri::command]
+pub fn netease_remove_saved_account(
+    state: State<'_, AppState>,
+    user_id: i64,
+) -> Vec<SavedAccountSummary> {
+    let jar = state.cookies.lock().unwrap();
+    let mut accounts = load_saved_accounts(&state.data_dir);
+    let before = accounts.len();
+    accounts.retain(|item| item.user_id != user_id);
+    if accounts.len() != before {
+        save_saved_accounts(&state.data_dir, &accounts);
+    }
+    saved_account_summaries(&accounts, jar.get("MUSIC_U").map(String::as_str))
 }
 
 #[tauri::command]
@@ -1039,6 +1194,43 @@ mod tests {
         assert_eq!(jar.get("MUSIC_U").map(String::as_str), Some(token));
         assert_eq!(jar.get("__csrf").map(String::as_str), Some("csrf_99"));
         assert!(!jar.contains_key("MUSIC_A"));
+    }
+
+    #[test]
+    fn manages_saved_accounts_without_exposing_tokens() {
+        let mut accounts = Vec::new();
+        let mut c1 = HashMap::new();
+        c1.insert("MUSIC_U".into(), "token_one_1234567890".into());
+        c1.insert("__csrf".into(), "csrf_one".into());
+        assert!(upsert_saved_account_entry(&mut accounts, 1001, "Alice", "https://a", &c1));
+
+        let mut c2 = HashMap::new();
+        c2.insert("MUSIC_U".into(), "token_two_1234567890".into());
+        assert!(upsert_saved_account_entry(&mut accounts, 1002, "Bob", "https://b", &c2));
+        assert!(!upsert_saved_account_entry(&mut accounts, 0, "Bad", "", &c2));
+        assert!(!upsert_saved_account_entry(&mut accounts, 1003, "NoTok", "", &HashMap::new()));
+
+        let summaries = saved_account_summaries(&accounts, Some("token_one_1234567890"));
+        assert_eq!(summaries.len(), 2);
+        assert_eq!(summaries[0].user_id, 1002);
+        assert!(!summaries[0].active);
+        assert_eq!(summaries[1].user_id, 1001);
+        assert!(summaries[1].active);
+
+        let serialized = serde_json::to_string(&summaries).unwrap();
+        assert!(!serialized.contains("token_one"));
+        assert!(!serialized.contains("csrf_one"));
+
+        let mut jar = HashMap::new();
+        jar.insert("deviceId".into(), "DEV_KEEP".into());
+        jar.insert("MUSIC_A".into(), "guest".into());
+        jar.insert("OLD".into(), "stale".into());
+        apply_saved_account_cookies(&mut jar, &accounts[1]);
+        assert_eq!(jar.get("deviceId").map(String::as_str), Some("DEV_KEEP"));
+        assert_eq!(jar.get("MUSIC_U").map(String::as_str), Some("token_one_1234567890"));
+        assert_eq!(jar.get("__csrf").map(String::as_str), Some("csrf_one"));
+        assert!(!jar.contains_key("MUSIC_A"));
+        assert!(!jar.contains_key("OLD"));
     }
 }
 

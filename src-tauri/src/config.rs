@@ -11,6 +11,7 @@ use tauri_plugin_autostart::ManagerExt;
 
 pub const CONFIG_FILE: &str = "netease_config.json";
 pub const COOKIES_FILE: &str = "netease_cookies.json";
+pub const SAVED_ACCOUNTS_FILE: &str = "netease_saved_accounts.json";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

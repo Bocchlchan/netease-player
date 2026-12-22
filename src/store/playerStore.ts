@@ -10,15 +10,16 @@ import { getSavedLyricOffset, localOffsetKey, saveSongLyricOffset } from '../cor
 import { toLocalAssetUrl, toLocalCoverUrl } from '../tauriBridge'
 import { createLyricSession } from './player/lyrics'
 import {
-  clearLastSession, loadLastPosition, loadLastSession, loadPreferences, loadRecentHistory,
-  prependRecentSong, saveLastPosition, saveLastSession, savePreference,
+  clearLastSession, loadLastPlaying, loadLastPosition, loadLastSession, loadPreferences,
+  loadRecentHistory, prependRecentSong, saveLastPlaying, saveLastPosition, saveLastSession,
+  savePreference,
 } from './player/persistence'
 import { resolveThemeAttr, resolveThemePolarity } from '../core/themes'
 import { canAutoMix, createQueueActions } from './player/queue'
 import { resolveSongPayload, streamState } from './player/tracks'
-import type { PlayerState, PreparedSongPayload, ResolvedTheme, ThemeMode } from './player/types'
+import type { PlayerState, PreparedSongPayload, ResolvedTheme, StartupPlayMode, ThemeMode } from './player/types'
 
-export type { PreparedSongPayload, ResolvedTheme, ThemeMode } from './player/types'
+export type { PreparedSongPayload, ResolvedTheme, StartupPlayMode, ThemeMode } from './player/types'
 
 function isSystemLight(): boolean {
   return typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-color-scheme: light)').matches)
@@ -167,6 +168,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
           })
           return
         }
+        saveLastPlaying(playWhenReady)
         set({
           ...readyTrack({ ...resolved, url: resolved.url }),
           trackEpoch: get().trackEpoch + 1,
@@ -273,11 +275,15 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     togglePlay: () => {
       const { audioUrl, isPlaying } = get()
       if (!audioUrl) return
-      set({ isPlaying: !isPlaying })
+      const next = !isPlaying
+      saveLastPlaying(next)
+      set({ isPlaying: next })
     },
 
     setIsPlaying: (playing) => {
-      if (get().isLoadingUrl && !get().audioUrl) playWhenReady = playing
+      const state = get()
+      if (state.isLoadingUrl && !state.audioUrl) playWhenReady = playing
+      if (state.currentSong && state.currentSong.id > 0 && !state.isLoadingUrl) saveLastPlaying(playing)
       set({ isPlaying: playing })
     },
 
@@ -393,8 +399,16 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     },
 
     setAutoPlayLast: (enabled) => {
+      const startupPlayMode: StartupPlayMode = enabled ? 'always' : 'never'
       savePreference('autoPlayLast', enabled)
-      set({ autoPlayLast: enabled })
+      savePreference('startupPlayMode', startupPlayMode)
+      set({ autoPlayLast: enabled, startupPlayMode })
+    },
+    setStartupPlayMode: (mode) => {
+      const autoPlayLast = mode === 'always'
+      savePreference('startupPlayMode', mode)
+      savePreference('autoPlayLast', autoPlayLast)
+      set({ startupPlayMode: mode, autoPlayLast })
     },
     setShowTranslation: (enabled) => {
       savePreference('showTranslation', enabled)
@@ -537,8 +551,14 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       const last = loadLastSession()
       if (!last) return
       const initialTime = loadLastPosition(last.song.id)
+      const autoPlay =
+        state.startupPlayMode === 'always'
+          ? true
+          : state.startupPlayMode === 'never'
+            ? false
+            : loadLastPlaying()
       void state.playSong(last.song, last.queue, {
-        autoPlay: state.autoPlayLast,
+        autoPlay,
         ...(initialTime > 0 ? { initialTime } : {}),
       })
     },

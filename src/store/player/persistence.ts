@@ -3,6 +3,8 @@ import type { LyricScrapeSources, LyricScrapeNotifyMode } from '../../core/lyric
 import { normalizeThemeMode } from '../../core/themes'
 import type { ViewMode } from '../../types/view'
 
+export type StartupPlayMode = 'remember' | 'always' | 'never'
+
 // Keep the on-disk keys stable across versions.
 const keys = {
   quality: 'quality_level',
@@ -12,6 +14,7 @@ const keys = {
   adaptiveThemeEnabled: 'adaptive_theme',
   themeMode: 'theme_mode',
   autoPlayLast: 'auto_play_last',
+  startupPlayMode: 'startup_play_mode',
   showTranslation: 'show_translation',
   showRomaji: 'show_romaji',
   showSpectrum: 'show_spectrum',
@@ -70,6 +73,16 @@ export function loadPreferences() {
   const notify = read('lyric_scrape_notify_mode')
   const lyricScrapeNotifyMode: LyricScrapeNotifyMode =
     notify === 'app' || notify === 'system' ? notify : 'smart'
+  const legacyAutoPlayRaw = read(keys.autoPlayLast) ?? read('auto_play_liked')
+  const rawStartupMode = read(keys.startupPlayMode)
+  const startupPlayMode: StartupPlayMode =
+    rawStartupMode === 'remember' || rawStartupMode === 'always' || rawStartupMode === 'never'
+      ? rawStartupMode
+      : legacyAutoPlayRaw === 'true'
+        ? 'always'
+        : legacyAutoPlayRaw === 'false'
+          ? 'never'
+          : 'remember'
   return {
     volume: Number.isFinite(volume) ? Math.max(0, Math.min(1, volume)) : 0.8,
     playbackRate: rate >= 0.5 && rate <= 2 ? rate : 1,
@@ -77,7 +90,8 @@ export function loadPreferences() {
     downloadQuality: readQuality(keys.downloadQuality, 'lossless'),
     themeMode,
     adaptiveThemeEnabled: read(keys.adaptiveThemeEnabled) !== 'false',
-    autoPlayLast: (read(keys.autoPlayLast) ?? read('auto_play_liked')) === 'true',
+    autoPlayLast: legacyAutoPlayRaw === 'true',
+    startupPlayMode,
     showTranslation: read(keys.showTranslation) !== 'false',
     showRomaji: read(keys.showRomaji) === 'true',
     showSpectrum: read(keys.showSpectrum) !== 'false',
@@ -175,7 +189,7 @@ export function loadLastPosition(songId: number): number {
   return 0
 }
 
-export const NAV_TABS = ['library', 'new', 'featured', 'discoverPodcasts', 'fm', 'following'] as const
+const NAV_TABS = ['library', 'new', 'featured', 'discoverPodcasts', 'fm', 'following'] as const
 export type NavTab = (typeof NAV_TABS)[number]
 
 export function isNavTab(view: ViewMode): view is NavTab {
@@ -192,12 +206,22 @@ export function loadLastNavTab(): NavTab {
   return value && (NAV_TABS as readonly string[]).includes(value) ? (value as NavTab) : 'new'
 }
 
+export function saveLastPlaying(playing: boolean): void {
+  write('last_playing', playing ? 'true' : 'false')
+}
+
+export function loadLastPlaying(): boolean {
+  return read('last_playing') === 'true'
+}
+
 export function clearLastSession(): void {
   clearLastPosition()
   try {
     localStorage.removeItem('netease_player_last_session')
+    localStorage.removeItem('netease_player_last_playing')
   } catch {
     write('last_session', '')
+    write('last_playing', 'false')
   }
 }
 

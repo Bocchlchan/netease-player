@@ -11,6 +11,7 @@ import type {
   HifiStatus,
   LocalAudioMetaPayload,
   OutputEngineMode,
+  SavedAccountSummary,
   UpdateCheckResult,
 } from '../api/types'
 
@@ -54,6 +55,14 @@ declare global {
         }) => void,
       ) => () => void
       clearCookies: () => Promise<boolean>
+      listSavedAccounts?: () => Promise<SavedAccountSummary[]>
+      saveCurrentAccount?: (params: {
+        userId: number
+        nickname: string
+        avatarUrl: string
+      }) => Promise<SavedAccountSummary[]>
+      switchAccount?: (userId: number) => Promise<boolean>
+      removeSavedAccount?: (userId: number) => Promise<SavedAccountSummary[]>
       downloadFile: (
         id: number,
         url: string,

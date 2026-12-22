@@ -206,9 +206,44 @@ export interface UserProfile {
   vipType?: number
   followeds?: number
   follows?: number
+  eventCount?: number
+  gender?: number
+  birthday?: number
+  province?: number
+  city?: number
   followed?: boolean
   mutual?: boolean
   playlistCount?: number
+}
+
+export interface SavedAccountSummary {
+  userId: number
+  nickname: string
+  avatarUrl: string
+  active: boolean
+}
+
+export interface UserVipInfo {
+  isVip: boolean
+  label: string
+  expireTime?: number
+  redVipLevel?: number
+}
+
+export interface AccountBindingItem {
+  id?: number
+  type: number
+  label: string
+  expired: boolean
+}
+
+export interface UpdateProfileInput {
+  nickname: string
+  signature: string
+  gender: number
+  birthday: number
+  province: number
+  city: number
 }
 
 export interface UserFollowPageResult {

@@ -30,7 +30,16 @@ const { formatPlaylistExport } = await server.ssrLoadModule(
 const { filterSmartPlaylist, loadSmartPlaylists, saveSmartPlaylists, validFilters } =
   await server.ssrLoadModule('/src/core/smartPlaylists.ts')
 const { buildSongUrlParams, getMvSource } = await server.ssrLoadModule('/src/api/catalog.ts')
-const { checkLoginQr, getLoginQrKey, loginWithCookie } = await server.ssrLoadModule('/src/api/user.ts')
+const {
+  checkLoginQr,
+  formatVipExpiry,
+  getLoginQrKey,
+  isSignedInToday,
+  loginWithCookie,
+  markSignedInToday,
+  parseAccountBindings,
+  parseVipInfo,
+} = await server.ssrLoadModule('/src/api/user.ts')
 const { parseNeteaseSongId } = await server.ssrLoadModule('/src/core/cloudMatch.ts')
 const {
   ALL_FX_ENGINES,
@@ -676,4 +685,46 @@ test('desktop QR login uses web protocol type 3 with PC weapi profile', async (t
   assert.deepEqual(calls[0].customCookies, { os: 'pc', appver: '2.10.11.201538' })
   assert.equal(calls[1].path, '/weapi/login/qrcode/client/login')
   assert.deepEqual(calls[1].customCookies, { os: 'pc', appver: '2.10.11.201538' })
+})
+
+test('VIP parser, binding parser, and daily signin state helpers work accurately', () => {
+  const now = new Date(2026, 11, 22, 12, 0, 0).getTime()
+  const future = new Date(2027, 0, 12, 12, 0, 0).getTime()
+  const past = new Date(2025, 0, 1, 12, 0, 0).getTime()
+
+  assert.equal(formatVipExpiry(future), '2027.01.12到期')
+  assert.equal(formatVipExpiry(0), '')
+
+  assert.deepEqual(
+    parseVipInfo({ data: { redVipLevel: 6, associator: { expireTime: future } } }, now),
+    { isVip: true, label: '黑胶VIP', expireTime: future, redVipLevel: 6 },
+  )
+  assert.deepEqual(
+    parseVipInfo({ data: { associator: { expireTime: past }, musicPackage: { expireTime: future } } }, now),
+    { isVip: true, label: '音乐包', expireTime: future, redVipLevel: undefined },
+  )
+  assert.deepEqual(
+    parseVipInfo({ data: { associator: { expireTime: past } } }, now),
+    { isVip: false, label: '普通用户', redVipLevel: undefined },
+  )
+
+  assert.deepEqual(
+    parseAccountBindings({
+      bindings: [
+        { id: 1, type: 1, expired: false },
+        { id: 2, type: 10, expired: true },
+        { id: 3, type: 10, expired: false },
+        { id: 4, type: 999, expired: false },
+      ],
+    }),
+    [
+      { id: 1, type: 1, label: '手机', expired: false },
+      { id: 2, type: 10, label: '微信', expired: true },
+    ],
+  )
+
+  assert.equal(isSignedInToday(101), false)
+  markSignedInToday(101)
+  assert.equal(isSignedInToday(101), true)
+  assert.equal(isSignedInToday(202), false)
 })

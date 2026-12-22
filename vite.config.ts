@@ -10,6 +10,9 @@ export default defineConfig({
   },
   plugins: [react(), tailwindcss()],
   server: {
+    watch: {
+      ignored: ['**/src-tauri/**', '**/release/**', '**/build/**'],
+    },
     proxy: {
       '/api/netease': {
         target: 'https://music.163.com',

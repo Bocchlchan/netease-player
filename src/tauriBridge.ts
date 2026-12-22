@@ -12,6 +12,7 @@ import type {
   HifiSpectrumPayload,
   HifiStatus,
   LocalAudioMetaPayload,
+  SavedAccountSummary,
   UpdateCheckResult,
 } from './api/types'
 
@@ -21,7 +22,7 @@ type DesktopLyricData = {
   isPlaying: boolean
 } & DesktopConfig['desktopLyricStyle']
 
-export function isTauriRuntime(): boolean {
+function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 }
 
@@ -78,7 +79,7 @@ function installDragRegionHandler() {
   })
 }
 
-export function initTauriBridge(): void {
+function initTauriBridge(): void {
   if (!isTauriRuntime() || window.electronAPI) return
 
   window.electronAPI = {
@@ -104,6 +105,16 @@ export function initTauriBridge(): void {
         message?: string
       }>('netease:web-login-state', cb),
     clearCookies: () => invoke<boolean>('netease_clear_cookies'),
+    listSavedAccounts: () => invoke<SavedAccountSummary[]>('netease_list_saved_accounts'),
+    saveCurrentAccount: ({ userId, nickname, avatarUrl }) =>
+      invoke<SavedAccountSummary[]>('netease_save_current_account', {
+        userId,
+        nickname,
+        avatarUrl,
+      }),
+    switchAccount: (userId) => invoke<boolean>('netease_switch_account', { userId }),
+    removeSavedAccount: (userId) =>
+      invoke<SavedAccountSummary[]>('netease_remove_saved_account', { userId }),
     downloadFile: (id, url, fileName, requestId, metadata) =>
       invoke<{ ok: boolean; filePath?: string; warning?: string }>('netease_download', {
         id,

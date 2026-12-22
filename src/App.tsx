@@ -46,6 +46,7 @@ import {
   PlaylistEditorModal,
   PodcastDetailView,
   PodcastsView,
+  ProfileSettingsModal,
   ProfileView,
   QueueDrawer,
   RecordView,
@@ -148,7 +149,9 @@ export default function App() {
 
   const {
     user, userDetail, userPlaylists, refreshPlaylists, showLogin, openLogin, closeLogin,
-    loadUserSession, logout, likedIds, handleToggleLike, follows, followingEvents, loadFollowing,
+    showProfileSettings, openProfileSettings, closeProfileSettings, applyProfileUpdate,
+    profileTabTarget, loadUserSession, logout, switchAccount,
+    likedIds, handleToggleLike, follows, followingEvents, loadFollowing,
     openProfile, otherUserProfile, openUserProfile, handleToggleFollowUser, handleRemoveFollower,
     handleDailySignin, recordType, recordSongs, handleSelectRecordTab,
     displayedRecent, profileRecent, profileHasRealTimestamps,
@@ -289,8 +292,7 @@ export default function App() {
     })
   }, [playLocalFile, handlePlayLocalVideo])
 
-  const handleLogout = async () => {
-    await logout()
+  const resetAccountViews = () => {
     dailyRequest.current++
     fmRequest.current++
     setLoadingHistoryDaily(false)
@@ -306,8 +308,23 @@ export default function App() {
       addTimeBySongId: {},
     })
     setFmSongs([])
+  }
+
+  const handleLogout = async () => {
+    await logout()
+    resetAccountViews()
     if (['profile', 'daily', 'fm', 'following', 'cloud', 'record', 'sublist', 'podcasts', 'podcast', 'inbox'].includes(view)) {
       setView('new')
+    }
+  }
+
+  const handleSwitchAccount = async (userId: number) => {
+    const ok = await switchAccount(userId)
+    if (ok) {
+      resetAccountViews()
+      if (['profile', 'daily', 'fm', 'following', 'cloud', 'record', 'sublist', 'podcasts', 'podcast', 'inbox'].includes(view)) {
+        setView('new')
+      }
     }
   }
 
@@ -828,9 +845,10 @@ export default function App() {
         if (!user) break
         return (
           <ProfileView
-            key={`profile-${user.userId}`}
+            key={`profile-${user.userId}-${profileTabTarget.nonce}`}
             user={user}
             userDetail={userDetail}
+            initialTab={profileTabTarget.tab}
             userPlaylists={userPlaylists}
             profileRecentSongs={profileRecent.songs}
             profilePlayTimeMap={profileHasRealTimestamps ? profileRecent.playTimeMap : undefined}
@@ -1113,16 +1131,21 @@ export default function App() {
         canGoBack={canGoBack}
         canGoForward={canGoForward}
         user={user}
+        userDetail={userDetail}
         userPlaylistsCount={userPlaylists.length}
         onBack={handleNavBack}
         onForward={handleNavForward}
         onNavigate={handleNavigate}
+        onOpenProfile={openProfile}
+        onOpenProfileSettings={openProfileSettings}
+        onDailySignin={handleDailySignin}
         onOpenLikedPlaylist={handleOpenLikedPlaylist}
         onToggleSettings={() => {
           setShowLyrics(false)
           setView((v) => (v === 'settings' ? 'new' : 'settings'))
         }}
         onOpenLogin={openLogin}
+        onSwitchAccount={handleSwitchAccount}
         onLogout={handleLogout}
       />
 
@@ -1301,6 +1324,15 @@ export default function App() {
           open={showLogin}
           onClose={closeLogin}
           onSuccess={loadUserSession}
+        />
+      </DeferredOverlay>
+      <DeferredOverlay active={showProfileSettings}>
+        <ProfileSettingsModal
+          open={showProfileSettings}
+          user={user}
+          userDetail={userDetail}
+          onClose={closeProfileSettings}
+          onSaved={applyProfileUpdate}
         />
       </DeferredOverlay>
 

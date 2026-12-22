@@ -63,6 +63,9 @@ export const ListenTogetherDrawer = lazy(() =>
 export const LoginModal = lazy(() =>
   import('./components/LoginModal').then((m) => ({ default: m.LoginModal })),
 )
+export const ProfileSettingsModal = lazy(() =>
+  import('./components/ProfileSettingsModal').then((m) => ({ default: m.ProfileSettingsModal })),
+)
 export const LyricDrawer = lazy(() =>
   import('./components/LyricDrawer').then((m) => ({ default: m.LyricDrawer })),
 )

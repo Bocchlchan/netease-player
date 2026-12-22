@@ -11,7 +11,10 @@ import {
   getUserPersonalRelationPrivacy,
   getUserPlaylists,
   logoutAccount,
+  markSignedInToday,
   removeFollowerUser,
+  saveCurrentAccount,
+  switchSavedAccount,
   toggleFollowUser,
   type DynamicEventItem,
   type PlaylistSummary,
@@ -20,6 +23,7 @@ import {
   type UserDetailInfo,
   type UserProfile,
 } from '../api/netease'
+import type { ProfileSubTab } from '../components/AccountPopover'
 import { usePlayerStore } from '../store/playerStore'
 import { showToastMessage } from '../store/toastStore'
 import type { ViewMode } from '../types/view'
@@ -41,7 +45,14 @@ export function useAccount(view: ViewMode, runLoader: ViewLoader) {
   const [recordType, setRecordType] = useState<RecordTab>('recent')
   const [recordSongs, setRecordSongs] = useState<Song[]>([])
   const [showLogin, setShowLogin] = useState(false)
+  const [showProfileSettings, setShowProfileSettings] = useState(false)
+  const [profileTabTarget, setProfileTabTarget] = useState<{ tab: ProfileSubTab; nonce: number }>({
+    tab: 'overview',
+    nonce: 0,
+  })
   const openLogin = useCallback(() => setShowLogin(true), [])
+  const openProfileSettings = useCallback(() => setShowProfileSettings(true), [])
+  const closeProfileSettings = useCallback(() => setShowProfileSettings(false), [])
   const { likedIds, replaceLikes, handleToggleLike } = useSongLikes(user?.userId, openLogin)
   const { cloudRecentSongs, syncCloudRecent, applyCloudRecent, clearCloudRecent } = useRecentSync(
     user?.userId,
@@ -83,6 +94,7 @@ export function useAccount(view: ViewMode, runLoader: ViewLoader) {
       setUserPlaylists(list)
       replaceLikes(likes)
       applyCloudRecent(recent)
+      void saveCurrentAccount(profile)
       return profile
     } catch {
       if (session.current === request) clearAccount()
@@ -98,9 +110,46 @@ export function useAccount(view: ViewMode, runLoader: ViewLoader) {
   }, [user])
 
   async function logout() {
-    await logoutAccount()
+    await logoutAccount(user?.userId)
     clearAccount()
   }
+
+  const switchAccount = useCallback(
+    async (userId: number): Promise<boolean> => {
+      try {
+        await switchSavedAccount(userId)
+        const nextProfile = await loadUserSession()
+        if (!nextProfile) {
+          showToastMessage('该账号会话已过期，请重新登录')
+          setShowLogin(true)
+          return false
+        }
+        showToastMessage(`已切换至 ${nextProfile.nickname}`)
+        return true
+      } catch (err) {
+        showToastMessage(err instanceof Error ? err.message : '切换账号失败')
+        return false
+      }
+    },
+    [loadUserSession],
+  )
+
+  const applyProfileUpdate = useCallback(
+    (patch: { nickname: string; signature: string; gender: number; birthday: number }) => {
+      setUser((prev) => {
+        if (!prev) return prev
+        const next = { ...prev, ...patch }
+        void saveCurrentAccount(next)
+        return next
+      })
+      setUserDetail((prev) =>
+        prev?.profile
+          ? { ...prev, profile: { ...prev.profile, ...patch } }
+          : prev,
+      )
+    },
+    [],
+  )
 
   async function loadFollowing(userId?: number) {
     const uid = userId ?? user?.userId
@@ -115,8 +164,9 @@ export function useAccount(view: ViewMode, runLoader: ViewLoader) {
     }
   }
 
-  function openProfile() {
+  function openProfile(tab: ProfileSubTab = 'overview') {
     if (!user) return openLogin()
+    setProfileTabTarget((prev) => ({ tab, nonce: prev.nonce + 1 }))
     void runLoader('profile', async () => {
       const [detail, records, recent] = await Promise.all([
         getUserDetail(user.userId),
@@ -285,16 +335,27 @@ export function useAccount(view: ViewMode, runLoader: ViewLoader) {
     }
   }
 
-  const handleDailySignin = useCallback(async () => {
+  const handleDailySignin = useCallback(async (): Promise<boolean> => {
     if (!user) {
       setShowLogin(true)
-      return
+      return false
     }
     try {
       const res = await dailySignin()
       showToastMessage(res.message)
+      if (res.ok || res.alreadySigned) {
+        markSignedInToday(user.userId)
+        return true
+      }
+      return false
     } catch (err) {
-      showToastMessage(err instanceof Error ? err.message : '签到失败')
+      if (err instanceof Error && err.message === 'NEED_LOGIN') {
+        showToastMessage('登录已过期，请重新登录')
+        setShowLogin(true)
+      } else {
+        showToastMessage(err instanceof Error ? err.message : '签到失败')
+      }
+      return false
     }
   }, [user])
 
@@ -345,7 +406,9 @@ export function useAccount(view: ViewMode, runLoader: ViewLoader) {
 
   return {
     user, userDetail, userPlaylists, refreshPlaylists, showLogin, openLogin,
-    closeLogin: () => setShowLogin(false), loadUserSession, logout,
+    closeLogin: () => setShowLogin(false), showProfileSettings, openProfileSettings,
+    closeProfileSettings, applyProfileUpdate, profileTabTarget,
+    loadUserSession, logout, switchAccount,
     likedIds, handleToggleLike, follows, followingEvents, loadFollowing,
     openProfile, otherUserProfile, openUserProfile, handleToggleFollowUser, handleRemoveFollower,
     handleDailySignin, recordType, recordSongs, handleSelectRecordTab,

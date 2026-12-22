@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Check, Loader2, Lock, Plus, UserCheck, UserMinus, UserPlus, Users } from 'lucide-react'
 import {
   getRelationPage,
@@ -34,6 +34,7 @@ export function ProfileView({
   currentUserId,
   canSeeFansOrFollows = true,
   fansOrFollowsPrivacyMessage,
+  initialTab = 'overview',
   onViewAllRecords,
   onOpenPlaylist,
   onOpenUserProfile,
@@ -53,6 +54,7 @@ export function ProfileView({
   currentUserId?: number
   canSeeFansOrFollows?: boolean
   fansOrFollowsPrivacyMessage?: string
+  initialTab?: 'overview' | 'follows' | 'fans'
   onViewAllRecords?: () => void
   onOpenPlaylist: (id: number) => void
   onOpenUserProfile?: (uid: number) => void
@@ -63,21 +65,31 @@ export function ProfileView({
   onOpenListeningReport?: () => void
   renderSongList: RenderSongListFn
 }) {
-  const [profileTab, setProfileTab] = useState<'overview' | 'follows' | 'fans'>('overview')
-  const [followsState, setFollowsState] = useState<FollowListState>({
+  const [profileTab, setProfileTab] = useState<'overview' | 'follows' | 'fans'>(initialTab)
+  const [followsState, setFollowsState] = useState<FollowListState>(() => ({
     uid: user.userId,
     list: [],
     more: false,
-    loaded: false,
-    loading: false,
-  })
-  const [fansState, setFansState] = useState<FollowListState>({
+    loaded: initialTab === 'follows' && !isSelf && !canSeeFansOrFollows,
+    loading: initialTab === 'follows' && (isSelf || canSeeFansOrFollows),
+    privacyBlocked: initialTab === 'follows' && !isSelf && !canSeeFansOrFollows,
+    privacyMessage:
+      initialTab === 'follows' && !isSelf && !canSeeFansOrFollows
+        ? fansOrFollowsPrivacyMessage || '主人关闭了权限'
+        : undefined,
+  }))
+  const [fansState, setFansState] = useState<FollowListState>(() => ({
     uid: user.userId,
     list: [],
     more: false,
-    loaded: false,
-    loading: false,
-  })
+    loaded: initialTab === 'fans' && !isSelf && !canSeeFansOrFollows,
+    loading: initialTab === 'fans' && (isSelf || canSeeFansOrFollows),
+    privacyBlocked: initialTab === 'fans' && !isSelf && !canSeeFansOrFollows,
+    privacyMessage:
+      initialTab === 'fans' && !isSelf && !canSeeFansOrFollows
+        ? fansOrFollowsPrivacyMessage || '主人关闭了权限'
+        : undefined,
+  }))
   const [heroFollowBusy, setHeroFollowBusy] = useState(false)
   const [busyFollowUids, setBusyFollowUids] = useState<Record<number, boolean>>({})
   const [confirmRemoveUid, setConfirmRemoveUid] = useState<number | null>(null)
@@ -153,6 +165,55 @@ export function ProfileView({
     },
     [user.userId, isSelf, canSeeFansOrFollows, fansOrFollowsPrivacyMessage],
   )
+
+  useEffect(() => {
+    if ((initialTab !== 'follows' && initialTab !== 'fans') || (!isSelf && !canSeeFansOrFollows)) {
+      return
+    }
+    let active = true
+    const targetUid = user.userId
+    const setTargetState = initialTab === 'follows' ? setFollowsState : setFansState
+    void getRelationPage(targetUid, initialTab, 36, 0, !isSelf)
+      .then((res) => {
+        if (!active) return
+        setTargetState((prev) => {
+          if (prev.uid !== targetUid) return prev
+          if (res.privacyBlocked) {
+            return {
+              uid: targetUid,
+              list: [],
+              more: false,
+              loaded: true,
+              loading: false,
+              privacyBlocked: true,
+              privacyMessage: res.privacyMessage || '主人关闭了权限',
+            }
+          }
+          return {
+            uid: targetUid,
+            list: res.users,
+            more: res.more,
+            loaded: true,
+            loading: false,
+          }
+        })
+      })
+      .catch((err) => {
+        if (!active) return
+        const msg =
+          err instanceof Error && err.message === 'NEED_LOGIN'
+            ? '请登录后查看列表'
+            : err instanceof Error
+              ? err.message
+              : '加载列表失败'
+        setTargetState((prev) =>
+          prev.uid === targetUid ? { ...prev, loaded: true, loading: false, error: msg } : prev,
+        )
+      })
+    return () => {
+      active = false
+    }
+  }, [initialTab, user.userId, isSelf, canSeeFansOrFollows])
 
   const handleSelectProfileTab = useCallback(
     (nextTab: 'overview' | 'follows' | 'fans') => {

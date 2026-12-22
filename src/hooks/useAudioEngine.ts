@@ -19,7 +19,7 @@ import { useListenTogetherStore } from '../store/listenTogetherStore'
 import { usePlayerStore, type PreparedSongPayload } from '../store/playerStore'
 import { canAutoMix } from '../store/player/queue'
 import { createPlayReports } from '../store/player/playReports'
-import { saveLastPosition } from '../store/player/persistence'
+import { saveLastPlaying, saveLastPosition } from '../store/player/persistence'
 import { showToastMessage } from '../store/toastStore'
 
 interface MixSession {
@@ -238,6 +238,7 @@ export function useAudioEngine() {
       } else {
         audioErrorSkipsRef.current = 0
         latest.setIsPlaying(false)
+        usePlayerStore.setState({ errorMsg: '播放失败，请重试或切换音质' })
       }
     },
     [],
@@ -322,9 +323,14 @@ export function useAudioEngine() {
   useEffect(() => {
     const flushPosition = () => {
       const state = usePlayerStore.getState()
-      if (state.currentSong && state.currentSong.id > 0 && state.pendingSeekTime === null && !state.seekTarget) {
-        saveLastPosition(state.currentSong.id, state.currentTime)
-        lastSavedPosRef.current = { songId: state.currentSong.id, time: state.currentTime }
+      if (state.currentSong && state.currentSong.id > 0) {
+        if (!state.isLoadingUrl && state.audioUrl) {
+          saveLastPlaying(state.isPlaying)
+        }
+        if (state.pendingSeekTime === null && !state.seekTarget) {
+          saveLastPosition(state.currentSong.id, state.currentTime)
+          lastSavedPosRef.current = { songId: state.currentSong.id, time: state.currentTime }
+        }
       }
     }
     const handlePageHide = () => {
@@ -702,10 +708,34 @@ export function useAudioEngine() {
       reports.anchor(targetTime)
       notifyAudioClockSeek(targetTime)
       clearPendingSeek()
-      if (state.isPlaying && audio.paused) {
-        safePlayElement(audio, deckIdx)
-      }
     }
+    if (
+      loadedEpochRef.current === state.trackEpoch &&
+      state.audioUrl &&
+      state.isPlaying &&
+      audio.paused &&
+      pauseFadeTimerRef.current === null
+    ) {
+      safePlayElement(audio, deckIdx)
+    }
+  }
+
+  const handleDeckCanPlay = (deckIdx: 0 | 1, audio: HTMLAudioElement) => {
+    if (hifiEngineKeyRef.current !== 'webview' || deckIdx !== activeDeckRef.current) return
+    const state = usePlayerStore.getState()
+    if (
+      loadedEpochRef.current !== state.trackEpoch ||
+      !state.audioUrl ||
+      state.isLoadingUrl ||
+      state.pendingSeekTime !== null ||
+      recoveringRef.current ||
+      pauseFadeTimerRef.current !== null ||
+      !state.isPlaying ||
+      !audio.paused
+    ) {
+      return
+    }
+    safePlayElement(audio, deckIdx)
   }
 
   const handleDeckTimeUpdate = (deckIdx: 0 | 1, audio: HTMLAudioElement) => {
@@ -925,6 +955,7 @@ export function useAudioEngine() {
     deck0Ref,
     deck1Ref,
     handleDeckLoadedMetadata,
+    handleDeckCanPlay,
     handleDeckTimeUpdate,
     handleDeckEnded,
     handleDeckError,

@@ -225,6 +225,7 @@ export function PlayerBar({
     deck0Ref,
     deck1Ref,
     handleDeckLoadedMetadata,
+    handleDeckCanPlay,
     handleDeckTimeUpdate,
     handleDeckEnded,
     handleDeckError,
@@ -263,6 +264,7 @@ export function PlayerBar({
         ref={deck0Ref}
         onTimeUpdate={(e) => handleDeckTimeUpdate(0, e.currentTarget)}
         onLoadedMetadata={(e) => handleDeckLoadedMetadata(0, e.currentTarget)}
+        onCanPlay={(e) => handleDeckCanPlay(0, e.currentTarget)}
         onEnded={() => handleDeckEnded(0)}
         onError={(e) => handleDeckError(0, e.currentTarget)}
         onStalled={(e) => handleDeckStalled(0, e.currentTarget)}
@@ -271,6 +273,7 @@ export function PlayerBar({
         ref={deck1Ref}
         onTimeUpdate={(e) => handleDeckTimeUpdate(1, e.currentTarget)}
         onLoadedMetadata={(e) => handleDeckLoadedMetadata(1, e.currentTarget)}
+        onCanPlay={(e) => handleDeckCanPlay(1, e.currentTarget)}
         onEnded={() => handleDeckEnded(1)}
         onError={(e) => handleDeckError(1, e.currentTarget)}
         onStalled={(e) => handleDeckStalled(1, e.currentTarget)}
