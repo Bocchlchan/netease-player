@@ -304,3 +304,12 @@ jobs:
             exit 0
           fi
           git push origin HEAD:web
+
+  release-notes:
+    needs: build-windows
+    if: needs.build-windows.outputs.should_release == 'true'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release-notes.yml
+    with:
+      source_tag: v${{ needs.build-windows.outputs.version }}
