@@ -18,7 +18,7 @@ import {
   type UserProfile,
 } from '../api/netease'
 import { scheduleLookaheadPrefetch } from '../core/imageLoader'
-import { useAudioPrefsStore } from '../store/audioPrefsStore'
+import { useWasapiPlayback } from '../store/audioPrefsStore'
 import { openCopyMenu } from '../store/contextMenuStore'
 import { usePlayerStore } from '../store/playerStore'
 import { showToastMessage } from '../store/toastStore'
@@ -60,7 +60,7 @@ export function QueueDrawer({
   const isHeartbeatMode = usePlayerStore((s) => s.isHeartbeatMode)
   const automixEnabled = usePlayerStore((s) => s.automixEnabled)
   const isAutomixing = usePlayerStore((s) => s.isAutomixing)
-  const wasapi = useAudioPrefsStore((s) => s.outputEngine !== 'webview') && Boolean(window.electronAPI?.hifiPlay)
+  const wasapi = useWasapiPlayback()
   const mixLabel = wasapi ? '预加载' : 'AutoMix'
   const rate = usePlayerStore((s) => s.playbackRate)
   const playbackRate = wasapi ? 1 : rate
@@ -306,7 +306,7 @@ export function QueueDrawer({
               <button
                 onClick={handleCycleSpeed}
                 disabled={wasapi}
-                title={wasapi ? '倍速仅适用于标准输出' : '切换播放倍速'}
+                title={wasapi ? '当前使用 WASAPI 输出，暂不支持倍速' : '切换播放倍速'}
                 className={`h-6 px-2 rounded-md inline-flex items-center text-[11px] font-medium tabular-nums am-press cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 transition ${
                   playbackRate !== 1
                     ? 'bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)]'
@@ -485,7 +485,7 @@ export function QueueDrawer({
                         setDragFromIdx(null)
                         setDragOverIdx(null)
                       }}
-                      onClick={() => void playSong(song, queue)}
+                      onClick={() => void playSong(song, queue, { queueIndex: idx })}
                       className={`group h-[56px] mb-[2px] flex items-center gap-2 px-2 rounded-lg cursor-pointer transition-colors duration-150 ${
                         dragOverIdx === idx && dragFromIdx !== idx
                           ? 'ring-1 ring-[var(--am-accent)] bg-[rgba(var(--am-accent-rgb),0.08)]'

@@ -3,7 +3,7 @@ import { getSongArtists, getSongCover } from '../api/netease'
 import { findActiveLyricIndex, normalizeLyricSpaces } from '../core/lyricParser'
 import { convertLyricText, convertLyricWords, useTraditionalConverter } from '../core/lyricScript'
 import { usePlayerStore } from '../store/playerStore'
-import { useAudioPrefsStore } from '../store/audioPrefsStore'
+import { useWasapiPlayback } from '../store/audioPrefsStore'
 import { showToastMessage } from '../store/toastStore'
 
 export function useDesktopIntegration() {
@@ -11,7 +11,7 @@ export function useDesktopIntegration() {
   const isPlaying = usePlayerStore((s) => s.isPlaying)
   const traditionalLyrics = usePlayerStore((s) => s.traditionalLyrics)
   const tradConverter = useTraditionalConverter(traditionalLyrics)
-  const isWasapi = useAudioPrefsStore((s) => s.outputEngine !== 'webview' && Boolean(window.electronAPI?.hifiPlay))
+  const isWasapi = useWasapiPlayback()
   const {
     togglePlay,
     prevSong,

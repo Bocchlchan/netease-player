@@ -59,7 +59,7 @@ function ProfileSettingsForm({
   onClose: () => void
   onSaved: ProfileSettingsModalProps['onSaved']
 }) {
-  const initialProfile = userDetail?.profile ?? user
+  const initialProfile = userDetail?.profile?.userId === user.userId ? userDetail.profile : user
   const [nickname, setNickname] = useState(initialProfile.nickname ?? '')
   const [signature, setSignature] = useState(initialProfile.signature ?? '')
   const [gender, setGender] = useState<number>(initialProfile.gender ?? 0)
@@ -77,7 +77,7 @@ function ProfileSettingsForm({
     let active = true
     void getUserDetail(user.userId)
       .then((detail) => {
-        if (!active || !detail?.profile) return
+        if (!active || detail?.profile?.userId !== user.userId) return
         const p = detail.profile
         setBaseRegion({
           province: p.province ?? 0,

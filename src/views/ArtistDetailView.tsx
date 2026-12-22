@@ -5,6 +5,7 @@ import { AlbumGrid, ArtistGrid, MvGrid } from '../components/MediaGrids'
 import { SegmentedTabs } from '../components/SegmentedTabs'
 import type { ShareTarget } from '../components/ShareModal'
 import { SmoothImage } from '../components/SmoothImage'
+import { playShuffled } from '../store/playerStore'
 import { openCopyMenu } from '../store/contextMenuStore'
 import type { ActiveArtistState, RenderSongListFn } from './types'
 
@@ -168,8 +169,7 @@ export function ArtistDetailView({
               <button
                 onClick={() => {
                   if (activeArtist.hotSongs.length > 0) {
-                    const r = Math.floor(Math.random() * activeArtist.hotSongs.length)
-                    onPlaySongs(activeArtist.hotSongs[r], activeArtist.hotSongs)
+                    playShuffled(activeArtist.hotSongs)
                   }
                 }}
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-[13px] font-semibold text-[var(--am-text-primary)] am-press cursor-pointer"

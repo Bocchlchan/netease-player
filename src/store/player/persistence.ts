@@ -116,9 +116,14 @@ export function savePreference<K extends keyof typeof keys>(key: K, value: Playe
   write(keys[key], String(value))
 }
 
-export function loadRecentHistory(): RecentPlayItem[] {
+function historyKey(userId?: number | null) {
+  // Legacy history has no reliable account owner. Leave it intact and unassigned.
+  return userId === undefined ? 'recent_history' : `recent_history_${userId ?? 'guest'}`
+}
+
+export function loadRecentHistory(userId?: number | null): RecentPlayItem[] {
   try {
-    const raw = read('recent_history')
+    const raw = read(historyKey(userId))
     if (!raw) return []
     const parsed = JSON.parse(raw)
     if (!Array.isArray(parsed)) return []
@@ -139,11 +144,11 @@ export function loadRecentHistory(): RecentPlayItem[] {
   return []
 }
 
-export function prependRecentSong(list: RecentPlayItem[], song: Song): RecentPlayItem[] {
+export function prependRecentSong(list: RecentPlayItem[], song: Song, userId?: number | null): RecentPlayItem[] {
   if (!song.id || song.id < 0) return list
   const entry: RecentPlayItem = { song, playTime: Date.now() }
   const next = [entry, ...list.filter((item) => item.song.id !== song.id)].slice(0, 150)
-  write('recent_history', JSON.stringify(next))
+  write(historyKey(userId), JSON.stringify(next))
   return next
 }
 
@@ -227,16 +232,20 @@ export function clearLastSession(): void {
   }
 }
 
-export function saveLastSession(song: Song, queue: Song[]): void {
+export function saveLastSession(song: Song, queue: Song[], currentIndex = queue.indexOf(song)): void {
   if (song.id <= 0) return
   try {
     // Preserve the whole order, without storing large API responses for every item.
     const compact = queue.filter((item) => item.id > 0).map(compactSong)
     const current = compactSong(song)
-    const save = (items: Song[]) => write('last_session', JSON.stringify({ song: current, queue: items }))
+    const index = queue[currentIndex]?.id === song.id
+      ? queue.slice(0, currentIndex).filter((item) => item.id > 0).length
+      : compact.findIndex((item) => item.id === song.id)
+    const save = (items: Song[]) => write('last_session', JSON.stringify({
+      song: current, queue: items, currentIndex: items.indexOf(compact[index]),
+    }))
     if (save(compact)) return
     // Under storage pressure retain the current track and its neighbours.
-    const index = compact.findIndex((item) => item.id === song.id)
     const sliceAround = (radius: number) => {
       const start = Math.max(0, Math.min(index - radius, compact.length - radius * 2))
       return compact.slice(start, start + radius * 2)
@@ -249,17 +258,19 @@ export function saveLastSession(song: Song, queue: Song[]): void {
   }
 }
 
-export function loadLastSession(): { song: Song; queue: Song[] } | null {
+export function loadLastSession(): { song: Song; queue: Song[]; currentIndex: number } | null {
   try {
     const raw = read('last_session')
     if (!raw) return null
-    const parsed = JSON.parse(raw) as { song?: Song; queue?: Song[] }
+    const parsed = JSON.parse(raw) as { song?: Song; queue?: Song[]; currentIndex?: number }
     const song = parsed?.song
     if (song && song.id > 0) {
       const queue = Array.isArray(parsed.queue) ? parsed.queue.filter((item) => item?.id > 0) : []
       // Older versions stored only the first 100 tracks.
       if (!queue.some((item) => item.id === song.id)) queue.unshift(song)
-      return { song, queue }
+      const index = parsed.currentIndex ?? -1
+      const currentIndex = queue[index]?.id === song.id ? index : queue.findIndex((item) => item.id === song.id)
+      return { song: queue[currentIndex], queue, currentIndex }
     }
   } catch {
   }

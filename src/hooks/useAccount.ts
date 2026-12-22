@@ -41,6 +41,7 @@ export function useAccount(view: ViewMode, runLoader: ViewLoader) {
   const [user, setUser] = useState<UserProfile | null>(null)
   const [userDetail, setUserDetail] = useState<UserDetailInfo | null>(null)
   const [userPlaylists, setUserPlaylists] = useState<PlaylistSummary[]>([])
+  const [playlistLoadFailed, setPlaylistLoadFailed] = useState(false)
   const [otherUserProfile, setOtherUserProfile] = useState<OtherUserProfileState | null>(null)
   const [follows, setFollows] = useState<UserProfile[]>([])
   const [followingEvents, setFollowingEvents] = useState<DynamicEventItem[]>([])
@@ -70,51 +71,75 @@ export function useAccount(view: ViewMode, runLoader: ViewLoader) {
   const recentHistory = usePlayerStore((s) => s.recentHistory)
   const session = useRef(0)
 
-  const clearAccount = useCallback(() => {
-    session.current += 1
-    setUser(null)
+  const resetDetails = useCallback(() => {
     setUserDetail(null)
-    setUserPlaylists([])
+    setOtherUserProfile(null)
+    setShowProfileSettings(false)
+    setShowLevelModal(false)
+    setShowVinylCard(false)
     setFollows([])
     setFollowingEvents([])
     setRecordSongs([])
     setRecordType('recent')
+  }, [])
+
+  const clearAccount = useCallback(() => {
+    session.current += 1
+    resetDetails()
+    setUser(null)
+    setUserPlaylists([])
+    setPlaylistLoadFailed(false)
+    usePlayerStore.getState().setHistoryUser(null)
     replaceLikes([])
     clearCloudRecent()
-  }, [replaceLikes, clearCloudRecent])
+  }, [resetDetails, replaceLikes, clearCloudRecent])
 
-  const loadUserSession = useCallback(async (): Promise<UserProfile | null> => {
+  const loadUserSession = useCallback(async (expectedId?: number): Promise<UserProfile | null> => {
     const request = ++session.current
     try {
       const profile = await getAccountInfo()
       if (session.current !== request) return null
-      if (!profile?.userId) {
+      if (!profile?.userId || (expectedId && expectedId !== profile.userId)) {
         clearAccount()
+        if (expectedId) {
+          showToastMessage('该账号会话已过期，请重新登录')
+          setShowLogin(true)
+        }
         return null
       }
       const [list, likes, recent] = await Promise.all([
-        getUserPlaylists(profile.userId),
+        getUserPlaylists(profile.userId).catch(() => null),
         getLikedSongIds(profile.userId).catch(() => [] as number[]),
         getRecentPlayedSongs(100).catch(() => [] as RecentPlayItem[]),
       ])
       if (session.current !== request) return null
+      resetDetails()
+      usePlayerStore.getState().setHistoryUser(profile.userId)
       setUser(profile)
-      setUserPlaylists(list)
+      setUserPlaylists(list ?? [])
+      setPlaylistLoadFailed(!list)
+      if (!list) showToastMessage('歌单加载失败，可在资料库重试')
       replaceLikes(likes)
       applyCloudRecent(recent)
       void saveCurrentAccount(profile)
       return profile
     } catch {
-      if (session.current === request) clearAccount()
+      if (session.current === request) {
+        clearAccount()
+        showToastMessage('暂时无法获取账号信息，请检查网络后重试')
+      }
       return null
     }
-  }, [applyCloudRecent, clearAccount, replaceLikes])
+  }, [applyCloudRecent, clearAccount, replaceLikes, resetDetails])
 
   const refreshPlaylists = useCallback(async () => {
     if (!user) return
     const request = session.current
-    const playlists = await getUserPlaylists(user.userId)
-    if (request === session.current) setUserPlaylists(playlists)
+    const playlists = await getUserPlaylists(user.userId).catch(() => null)
+    if (request !== session.current) return
+    setPlaylistLoadFailed(!playlists)
+    if (playlists) setUserPlaylists(playlists)
+    else showToastMessage('歌单刷新失败，请稍后重试')
   }, [user])
 
   async function logout() {
@@ -125,13 +150,10 @@ export function useAccount(view: ViewMode, runLoader: ViewLoader) {
   const switchAccount = useCallback(
     async (userId: number): Promise<boolean> => {
       try {
-        await switchSavedAccount(userId)
-        const nextProfile = await loadUserSession()
-        if (!nextProfile) {
-          showToastMessage('该账号会话已过期，请重新登录')
-          setShowLogin(true)
-          return false
-        }
+        if (!await switchSavedAccount(userId)) throw new Error('切换账号失败')
+        clearAccount()
+        const nextProfile = await loadUserSession(userId)
+        if (!nextProfile) return false
         showToastMessage(`已切换至 ${nextProfile.nickname}`)
         return true
       } catch (err) {
@@ -139,34 +161,36 @@ export function useAccount(view: ViewMode, runLoader: ViewLoader) {
         return false
       }
     },
-    [loadUserSession],
+    [loadUserSession, clearAccount],
   )
 
   const applyProfileUpdate = useCallback(
     (patch: { nickname: string; signature: string; gender: number; birthday: number }) => {
       setUser((prev) => {
-        if (!prev) return prev
+        if (!prev || prev.userId !== user?.userId) return prev
         const next = { ...prev, ...patch }
         void saveCurrentAccount(next)
         return next
       })
       setUserDetail((prev) =>
-        prev?.profile
+        prev?.profile && prev.profile.userId === user?.userId
           ? { ...prev, profile: { ...prev.profile, ...patch } }
           : prev,
       )
     },
-    [],
+    [user?.userId],
   )
 
   async function loadFollowing(userId?: number) {
     const uid = userId ?? user?.userId
     if (!uid) return
+    const request = session.current
     const [users, feed] = await Promise.all([
       getUserFollows(uid).catch(() => [] as UserProfile[]),
       getFollowingEvents(25).catch(() => ({ events: [] as DynamicEventItem[] })),
     ])
     return () => {
+      if (request !== session.current) return
       setFollows(users)
       setFollowingEvents(feed.events)
     }
@@ -175,6 +199,7 @@ export function useAccount(view: ViewMode, runLoader: ViewLoader) {
   function openProfile(tab: ProfileSubTab = 'overview') {
     if (!user) return openLogin()
     setProfileTabTarget((prev) => ({ tab, nonce: prev.nonce + 1 }))
+    const request = session.current
     void runLoader('profile', async () => {
       const [detail, records, recent] = await Promise.all([
         getUserDetail(user.userId),
@@ -182,7 +207,8 @@ export function useAccount(view: ViewMode, runLoader: ViewLoader) {
         getRecentPlayedSongs(100).catch(() => [] as RecentPlayItem[]),
       ])
       return () => {
-        setUserDetail(detail)
+        if (request !== session.current) return
+        setUserDetail(detail?.profile?.userId === user.userId ? detail : null)
         setRecordSongs(records)
         applyCloudRecent(recent)
       }
@@ -229,8 +255,10 @@ export function useAccount(view: ViewMode, runLoader: ViewLoader) {
       return false
     }
     if (!targetUser.userId || targetUser.userId === user.userId) return false
+    const request = session.current
     try {
       await toggleFollowUser(targetUser.userId, nextFollow)
+      if (request !== session.current) return false
       setFollows((prev) => {
         if (nextFollow) {
           const nextEntry = { ...targetUser, followed: true }
@@ -296,9 +324,10 @@ export function useAccount(view: ViewMode, runLoader: ViewLoader) {
       return false
     }
     if (!follower.userId || follower.userId === user.userId) return false
+    const request = session.current
     try {
       const res = await removeFollowerUser(follower.userId)
-      if (!res.removed) return false
+      if (request !== session.current || !res.removed) return false
       if (follower.followed) {
         setFollows((prev) => prev.filter((item) => item.userId !== follower.userId))
       }
@@ -431,13 +460,16 @@ export function useAccount(view: ViewMode, runLoader: ViewLoader) {
     }
     setRecordType(tab)
     void runLoader('record', async () => {
+      const request = session.current
       const songs = await getPlayRecord(user.userId, tab)
-      return () => setRecordSongs(songs)
+      return () => {
+        if (request === session.current) setRecordSongs(songs)
+      }
     })
   }
 
   return {
-    user, userDetail, userPlaylists, refreshPlaylists, showLogin, openLogin,
+    user, userDetail, userPlaylists, playlistLoadFailed, refreshPlaylists, showLogin, openLogin,
     closeLogin: () => setShowLogin(false), showProfileSettings, openProfileSettings,
     closeProfileSettings, showLevelModal, openLevelModal, closeLevelModal,
     showVinylCard, openVinylCard, closeVinylCard,

@@ -1,7 +1,6 @@
 use std::mem::ManuallyDrop;
 use symphonia::core::audio::{Channels, Layout};
 use windows::core::{GUID, HSTRING, Interface};
-use windows::Win32::Foundation::RPC_E_CHANGED_MODE;
 use windows::Win32::Media::MediaFoundation::{
     IMFMediaBuffer, IMFMediaType, IMFSample, IMFSourceReader, IMFSourceReaderEx, IMFTransform,
     MFAudioFormat_Float, MFAudioFormat_PCM, MFCreateAttributes, MFCreateMediaType,
@@ -17,7 +16,6 @@ use windows::Win32::System::Com::StructuredStorage::{
     PropVariantClear, PropVariantToUInt64, PROPVARIANT, PROPVARIANT_0, PROPVARIANT_0_0,
     PROPVARIANT_0_0_0,
 };
-use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
 use windows::Win32::System::Variant::VT_I8;
 
 const FIRST_AUDIO: u32 = MF_SOURCE_READER_FIRST_AUDIO_STREAM.0 as u32;
@@ -29,35 +27,6 @@ enum SampleKind {
     PcmI16,
     PcmI24,
     PcmI32,
-}
-
-struct ComGuard {
-    should_uninit: bool,
-}
-
-impl ComGuard {
-    fn init() -> Result<Self, String> {
-        let hr = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-        if hr.is_ok() {
-            Ok(Self {
-                should_uninit: true,
-            })
-        } else if hr == RPC_E_CHANGED_MODE {
-            Ok(Self {
-                should_uninit: false,
-            })
-        } else {
-            Err(format!("COM 初始化失败: {hr:?}"))
-        }
-    }
-}
-
-impl Drop for ComGuard {
-    fn drop(&mut self) {
-        if self.should_uninit {
-            unsafe { CoUninitialize() };
-        }
-    }
 }
 
 struct MfGuard;
@@ -260,10 +229,10 @@ pub(super) struct MfTrack {
     pub decoder_name: String,
     sample_kind: SampleKind,
     _mf: MfGuard,
-    _com: ComGuard,
 }
 
-// IMFSourceReader is exclusively owned and only mutated via &mut self after MTA init.
+// Both the loader and engine join the same MTA. Only the reader moves between
+// them, with exclusive access. Each thread retains its own COM guard.
 unsafe impl Send for MfTrack {}
 
 impl Drop for MfTrack {
@@ -274,7 +243,6 @@ impl Drop for MfTrack {
 
 impl MfTrack {
     pub fn open(source: &str) -> Result<Self, String> {
-        let com = ComGuard::init()?;
         let mf = MfGuard::start()?;
 
         let attrs = unsafe {
@@ -363,7 +331,6 @@ impl MfTrack {
             decoder_name,
             sample_kind,
             _mf: mf,
-            _com: com,
         })
     }
 

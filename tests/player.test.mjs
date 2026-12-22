@@ -348,7 +348,9 @@ test('播放上报只统计实际聆听时间，忽略跳转、停顿和重复�
 test('手动选歌和 AutoMix 交接使用一致的音质、歌词与历史记录', async () => {
   const { playSong, prepareSongPayload, commitAutoMixTrack } = player.getState()
   await playSong(songs[1], songs, { initialTime: 12, autoPlay: false })
+  await new Promise(setImmediate)
   const first = player.getState()
+  assert.deepEqual(first.recentHistory, [])
   assert.equal(first.pendingSeekTime, 12)
   assert.equal(first.isPlaying, false)
   assert.equal(first.lyrics[0].text, '测试歌词')
@@ -357,6 +359,7 @@ test('手动选歌和 AutoMix 交接使用一致的音质、歌词与历史记�
   assert.ok(next)
   player.setState({ bingTranslated: true })
   commitAutoMixTrack(next, 3.5)
+  await Promise.resolve()
   const state = player.getState()
   assert.equal(state.currentTime, 3.5)
   assert.equal(state.currentIndex, 2)
@@ -364,8 +367,173 @@ test('手动选歌和 AutoMix 交接使用一致的音质、歌词与历史记�
   assert.equal(state.isPlaying, true)
   assert.deepEqual(state.audioInfo, first.audioInfo)
   assert.deepEqual(state.lyrics, first.lyrics)
-  assert.deepEqual(state.recentHistory.map((item) => item.song.id), [3, 2])
+  assert.deepEqual(state.recentHistory.map((item) => item.song.id), [3])
   assert.equal(JSON.parse(storage.get('netease_player_last_session')).song.id, 3)
+})
+
+test('重复队列按位置前进、后退、恢复及交接', async () => {
+  const list = [songs[0], songs[1], songs[1], songs[2]]
+  const { playSong, nextSong, prevSong, commitAutoMixTrack, prepareSongPayload } = player.getState()
+  await playSong(list[0], list)
+  await nextSong(true)
+  assert.equal(player.getState().currentIndex, 1)
+  const prepared = await prepareSongPayload(list[2])
+  commitAutoMixTrack(prepared, 2)
+  assert.equal(player.getState().currentIndex, 2)
+  player.setState({ currentSong: null, queue: [], currentIndex: -1, startupPlayMode: 'never' })
+  player.getState().restoreLastSession()
+  await new Promise(setImmediate)
+  assert.equal(player.getState().currentIndex, 2)
+  await nextSong(true)
+  assert.equal(player.getState().currentIndex, 3)
+  await prevSong()
+  assert.equal(player.getState().currentIndex, 2)
+  await prevSong()
+  assert.equal(player.getState().currentIndex, 1)
+  await nextSong()
+  assert.equal(player.getState().currentIndex, 2)
+})
+
+test('随机模式中下一首点播同时约束预载、衔接和实际切歌', async () => {
+  const { playShuffled } = await server.ssrLoadModule('/src/store/playerStore.ts')
+  const { playNext, nextSong, pickNextQueueSong, prepareSongPayload, commitAutoMixTrack } = player.getState()
+  playShuffled(songs)
+  await new Promise(setImmediate)
+  assert.equal(player.getState().playMode, 'shuffle')
+  const candidates = songs.filter((song) => song !== player.getState().currentSong)
+  const stale = await prepareSongPayload(candidates[1])
+  playNext(candidates[0])
+  assert.equal(pickNextQueueSong(), candidates[0])
+  commitAutoMixTrack(stale, 0)
+  assert.notEqual(player.getState().currentSong, candidates[1])
+  await nextSong(true)
+  assert.equal(player.getState().currentSong, candidates[0])
+  assert.equal(player.getState().queuedNext, null)
+})
+
+test('歌词和音质请求不会阻塞起播，换歌后丢弃上首迟到的元数据', async () => {
+  const lyric = Promise.withResolvers()
+  const quality = Promise.withResolvers()
+  window.electronAPI.neteasePost = (path) => {
+    if (path.includes('/lyric')) return lyric.promise
+    if (path.includes('/music/detail/')) return quality.promise
+    return mockPost(path)
+  }
+  await player.getState().playSong(songs[0])
+  assert.equal(player.getState().isPlaying, true)
+  assert.equal(player.getState().audioUrl, 'https://example.invalid/a')
+  window.electronAPI.neteasePost = mockPost
+  await player.getState().playSong(songs[2])
+  lyric.resolve({ lrc: { lyric: '[00:00.00]旧歌词' } })
+  quality.resolve({ code: 200, data: { hr: {} } })
+  await new Promise(setImmediate)
+  assert.equal(player.getState().lyrics[0].text, '测试歌词')
+  assert.deepEqual(player.getState().availableQualities, ['lossless', 'exhigh'])
+})
+
+test('仅恢复不计入最近播放，播放后按用户隔离历史', async () => {
+  const { setHistoryUser, playSong, markPlayed, setIsPlaying } = player.getState()
+  setHistoryUser(100)
+  await playSong(songs[0], songs, { autoPlay: false })
+  markPlayed()
+  assert.deepEqual(player.getState().recentHistory, [])
+  setIsPlaying(true)
+  markPlayed()
+  const history = player.getState().recentHistory
+  markPlayed()
+  assert.equal(player.getState().recentHistory, history)
+  setHistoryUser(200)
+  assert.deepEqual(player.getState().recentHistory, [])
+  await playSong(songs[1], songs)
+  markPlayed()
+  setHistoryUser(null)
+  assert.deepEqual(player.getState().recentHistory, [])
+  setHistoryUser(100)
+  assert.deepEqual(player.getState().recentHistory, history)
+  setHistoryUser(200)
+  assert.equal(player.getState().recentHistory[0].song.id, 2)
+})
+
+test('歌词还原与翻译并发，先返回的译文和后返回的原文均保留', async () => {
+  const scrape = Promise.withResolvers()
+  window.electronAPI.scrapeExternalLyric = () => scrape.promise
+  window.electronAPI.translateLyricsBing = async () => ({
+    ok: true, items: [{ text: '明亮的晨光' }, { text: '听风声' }, { text: '早晨来了' }],
+  })
+  const song = { id: 13, name: 'Sea and Sky', ar: [{ id: 88, name: 'Clouds' }], dt: 180000 }
+  const lyrics = [{ time: 1, text: 'The br***t morning light' },
+    { time: 4, text: 'Listen to the wind' }, { time: 9, text: 'Morning is coming' }]
+  player.setState({ currentSong: song, lyrics, lyricScrapeSources: { lrclib: true, kugou: true } })
+  const restore = player.getState().uncensorCurrentSongLyrics()
+  assert.equal(await player.getState().translateCurrentSongLyrics(), true)
+  scrape.resolve({ ok: true, candidates: [{ source: 'lrclib', sourceLabel: 'LRCLIB',
+    title: song.name, artist: 'Clouds', durationSec: 180,
+    lrc: '[00:01.00]The bright morning light\n[00:04.00]Listen to the wind\n[00:09.00]Morning is coming' }] })
+  assert.equal(await restore, true)
+  const state = player.getState()
+  assert.equal(state.lyrics[0].text, 'The bright morning light')
+  assert.deepEqual(state.lyrics.map((line) => line.translation), ['明亮的晨光', '听风声', '早晨来了'])
+  state.setAutoUncensorLyricEnabled(false)
+  assert.equal(player.getState().lyrics[0].text, lyrics[0].text)
+  assert.equal(player.getState().lyrics[0].translation, '明亮的晨光')
+})
+
+test('还原过程中关闭开关会使未完成的请求失效', async () => {
+  const result = Promise.withResolvers()
+  window.electronAPI.translateLyricsBing = () => result.promise
+  const lyrics = [{ time: 2, text: 'The bright morning light', translation: '明**晨光' }]
+  player.setState({ lyrics })
+  const pending = player.getState().uncensorCurrentSongLyrics()
+  player.getState().setAutoUncensorLyricEnabled(false)
+  result.resolve({ ok: true, items: [{ text: '明亮的晨光' }] })
+  assert.equal(await pending, false)
+  assert.deepEqual(player.getState().lyrics, lyrics)
+})
+
+test('音乐云盘和收藏列表读取后续页，重复页不会无限循环', async () => {
+  const library = await server.ssrLoadModule('/src/api/library.ts')
+  const calls = new Map()
+  window.electronAPI.neteasePost = (path) => {
+    const page = calls.get(path) ?? 0
+    calls.set(path, page + 1)
+    assert.ok(page <= 1)
+    if (path.endsWith('/cloud/get')) return { code: 200, count: 101,
+      data: Array.from({ length: page ? 1 : 100 }, (_, i) => ({
+        simpleSong: { id: 100 * page + i + 1 }, addTime: 200 + page,
+      })),
+    }
+    const data = Array.from({ length: page ? 1 : 50 }, (_, i) => ({ id: page * 50 + i + 1 }))
+    if (path.endsWith('/user/playlist')) return { code: 200, playlist: data, more: !page }
+    if (path.endsWith('/artist/sublist')) return { code: 200, data: [{ id: 1 }], hasMore: true }
+    return { code: 200, data, hasMore: !page }
+  }
+  const cloud = await library.getCloudLibrary()
+  assert.equal(cloud.songs.length, 101)
+  assert.equal(cloud.addTimeBySongId[101], 201)
+  assert.equal((await library.getSubAlbums()).length, 51)
+  assert.equal((await library.getSubArtists()).length, 1)
+  assert.equal((await library.getUserPlaylists(1)).length, 51)
+})
+
+test('MP4 音乐和 MV 按轨道或下载记录区分', async () => {
+  const { isLocalVideo } = await server.ssrLoadModule('/src/api/types.ts')
+  assert.equal(isLocalVideo({ ext: 'MP4', songId: 4, level: 'dolby' }), false)
+  assert.equal(isLocalVideo({ ext: 'MP4', hasVideo: false }), false)
+  assert.equal(isLocalVideo({ ext: 'MP4', hasVideo: true }), true)
+  assert.equal(isLocalVideo({ ext: 'MP4' }), true)
+  assert.equal(isLocalVideo({ ext: 'EAC3' }), false)
+})
+
+test('标准模式播放系统解码曲目时，响度均衡实时同步到 WASAPI', async () => {
+  const { useAudioPrefsStore: prefs } = await server.ssrLoadModule('/src/store/audioPrefsStore.ts')
+  const calls = []
+  window.electronAPI.hifiSetLoudnessNormalize = (enabled) => calls.push(enabled)
+  prefs.setState({ outputEngine: 'webview', loudnessNormalize: false })
+  player.setState({ actualLevel: 'dolby', audioInfo: { type: 'MP4' } })
+  prefs.getState().setLoudnessNormalize(true)
+  player.setState({ actualLevel: 'exhigh', audioInfo: { type: 'MP3' } })
+  prefs.getState().setLoudnessNormalize(false)
+  assert.deepEqual(calls, [true])
 })
 
 test('逐字歌词优先于普通歌词，并按时间对齐译文和罗马音', () => {

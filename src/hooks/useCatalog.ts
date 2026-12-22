@@ -221,6 +221,11 @@ export function useCatalog({ user, openLogin, closeLyrics, runLoader }: CatalogC
     albumSubBusy, subAlbums, handleOpenAlbum, handleToggleSubscribeAlbum,
     activeArtist, artistTab, setArtistTab, followBusy, subArtists, handleOpenArtist, handleToggleFollowArtist,
     activePodcast, podcastSubBusy, subRadios, handleOpenPodcast, handleToggleSubscribePodcast,
+    resetSubscriptions() {
+      setSubAlbums([])
+      setSubArtists([])
+      setSubRadios([])
+    },
     loadSubscriptions, loadFollowedArtists, loadPodcasts,
   }
 }

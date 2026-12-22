@@ -1,6 +1,7 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import {
   clearSongListenMemoryCache,
+  isLocalVideo,
   deleteCloudSong,
   getCloudLibrary,
   type CloudLibraryResult,
@@ -74,7 +75,7 @@ import { useAccount } from './hooks/useAccount'
 import { useCatalog } from './hooks/useCatalog'
 import { useDiscover } from './hooks/useDiscover'
 import { usePlaylists } from './hooks/usePlaylists'
-import { usePlayerStore } from './store/playerStore'
+import { playShuffled, usePlayerStore } from './store/playerStore'
 import { isNavTab, loadLastNavTab, saveLastNavTab } from './store/player/persistence'
 import { showToastMessage } from './store/toastStore'
 import type { ViewMode } from './types/view'
@@ -95,7 +96,7 @@ function LoadingView() {
 export default function App() {
   const [initialNavTab] = useState(() => loadLastNavTab())
   const {
-    view, mainRef, loading, loadFailed, retry, runLoader, canGoBack, canGoForward, setView, goBack, goForward,
+    view, mainRef, loading, loadFailed, retry, runLoader, canGoBack, canGoForward, setView, resetNavigation, goBack, goForward,
   } = useNavigation(initialNavTab)
   const currentViewRef = useRef<ViewMode>(initialNavTab)
   const [initializing, setInitializing] = useState(true)
@@ -150,7 +151,7 @@ export default function App() {
   const closeLyrics = useCallback(() => setShowLyrics(false), [])
 
   const {
-    user, userDetail, userPlaylists, refreshPlaylists, showLogin, openLogin, closeLogin,
+    user, userDetail, userPlaylists, playlistLoadFailed, refreshPlaylists, showLogin, openLogin, closeLogin,
     showProfileSettings, openProfileSettings, closeProfileSettings,
     showLevelModal, openLevelModal, closeLevelModal,
     showVinylCard, openVinylCard, closeVinylCard, applyProfileUpdate,
@@ -165,7 +166,7 @@ export default function App() {
     hotRadios, loadHotRadios, featured, openFeatured,
   } = useDiscover(runLoader)
   const {
-    activeAlbum, albumSubBusy, subAlbums, handleOpenAlbum, handleToggleSubscribeAlbum,
+    activeAlbum, albumSubBusy, subAlbums, handleOpenAlbum, handleToggleSubscribeAlbum, resetSubscriptions,
     activeArtist, artistTab, setArtistTab, followBusy, subArtists, handleOpenArtist, handleToggleFollowArtist,
     activePodcast, podcastSubBusy, subRadios, handleOpenPodcast, handleToggleSubscribePodcast,
     loadSubscriptions, loadFollowedArtists, loadPodcasts,
@@ -269,11 +270,11 @@ export default function App() {
         if (paths.length === 0 || !window.electronAPI?.inspectLocalFiles) return
         void window.electronAPI.inspectLocalFiles(paths).then((files) => {
           if (files.length === 0) {
-            showToastMessage('未检测到支持的音频文件（MP3/FLAC/M4A/WAV/AAC/OGG）')
+            showToastMessage('未检测到支持的文件（MP3/FLAC/M4A/MP4/WAV/AAC/OGG/EC3/EAC3）')
             return
           }
           const first = files[0]
-          if (first.ext === 'MP4') {
+          if (isLocalVideo(first)) {
             handlePlayLocalVideo(first)
             return
           }
@@ -297,6 +298,13 @@ export default function App() {
   }, [playLocalFile, handlePlayLocalVideo])
 
   const resetAccountViews = () => {
+    resetNavigation(view === 'library' ? 'library' : 'new')
+    resetSubscriptions()
+    setActivePlaylist(null)
+    setPlaylistEditorMode(null)
+    setAddToPlaylistSongs(null)
+    setMatchCloudSongTarget(null)
+    setDrawer(null)
     dailyRequest.current++
     fmRequest.current++
     setLoadingHistoryDaily(false)
@@ -317,19 +325,10 @@ export default function App() {
   const handleLogout = async () => {
     await logout()
     resetAccountViews()
-    if (['profile', 'daily', 'fm', 'following', 'cloud', 'record', 'sublist', 'podcasts', 'podcast', 'inbox'].includes(view)) {
-      setView('new')
-    }
   }
 
   const handleSwitchAccount = async (userId: number) => {
-    const ok = await switchAccount(userId)
-    if (ok) {
-      resetAccountViews()
-      if (['profile', 'daily', 'fm', 'following', 'cloud', 'record', 'sublist', 'podcasts', 'podcast', 'inbox'].includes(view)) {
-        setView('new')
-      }
-    }
+    if (await switchAccount(userId)) resetAccountViews()
   }
 
   const loadFm = async (nextMode: PersonalFmModeId, autoPlay = true) => {
@@ -755,8 +754,10 @@ export default function App() {
       case 'library':
         return (
           <MusicLibraryView
+            key={user?.userId ?? 0}
             user={user}
             userPlaylists={userPlaylists}
+            onRetryPlaylists={playlistLoadFailed ? refreshPlaylists : undefined}
             likedPlaylist={likedPlaylist}
             activePlaylist={activePlaylist}
             recentSongs={displayedRecent.songs}
@@ -833,6 +834,7 @@ export default function App() {
         if (!user) break
         return (
           <InboxView
+            key={user.userId}
             user={user}
             onOpenUserProfile={handleOpenUserProfile}
             onPlaySong={(s) => void playSong(s, [s])}
@@ -937,12 +939,7 @@ export default function App() {
             onPlayAll={() => {
               if (dailySongs.length > 0) void playSong(dailySongs[0], dailySongs)
             }}
-            onShufflePlay={() => {
-              if (dailySongs.length > 0) {
-                const rand = Math.floor(Math.random() * dailySongs.length)
-                void playSong(dailySongs[rand], dailySongs)
-              }
-            }}
+            onShufflePlay={() => playShuffled(dailySongs)}
             renderSongList={renderSongList}
           />
         )
@@ -1351,7 +1348,10 @@ export default function App() {
         <LoginModal
           open={showLogin}
           onClose={closeLogin}
-          onSuccess={loadUserSession}
+          onSuccess={async () => {
+            const profile = await loadUserSession()
+            if (profile && user && profile.userId !== user.userId) resetAccountViews()
+          }}
         />
       </DeferredOverlay>
       <DeferredOverlay active={showProfileSettings}>
@@ -1399,7 +1399,7 @@ export default function App() {
             松开以播放本地音频
           </div>
           <div className="text-xs text-[var(--am-text-muted)] mt-1">
-            支持 MP3、FLAC、M4A、WAV、AAC、OGG
+            支持 MP3、FLAC、M4A、MP4、WAV、AAC、OGG、EC3、EAC3
           </div>
         </div>
       </div>

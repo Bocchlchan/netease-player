@@ -48,6 +48,7 @@ import { PlaylistSkeleton, SongListSkeleton } from '../components/LoadingSkeleto
 import type { ShareTarget } from '../components/ShareModal'
 import { SmoothImage } from '../components/SmoothImage'
 import type { ViewMode } from '../types/view'
+import { playShuffled } from '../store/playerStore'
 import { PlaylistDetailView } from './PlaylistDetailView'
 import { SmartPlaylists } from './SmartPlaylists'
 import type { RenderSongListFn } from './types'
@@ -55,6 +56,7 @@ import type { RenderSongListFn } from './types'
 interface MusicLibraryViewProps {
   user: UserProfile | null
   userPlaylists: PlaylistSummary[]
+  onRetryPlaylists?: () => void
   likedPlaylist?: PlaylistSummary
   activePlaylist: PlaylistDetail | null
   recentSongs: Song[]
@@ -190,6 +192,7 @@ function SearchField({
 export function MusicLibraryView({
   user,
   userPlaylists,
+  onRetryPlaylists,
   likedPlaylist,
   activePlaylist,
   recentSongs,
@@ -238,6 +241,7 @@ export function MusicLibraryView({
   }>({ userId: null, likedTracks: [], albums: [], artists: [], cloudSongs: [] })
   const [loadingLibrary, setLoadingLibrary] = useState(false)
   const loadedUserRef = useRef<number | null>(null)
+  const loadedLikedId = useRef<number | undefined>(undefined)
   const playlistReqRef = useRef(0)
 
   const [query, setQuery] = useState('')
@@ -249,7 +253,8 @@ export function MusicLibraryView({
   const loadLibraryData = useCallback(
     async (force = false) => {
       if (!user) return
-      if (!force && loadedUserRef.current === user.userId) return
+      if (!force && loadedUserRef.current === user.userId && loadedLikedId.current === likedPlaylist?.id) return
+      loadedLikedId.current = likedPlaylist?.id
       const targetUserId = user.userId
       loadedUserRef.current = targetUserId
       setLoadingLibrary(true)
@@ -262,7 +267,7 @@ export function MusicLibraryView({
           getSubArtists().catch(() => [] as Artist[]),
           getCloudLibrary().catch(() => null),
         ])
-        if (loadedUserRef.current !== targetUserId) return
+        if (loadedUserRef.current !== targetUserId || loadedLikedId.current !== likedPlaylist?.id) return
         setLibrarySnapshot({
           userId: targetUserId,
           likedTracks: likedRes?.tracks ?? [],
@@ -301,6 +306,8 @@ export function MusicLibraryView({
   const fetchedAlbums = useMemo(() => activeSnapshot?.albums ?? [], [activeSnapshot])
   const fetchedArtists = useMemo(() => activeSnapshot?.artists ?? [], [activeSnapshot])
   const cloudSongs = useMemo(() => activeSnapshot?.cloudSongs ?? [], [activeSnapshot])
+
+  useEffect(() => () => { playlistReqRef.current++ }, [user?.userId])
 
   const openLibraryPlaylist = async (id: number, force = false) => {
     const req = ++playlistReqRef.current
@@ -494,6 +501,12 @@ export function MusicLibraryView({
                 </button>
               )}
             </div>
+            {onRetryPlaylists && (
+              <button type="button" onClick={onRetryPlaylists}
+                className="flex items-center gap-1.5 px-2.5 py-2 text-xs text-[var(--am-accent)] cursor-pointer">
+                <RefreshCw className="w-3.5 h-3.5" /> 重新加载歌单
+              </button>
+            )}
             {playlistsExpanded && (
               <>
                 {likedPlaylist && (
@@ -905,10 +918,7 @@ export function MusicLibraryView({
                       <>
                         <button
                           type="button"
-                          onClick={() => {
-                            const idx = Math.floor(Math.random() * filteredSongs.length)
-                            onPlaySongs(filteredSongs[idx], filteredSongs)
-                          }}
+                          onClick={() => playShuffled(filteredSongs)}
                           className="h-8 px-3 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-medium text-[var(--am-text-primary)] inline-flex items-center gap-1.5 am-press cursor-pointer"
                         >
                           <Shuffle className="w-3.5 h-3.5 text-[var(--am-accent)]" /> 随机

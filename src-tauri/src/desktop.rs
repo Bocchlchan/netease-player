@@ -548,6 +548,7 @@ pub fn handle_asset_protocol(
             "flac" => "audio/flac",
             "m4a" => "audio/mp4",
             "mp4" => "video/mp4",
+            "ec3" | "eac3" => "audio/eac3",
             "wav" => "audio/wav",
             "aac" => "audio/aac",
             "ogg" => "audio/ogg",

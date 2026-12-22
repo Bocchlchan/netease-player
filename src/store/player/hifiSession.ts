@@ -94,6 +94,7 @@ export function createHifiSession(reports: ReturnType<typeof createPlayReports>)
     prefs().setHifiStatus(status, true)
     if (!status.active) return
     const state = player()
+    if (status.isPlaying) state.markPlayed()
     if (status.durationSec > 0) state.setDuration(status.durationSec)
     if (!state.seekTarget && state.pendingSeekTime === null) {
       setExternalPlaybackClock(status.positionSec, status.isPlaying)
@@ -132,7 +133,7 @@ export function createHifiSession(reports: ReturnType<typeof createPlayReports>)
       showToastMessage('本首播完定时关闭已生效，已暂停播放')
     } else if (room.inRoom && room.roomMode === 'multi') {
       room.onMultiTrackEnded?.()
-    } else if (state.playMode === 'loop' && state.audioUrl) {
+    } else if (state.playMode === 'loop' && !state.queuedNext && state.audioUrl) {
       reports.select(state.currentSong, 0)
       start(state.audioUrl, 0)
     } else {

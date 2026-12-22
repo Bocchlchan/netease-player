@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { playShuffled } from '../store/playerStore'
 import {
   CheckSquare,
   Download,
@@ -133,6 +134,8 @@ export function PlaylistDetailView({
     [displayedTracks, selectedIds],
   )
 
+  const allVisibleSelected = displayedTracks.length > 0 && selectedSongs.length === displayedTracks.length
+
   const toggleSelect = (songId: number) => {
     setSelectedIds((prev) => {
       const next = new Set(prev)
@@ -143,17 +146,17 @@ export function PlaylistDetailView({
   }
 
   return (
-    <div className="w-full">
-      <div className="flex flex-col sm:flex-row sm:items-end gap-7 mb-6">
+    <div className="w-full @container">
+      <div className="flex flex-col @xl:flex-row @xl:items-end gap-7 mb-6">
         <SmoothImage
           src={normalizeImgUrl(activePlaylist.coverImgUrl, '400y400')}
           alt={activePlaylist.name}
           priority="high"
-          wrapperClassName="w-56 h-56 rounded-2xl ring-1 ring-[var(--am-border)] shrink-0"
+          wrapperClassName="w-40 @xl:w-56 max-w-full aspect-square rounded-2xl ring-1 ring-[var(--am-border)] shrink-0"
           className="w-full h-full object-cover"
         />
         <div className="min-w-0 pb-1 flex-1">
-          <h1 className="text-[26px] sm:text-[30px] font-bold text-[var(--am-text-primary)] tracking-[-0.02em] leading-snug">
+          <h1 className="[overflow-wrap:anywhere] text-[26px] @xl:text-[30px] font-bold text-[var(--am-text-primary)] tracking-[-0.02em] leading-snug">
             {activePlaylist.name}
           </h1>
           <div className="flex flex-wrap items-center gap-2 text-[13px] mt-1.5">
@@ -190,12 +193,7 @@ export function PlaylistDetailView({
               <Play className="w-3.5 h-3.5 fill-current" /> 播放
             </button>
             <button
-              onClick={() => {
-                if (displayedTracks.length > 0) {
-                  const rand = Math.floor(Math.random() * displayedTracks.length)
-                  onPlaySongs(displayedTracks[rand], displayedTracks)
-                }
-              }}
+              onClick={() => playShuffled(displayedTracks)}
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-[13px] font-semibold text-[var(--am-text-primary)] am-press cursor-pointer"
             >
               <Shuffle className="w-3.5 h-3.5 text-[var(--am-accent)]" /> 随机播放
@@ -367,7 +365,7 @@ export function PlaylistDetailView({
             <button
               type="button"
               onClick={() => {
-                if (selectedIds.size === displayedTracks.length) {
+                if (allVisibleSelected) {
                   setSelectedIds(new Set())
                 } else {
                   setSelectedIds(new Set(displayedTracks.map((s) => s.id)))
@@ -375,7 +373,7 @@ export function PlaylistDetailView({
               }}
               className="font-medium text-[var(--am-accent)] hover:opacity-80 cursor-pointer"
             >
-              {selectedIds.size === displayedTracks.length && displayedTracks.length > 0
+              {allVisibleSelected
                 ? '取消全选'
                 : `全选 (${displayedTracks.length})`}
             </button>

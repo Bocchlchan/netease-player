@@ -9,12 +9,46 @@ import type {
   Song,
 } from './types'
 
-export async function getUserPlaylists(uid: number): Promise<PlaylistSummary[]> {
-  const data = await weapiPost<{ code: number; playlist?: PlaylistSummary[] }>(
-    '/weapi/user/playlist',
-    { uid, offset: 0, limit: 100, includeVideo: true },
-  )
-  return data.playlist ?? []
+interface LibraryPage<T> {
+  code: number
+  data?: T[]
+  playlist?: T[]
+  count?: number
+  more?: boolean
+  hasMore?: boolean
+}
+
+async function collectPages<T extends { id?: number; songId?: number; simpleSong?: Song }>(
+  limit: number, read: (offset: number) => Promise<LibraryPage<T>>,
+): Promise<T[]> {
+  const items: T[] = []
+  const seen = new Set<number>()
+  let offset = 0
+  while (true) {
+    const page = await read(offset)
+    if (page.code !== 200) throw new Error(`资料库加载失败 (${page.code})`)
+    const rows = page.data ?? page.playlist ?? []
+    if (!rows.length) break
+    const previous = items.length
+    for (const row of rows) {
+      const id = row.id ?? row.songId ?? row.simpleSong?.id
+      if (id == null || seen.has(id)) continue
+      seen.add(id)
+      items.push(row)
+    }
+    offset += rows.length
+    // Some servers ignore offset and keep returning the same page.
+    if (previous === items.length) break
+    const more = page.hasMore ?? page.more ??
+      (page.count != null ? offset < page.count : rows.length === limit)
+    if (!more) break
+  }
+  return items
+}
+
+export function getUserPlaylists(uid: number): Promise<PlaylistSummary[]> {
+  return collectPages<PlaylistSummary>(100, (offset) =>
+    weapiPost('/weapi/user/playlist', { uid, offset, limit: 100, includeVideo: true }))
 }
 
 export async function getLikedSongIds(uid: number): Promise<number[]> {
@@ -199,17 +233,16 @@ export interface CloudLibraryResult {
   addTimeBySongId: Record<number, number>
 }
 
-export async function getCloudLibrary(limit = 100, offset = 0): Promise<CloudLibraryResult> {
-  const data = await weapiPost<{
-    code: number
-    count?: number
-    size?: string | number
-    maxSize?: string | number
-    data?: Array<{ addTime?: number; songId?: number; simpleSong?: Song }>
-  }>('/weapi/v1/cloud/get', { offset, limit })
+type CloudEntry = { addTime?: number; songId?: number; simpleSong?: Song }
+type CloudPage = LibraryPage<CloudEntry> & { size?: string | number; maxSize?: string | number }
+
+export async function getCloudLibrary(): Promise<CloudLibraryResult> {
+  const data = await weapiPost<CloudPage>('/weapi/v1/cloud/get', { offset: 0, limit: 100 })
+  const entries = await collectPages<CloudEntry>(100, async (offset) =>
+    offset === 0 ? data : weapiPost<CloudPage>('/weapi/v1/cloud/get', { offset, limit: 100 }))
   const songs: Song[] = []
   const addTimeBySongId: Record<number, number> = {}
-  for (const item of data.data ?? []) {
+  for (const item of entries) {
     if (!item.simpleSong) continue
     songs.push(item.simpleSong)
     const addTime = Number(item.addTime)
@@ -332,22 +365,14 @@ export async function scrobblePlayRecord(
   })
 }
 
-export async function getSubAlbums(limit = 50, offset = 0): Promise<Album[]> {
-  const data = await weapiPost<{ code: number; data?: Album[] }>('/weapi/album/sublist', {
-    offset,
-    limit,
-    total: true,
-  })
-  return data.data ?? []
+export function getSubAlbums(): Promise<Album[]> {
+  return collectPages<Album>(50, (offset) =>
+    weapiPost('/weapi/album/sublist', { offset, limit: 50, total: true }))
 }
 
-export async function getSubArtists(limit = 50, offset = 0): Promise<Artist[]> {
-  const data = await weapiPost<{ code: number; data?: Artist[] }>('/weapi/artist/sublist', {
-    offset,
-    limit,
-    total: true,
-  })
-  return data.data ?? []
+export function getSubArtists(): Promise<Artist[]> {
+  return collectPages<Artist>(50, (offset) =>
+    weapiPost('/weapi/artist/sublist', { offset, limit: 50, total: true }))
 }
 
 export async function getSubDjRadios(limit = 50, offset = 0): Promise<DjRadio[]> {

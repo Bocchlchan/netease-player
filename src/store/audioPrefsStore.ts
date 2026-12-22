@@ -2,6 +2,19 @@ import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import type { HifiStatus, OutputEngineMode } from '../api/types'
 import { setLoudnessNormalize } from '../core/audioReactive'
+import { usePlayerStore } from './playerStore'
+import type { PlayerState } from './player/types'
+
+function needsSystemDecoder({ actualLevel, audioInfo }: PlayerState) {
+  const type = audioInfo?.type
+  return actualLevel === 'dolby' || type === 'MP4' || type === 'EC3' || type === 'EAC3'
+}
+
+export function useWasapiPlayback() {
+  const mode = useAudioPrefsStore((s) => s.outputEngine)
+  const systemDecoder = usePlayerStore(needsSystemDecoder)
+  return Boolean(window.electronAPI?.hifiPlay) && (mode !== 'webview' || systemDecoder)
+}
 
 const STORAGE_KEY = 'netease_player_audio_prefs'
 
@@ -96,7 +109,8 @@ export const useAudioPrefsStore = create<AudioPrefsStore>((set, get) => {
       if (get().loudnessNormalize === loudnessNormalize) return
       update({ loudnessNormalize })
       setLoudnessNormalize(loudnessNormalize)
-      if (get().outputEngine !== 'webview' && typeof window !== 'undefined') {
+      if (typeof window !== 'undefined' &&
+          (get().outputEngine !== 'webview' || needsSystemDecoder(usePlayerStore.getState()))) {
         void window.electronAPI?.hifiSetLoudnessNormalize?.(loudnessNormalize)
       }
     },

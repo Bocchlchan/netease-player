@@ -37,6 +37,7 @@ export function createLyricSession(set: PlayerSet, get: PlayerGet) {
   let activeLocalFilePath: string | null = null
   let activePureMusicFlag = false
   let rawLyricsSnapshot: LyricLine[] | null = null
+  let restoreRequest = 0
 
   function reset(lyrics: LyricLine[] = [], pureMusic = false, filePath: string | null = null) {
     lyricSessionSeq += 1
@@ -67,10 +68,15 @@ export function createLyricSession(set: PlayerSet, get: PlayerGet) {
   }
 
   function revertUncensor() {
+    restoreRequest++
     if (!rawLyricsSnapshot) return
     const snapshot = rawLyricsSnapshot
     rawLyricsSnapshot = null
-    set({ lyrics: snapshot })
+    set({ lyrics: snapshot.map((line, i) => {
+      const current = get().lyrics[i]
+      if (!current || current.time !== line.time || line.translation || !current.translation) return line
+      return { ...line, translation: current.translation }
+    }) })
   }
 
   function autoScrape() {
@@ -143,6 +149,7 @@ export function createLyricSession(set: PlayerSet, get: PlayerGet) {
 
         if (result && result.lyrics.length > 0) {
           activePureMusicFlag = false
+          rawLyricsSnapshot = null
           set({
             lyrics: result.lyrics,
             isScrapingLyric: false,
@@ -196,7 +203,12 @@ export function createLyricSession(set: PlayerSet, get: PlayerGet) {
         }
         if (translated && translated.translatedCount > 0) {
           set({
-            lyrics: translated.lyrics,
+            lyrics: latest.lyrics.map((line, i) => {
+              const result = translated.lyrics[i]
+              return result?.time === line.time && !line.translation?.trim() && result.translation
+                ? { ...line, translation: result.translation }
+                : line
+            }),
             isTranslatingLyric: false,
             bingTranslated: true,
           })
@@ -234,6 +246,9 @@ export function createLyricSession(set: PlayerSet, get: PlayerGet) {
 
       const expectedSeq = lyricSessionSeq
       const expectedSongId = targetSong.id
+      const request = ++restoreRequest
+      const isCurrent = () => request === restoreRequest && lyricSessionSeq === expectedSeq &&
+        get().currentSong?.id === expectedSongId
       try {
         const baseLyrics = st.lyrics
         let merged = baseLyrics
@@ -246,10 +261,7 @@ export function createLyricSession(set: PlayerSet, get: PlayerGet) {
             kugou: st.lyricScrapeSources.kugou,
             lrclib: st.lyricScrapeSources.lrclib,
           })
-          const latestAfterText = get()
-          if (lyricSessionSeq !== expectedSeq || latestAfterText.currentSong?.id !== expectedSongId) {
-            return false
-          }
+          if (!isCurrent()) return false
           for (const match of matches) {
             if (!merged.some((line) => isMaskedLyricLine(line.text))) break
             const res = mergeUncensoredLyrics(merged, match.result.lyrics)
@@ -262,7 +274,7 @@ export function createLyricSession(set: PlayerSet, get: PlayerGet) {
         }
 
         const maskedTransIndices = getMaskedTranslationIndices(merged)
-        if (maskedTransIndices.length > 0 && window.electronAPI?.translateLyricsBing) {
+        if (maskedTransIndices.length > 0) {
           const eligibleIndices: number[] = []
           const sourceTexts: string[] = []
           for (const idx of maskedTransIndices) {
@@ -274,13 +286,7 @@ export function createLyricSession(set: PlayerSet, get: PlayerGet) {
           }
           if (sourceTexts.length > 0) {
             const translated = await translateLinesWithBing(sourceTexts)
-            const latestAfterTrans = get()
-            if (
-              lyricSessionSeq !== expectedSeq ||
-              latestAfterTrans.currentSong?.id !== expectedSongId
-            ) {
-              return false
-            }
+            if (!isCurrent()) return false
             if (translated) {
               const applied = applyRestoredTranslations(merged, eligibleIndices, translated)
               if (applied.restoredCount > 0) {
@@ -294,8 +300,16 @@ export function createLyricSession(set: PlayerSet, get: PlayerGet) {
 
         const totalRestored = totalTextRestored + totalTransRestored
         if (totalRestored > 0) {
-          if (!rawLyricsSnapshot) rawLyricsSnapshot = baseLyrics
-          set({ lyrics: merged })
+          const current = get().lyrics
+          if (!rawLyricsSnapshot) rawLyricsSnapshot = current
+          // Only replace fields this request restored. Translation can finish in parallel.
+          set({ lyrics: current.map((line, i) => {
+            const before = baseLyrics[i]
+            const after = merged[i]
+            if (!before || !after || before === after || line.time !== after.time) return line
+            const updated = after.text === before.text ? line : { ...line, text: after.text, words: after.words }
+            return after.translation === before.translation ? updated : { ...updated, translation: after.translation }
+          }) })
           if (manual) {
             showToastMessage(`已还原 ${totalRestored} 处打码歌词（${[...usedSources].join(' / ')}）`)
           }

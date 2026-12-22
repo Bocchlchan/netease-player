@@ -2,12 +2,19 @@ import type { Song } from '../../api/types'
 import { clearLastSession, saveLastSession } from './persistence'
 import type { PlayerGet, PlayerSet, PlayerState } from './types'
 
-function nextTrack(queue: Song[], index: number, mode: PlayerState['playMode']) {
-  if (mode !== 'shuffle' || queue.length <= 1) return queue[(index + 1) % queue.length]
-  if (index < 0) return queue[Math.floor(Math.random() * queue.length)]
-  // Draw from the other n - 1 entries without retrying the current song.
+function nextIndex({ queue, currentIndex: index, playMode, queuedNext }: PlayerState) {
+  const priority = queuedNext ? queue.indexOf(queuedNext) : -1
+  if (priority >= 0 && priority !== index) return priority
+  if (playMode !== 'shuffle' || queue.length <= 1) return (index + 1) % queue.length
+  if (index < 0) return Math.floor(Math.random() * queue.length)
   const choice = Math.floor(Math.random() * (queue.length - 1))
-  return queue[choice < index ? choice : choice + 1]
+  return choice < index ? choice : choice + 1
+}
+
+export function queuePosition(queue: Song[], song: Song, preferred?: number) {
+  if (preferred !== undefined && queue[preferred]?.id === song.id) return preferred
+  const exact = queue.indexOf(song)
+  return exact >= 0 ? exact : queue.findIndex((entry) => entry.id === song.id)
 }
 
 export function canAutoMix(state: PlayerState, candidateId?: number) {
@@ -16,6 +23,7 @@ export function canAutoMix(state: PlayerState, candidateId?: number) {
       playMode === 'loop' || queue.length < 2 || currentIndex < 0 || !currentSong ||
       currentSong.id <= 0 || currentIndex >= queue.length) return false
   if (candidateId === undefined) return true
+  if (state.queuedNext) return state.queuedNext.id === candidateId
   return playMode === 'sequence'
     ? queue[(currentIndex + 1) % queue.length].id === candidateId
     : queue.some((song, index) => song.id === candidateId && index !== currentIndex)
@@ -29,46 +37,48 @@ type QueueActions = Pick<PlayerState,
 export function createQueueActions(set: PlayerSet, get: PlayerGet): QueueActions {
   return {
     nextSong: async (autoAdvance = false, consecutiveErrors = 0) => {
-      const { queue, currentIndex, playMode, playSong } = get()
+      const state = get()
+      const { queue, playSong } = state
       if (queue.length === 0) {
         if (autoAdvance) set({ isPlaying: false })
         return
       }
-      await playSong(nextTrack(queue, currentIndex, playMode), queue, { autoAdvance, consecutiveErrors })
+      const queueIndex = nextIndex(state)
+      await playSong(queue[queueIndex], queue, { autoAdvance, consecutiveErrors, queueIndex })
     },
 
     prevSong: async () => {
       const { queue, currentIndex, playSong } = get()
       if (queue.length === 0) return
       const prevIdx = currentIndex <= 0 ? queue.length - 1 : currentIndex - 1
-      await playSong(queue[prevIdx], queue)
+      await playSong(queue[prevIdx], queue, { queueIndex: prevIdx })
     },
 
     pickNextQueueSong: () => {
-      const { queue, currentIndex, playMode } = get()
-      if (!canAutoMix(get())) return null
-      return nextTrack(queue, currentIndex, playMode)
+      const state = get()
+      return canAutoMix(state) ? state.queue[nextIndex(state)] : null
     },
 
     syncQueueOnly: (nextQueue) => {
       if (nextQueue.length === 0) return
-      const { currentSong } = get()
-      const nextIndex = currentSong ? nextQueue.findIndex((s) => s.id === currentSong.id) : -1
-      saveLastSession(currentSong ?? nextQueue[0], nextQueue)
+      const { currentSong, currentIndex } = get()
+      const nextIndex = currentSong ? queuePosition(nextQueue, currentSong, currentIndex) : -1
+      saveLastSession(currentSong ?? nextQueue[0], nextQueue, nextIndex)
       set({
         queue: nextQueue,
         currentIndex: nextIndex,
+        queuedNext: null,
       })
     },
 
     removeFromQueue: (index) => {
-      const { queue, currentIndex, currentSong, isHeartbeatMode, playSong, clearQueue } = get()
+      const { queue, currentIndex, currentSong, isHeartbeatMode, playSong, clearQueue, queuedNext } = get()
       if (index < 0 || index >= queue.length) return
       const nextQueue = queue.filter((_, i) => i !== index)
       if (nextQueue.length === 0) {
         if (currentSong && currentIndex < 0) {
           clearLastSession()
-          set({ queue: nextQueue })
+          set({ queue: nextQueue, queuedNext: null })
           return
         }
         clearQueue()
@@ -76,14 +86,15 @@ export function createQueueActions(set: PlayerSet, get: PlayerGet): QueueActions
       }
       if (index === currentIndex) {
         const nextIdx = Math.min(index, nextQueue.length - 1)
-        void playSong(nextQueue[nextIdx], nextQueue, { heartbeat: isHeartbeatMode })
+        void playSong(nextQueue[nextIdx], nextQueue, { heartbeat: isHeartbeatMode, queueIndex: nextIdx })
         return
       }
       const nextCurrentIndex = index < currentIndex ? currentIndex - 1 : currentIndex
-      saveLastSession(nextQueue[nextCurrentIndex] ?? nextQueue[0], nextQueue)
+      saveLastSession(nextQueue[nextCurrentIndex] ?? nextQueue[0], nextQueue, nextCurrentIndex)
       set({
         queue: nextQueue,
         currentIndex: nextCurrentIndex,
+        queuedNext: queue[index] === queuedNext ? null : queuedNext,
       })
     },
 
@@ -107,8 +118,8 @@ export function createQueueActions(set: PlayerSet, get: PlayerGet): QueueActions
       }
       const insertIdx = Math.min(nextQueue.length, Math.max(0, nextCurrentIdx + 1))
       nextQueue.splice(insertIdx, 0, song)
-      saveLastSession(state.currentSong, nextQueue)
-      set({ queue: nextQueue, currentIndex: nextCurrentIdx })
+      saveLastSession(state.currentSong, nextQueue, nextCurrentIdx)
+      set({ queue: nextQueue, currentIndex: nextCurrentIdx, queuedNext: song })
       return 'added'
     },
 
@@ -135,9 +146,9 @@ export function createQueueActions(set: PlayerSet, get: PlayerGet): QueueActions
         nextCurrentIdx = state.currentIndex + 1
       }
       if (state.currentSong) {
-        saveLastSession(state.currentSong, nextQueue)
+        saveLastSession(state.currentSong, nextQueue, nextCurrentIdx)
       }
-      set({ queue: nextQueue, currentIndex: nextCurrentIdx })
+      set({ queue: nextQueue, currentIndex: nextCurrentIdx, queuedNext: null })
     },
   }
 }

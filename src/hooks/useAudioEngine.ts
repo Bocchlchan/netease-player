@@ -13,7 +13,7 @@ import {
   setDeckMixParams,
   setPlaybackActive,
 } from '../core/audioReactive'
-import { useAudioPrefsStore } from '../store/audioPrefsStore'
+import { useAudioPrefsStore, useWasapiPlayback } from '../store/audioPrefsStore'
 import { createHifiSession } from '../store/player/hifiSession'
 import { useListenTogetherStore } from '../store/listenTogetherStore'
 import { usePlayerStore, type PreparedSongPayload } from '../store/playerStore'
@@ -88,15 +88,7 @@ export function useAudioEngine() {
   const outputEngine = useAudioPrefsStore((s) => s.outputEngine)
   const wasapiDeviceId = useAudioPrefsStore((s) => s.wasapiDeviceId)
   const fadeOnPause = useAudioPrefsStore((s) => s.fadeOnPause)
-  const actualLevel = usePlayerStore((s) => s.actualLevel)
-  const audioType = usePlayerStore((s) => s.audioInfo?.type)
-  const isDolbyTrack =
-    actualLevel === 'dolby' ||
-    audioType === 'MP4' ||
-    audioType === 'EC3' ||
-    audioType === 'EAC3'
-  const isHifiEngine =
-    Boolean(window.electronAPI?.hifiPlay) && (outputEngine !== 'webview' || isDolbyTrack)
+  const isHifiEngine = useWasapiPlayback()
   const hifiEngineKey = isHifiEngine
     ? `${outputEngine === 'webview' ? 'wasapi-shared' : outputEngine}|${wasapiDeviceId}`
     : 'webview'
@@ -730,6 +722,12 @@ export function useAudioEngine() {
     }
   }
 
+  const handleDeckPlaying = (deckIdx: 0 | 1) => {
+    const state = usePlayerStore.getState()
+    if (hifiEngineKeyRef.current === 'webview' && deckIdx === activeDeckRef.current &&
+        loadedEpochRef.current === state.trackEpoch) state.markPlayed()
+  }
+
   const handleDeckCanPlay = (deckIdx: 0 | 1, audio: HTMLAudioElement) => {
     if (hifiEngineKeyRef.current !== 'webview' || deckIdx !== activeDeckRef.current) return
     const state = usePlayerStore.getState()
@@ -887,7 +885,7 @@ export function useAudioEngine() {
       ltState.onMultiTrackEnded?.()
       return
     }
-    if (playMode === 'loop' && activeEl) {
+    if (playMode === 'loop' && !usePlayerStore.getState().queuedNext && activeEl) {
       reports.select(currentSong, 0)
       activeEl.currentTime = 0
       safePlayElement(activeEl, deckIdx)
@@ -965,6 +963,7 @@ export function useAudioEngine() {
     deck0Ref,
     deck1Ref,
     handleDeckLoadedMetadata,
+    handleDeckPlaying,
     handleDeckCanPlay,
     handleDeckTimeUpdate,
     handleDeckEnded,

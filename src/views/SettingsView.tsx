@@ -35,7 +35,7 @@ import { FontSettings } from '../components/FontSettings'
 import { EqualizerSettings } from '../components/EqualizerSettings'
 import { useAppearanceStore } from '../store/appearanceStore'
 import { useAnimatedPresence } from '../hooks/useAnimatedPresence'
-import { useAudioPrefsStore, useHifiOutput } from '../store/audioPrefsStore'
+import { useAudioPrefsStore, useHifiOutput, useWasapiPlayback } from '../store/audioPrefsStore'
 import { FX_ENGINE_LIST, FX_GROUPS, useLyricFxStore } from '../store/lyricFxStore'
 import { THEME_PRESETS, getThemeLabel } from '../core/themes'
 import { UI_SCALE_PRESETS } from '../core/dpr'
@@ -587,7 +587,8 @@ export function SettingsView({
 
   const hasDesktopBridge = Boolean(window.electronAPI?.getDesktopConfig)
   const hasWasapiBridge = Boolean(window.electronAPI?.hifiPlay && window.electronAPI?.hifiListOutputDevices)
-  const isWasapiMode = hasWasapiBridge && outputEngine !== 'webview'
+  const nativePlayback = useWasapiPlayback()
+  const isWasapiMode = hasWasapiBridge && nativePlayback
   const mixLabel = isWasapiMode ? '预加载下一首' : 'AutoMix 智能过渡'
   const [section, setSection] = useState<SettingsSection>('appearance')
   const [desktopConfig, setDesktopConfig] = useState<DesktopConfig | null>(null)
@@ -1702,7 +1703,8 @@ export function SettingsView({
                     title="输出模式"
                     description={
                       outputError ||
-                      [activeHifi?.summary, activeHifi?.warning].filter(Boolean).join(' · ') ||
+                      [isWasapiMode && outputEngine === 'webview' && '当前歌曲临时使用 WASAPI 共享',
+                        activeHifi?.summary, activeHifi?.warning].filter(Boolean).join(' · ') ||
                       (isWasapiMode ? '播放时显示实际输出模式和格式' : '独占模式绕过系统混音器')
                     }
                     control={

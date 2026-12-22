@@ -1,5 +1,5 @@
 import { FolderOpen, Tags, Trash2 } from 'lucide-react'
-import { normalizeImgUrl, type DownloadedFileInfo } from '../api/types'
+import { isLocalVideo, normalizeImgUrl, type DownloadedFileInfo } from '../api/types'
 import type { PlayerState } from '../store/player/types'
 import { toLocalCoverUrl } from '../tauriBridge'
 import { SmoothImage } from './SmoothImage'
@@ -48,7 +48,7 @@ export function LocalFileList({
           <div
             key={file.filePath}
             onClick={() => {
-              if (file.ext === 'MP4' && onPlayVideo) {
+              if (isLocalVideo(file) && onPlayVideo) {
                 onPlayVideo(file)
                 return
               }

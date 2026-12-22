@@ -37,16 +37,14 @@ export interface LocalTrackDetails extends TrackMetadata {
   bitDepth?: number
 }
 
-export interface DownloadedFileInfo extends LocalTrackDetails {
+export interface DownloadedFileInfo extends LocalAudioMetaPayload {
   managedDownload?: boolean
-  fileName: string
-  filePath: string
-  ext: string
-  size: number
   mtimeMs: number
-  title?: string
-  artist?: string
-  album?: string
+}
+
+export function isLocalVideo(file: LocalAudioMetaPayload) {
+  if (file.ext !== 'MP4') return false
+  return file.hasVideo ?? (!file.songId && file.level !== 'dolby')
 }
 
 export type VideoDecodeMode = 'hardware' | 'software'
@@ -137,6 +135,7 @@ export interface UpdateCheckResult {
 }
 
 export interface LocalAudioMetaPayload extends LocalTrackDetails {
+  hasVideo?: boolean
   fileName: string
   filePath: string
   ext: string

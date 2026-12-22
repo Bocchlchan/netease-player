@@ -74,8 +74,9 @@ export function InboxView({
   const [tab, setTab] = useState<InboxTab>('private')
   const [conversations, setConversations] = useState<PrivateMsgConversation[]>([])
   const [activePeer, setActivePeer] = useState<UserProfile | null>(null)
-  const [messages, setMessages] = useState<PrivateMsgItem[]>([])
-  const [draft, setDraft] = useState('')
+  const [history, setHistory] = useState<{ peerId: number; items: PrivateMsgItem[] } | null>(null)
+  const [drafts, setDrafts] = useState<Record<number, string>>({})
+  const [revisions, setRevisions] = useState<Record<number, number>>({})
   const [sending, setSending] = useState(false)
   const [comments, setComments] = useState<ReceivedCommentNotice[]>([])
   const [atList, setAtList] = useState<DynamicEventItem[]>([])
@@ -154,13 +155,16 @@ export function InboxView({
   }, [user.userId])
 
   const activePeerId = activePeer?.userId ?? null
+  const messages = history?.peerId === activePeerId ? history.items : []
+  const draft = activePeerId ? drafts[activePeerId] ?? '' : ''
+  const revision = activePeerId ? revisions[activePeerId] : undefined
   useEffect(() => {
     if (!activePeerId) return
     let cancelled = false
     void getPrivateMsgHistory(activePeerId, 30)
       .then((list) => {
         if (cancelled) return
-        setMessages(list)
+        setHistory({ peerId: activePeerId, items: list })
         const latestMsgTime = list.length > 0 ? list[list.length - 1].time : 0
         const conv = convsRef.current.find(
           (c) => getConversationPeerId(c, user.userId) === activePeerId,
@@ -174,12 +178,12 @@ export function InboxView({
     return () => {
       cancelled = true
     }
-  }, [activePeerId, user.userId, markConvRead])
+  }, [activePeerId, user.userId, markConvRead, revision])
 
   useEffect(() => {
     const el = messagesScrollRef.current
     if (el) el.scrollTop = el.scrollHeight
-  }, [messages])
+  }, [history, activePeerId])
 
   const unreadPrivateTotal = useMemo(
     () =>
@@ -240,13 +244,11 @@ export function InboxView({
     if (!activePeer || !draft.trim() || sending) return
     setSending(true)
     try {
-      await sendPrivateMsg(activePeer.userId, draft.trim())
-      setDraft('')
-      const updated = await getPrivateMsgHistory(activePeer.userId, 30)
-      setMessages(updated)
-      if (updated.length > 0) {
-        markConvRead(activePeer.userId, updated[updated.length - 1].time)
-      }
+      const id = activePeer.userId
+      await sendPrivateMsg(id, draft.trim())
+      setDrafts((prev) => prev[id] === draft ? { ...prev, [id]: '' } : prev)
+      // Only the selected peer's effect may publish its response.
+      setRevisions((prev) => ({ ...prev, [id]: (prev[id] ?? 0) + 1 }))
     } catch (err) {
       showToastMessage(err instanceof Error ? err.message : '发送私信失败')
     } finally {
@@ -570,7 +572,10 @@ export function InboxView({
                   <input
                     type="text"
                     value={draft}
-                    onChange={(e) => setDraft(e.target.value)}
+                    onChange={(e) => {
+                      const value = e.target.value
+                      setDrafts((prev) => ({ ...prev, [activePeer.userId]: value }))
+                    }}
                     placeholder={`发送私信给 ${activePeer.nickname}...`}
                     className="flex-1 h-8 bg-[var(--am-bg-main)] border border-[var(--am-border)] rounded-lg px-3 text-xs text-[var(--am-text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--am-accent)]"
                   />

@@ -136,6 +136,23 @@ mod imp {
     use tauri::Emitter;
     use wasapi::*;
 
+    // The guard is thread-affine, even though a decoded track can move between MTA threads.
+    struct ComGuard(std::marker::PhantomData<*mut ()>);
+
+    impl ComGuard {
+        fn enter() -> Result<Self, String> {
+            initialize_mta().ok().map_err(|e| format!("COM 初始化失败: {e}"))?;
+            Ok(Self(std::marker::PhantomData))
+        }
+    }
+
+    impl Drop for ComGuard {
+        fn drop(&mut self) {
+            // SAFETY: enter succeeded once on this thread and the guard is !Send.
+            unsafe { deinitialize() };
+        }
+    }
+
     pub(super) fn send(app: &AppHandle, cmd: EngineCmd) -> Result<(), String> {
         static ENGINE: Mutex<Option<Sender<EngineCmd>>> = Mutex::new(None);
         let mut slot = ENGINE.lock().map_err(|_| "音频线程不可用")?;
@@ -147,10 +164,19 @@ mod imp {
         }
         let (tx, rx) = mpsc::channel();
         let app = app.clone();
+        let (ready, init) = mpsc::channel();
         std::thread::Builder::new()
             .name("ctunes-wasapi".into())
-            .spawn(move || engine_loop(app, rx))
+            .spawn(move || match ComGuard::enter() {
+                Ok(_com) => {
+                    if ready.send(Ok(())).is_ok() {
+                        engine_loop(app, rx);
+                    }
+                }
+                Err(message) => { let _ = ready.send(Err(message)); }
+            })
             .map_err(|e| format!("无法启动音频线程：{e}"))?;
+        init.recv().map_err(|e| e.to_string())??;
         tx.send(cmd).map_err(|e| e.to_string())?;
         *slot = Some(tx);
         Ok(())
@@ -167,6 +193,13 @@ mod imp {
     ) -> Loading {
         let (tx, rx) = mpsc::channel();
         tauri::async_runtime::spawn_blocking(move || {
+            let _com = match ComGuard::enter() {
+                Ok(guard) => guard,
+                Err(err) => {
+                    let _ = tx.send(Err(err));
+                    return;
+                }
+            };
             let result =
                 DecodedTrack::open(client, &source, local, id).and_then(|mut track| {
                     if !track.decode_next_packet() {
@@ -476,7 +509,6 @@ mod imp {
     }
 
     fn engine_loop(app: AppHandle, rx: Receiver<EngineCmd>) {
-        let _ = initialize_mta();
         let mut engine = Engine {
             app,
             prefs: HifiPlayRequest::default(),
@@ -519,9 +551,33 @@ mod imp {
         }
     }
 
+    #[cfg(test)]
+    #[test]
+    fn mf_reader_can_move_between_two_mta_threads() {
+        let _com = ComGuard::enter().unwrap();
+        let mut wav = b"RIFF0\0\0\0WAVEfmt \x10\0\0\0\x01\0\x02\0\x44\xac\0\0\x10\xb1\x02\0\x04\0\x10\0data\x0c\0\0\0".to_vec();
+        wav.extend_from_slice(&[0; 12]);
+        let path = std::env::temp_dir().join(format!("ctunes-mf-{:032x}.wav", rand::random::<u128>()));
+        std::fs::write(&path, wav).unwrap();
+        let source = path.clone();
+        let mut reader = std::thread::spawn(move || {
+            let _loader_com = ComGuard::enter().unwrap();
+            super::mf_decoder::MfTrack::open(source.to_str().unwrap())
+        }).join().unwrap().unwrap();
+        let mut samples = Vec::new();
+        let decoded = reader.decode_next(&mut samples);
+        drop(reader);
+        let _ = std::fs::remove_file(path);
+        assert!(decoded.unwrap());
+        assert_eq!(samples.len(), 6);
+        // Dropping the reader must not have uninitialized the engine's MTA.
+        assert_eq!(initialize_mta().0, 1); // S_FALSE (already initialized)
+        unsafe { deinitialize() };
+    }
+
     pub fn list_devices() -> Result<Vec<HifiOutputDevice>, String> {
         std::thread::spawn(|| {
-            initialize_mta().ok().map_err(|e| e.to_string())?;
+            let _com = ComGuard::enter()?;
             let enumerator =
                 DeviceEnumerator::new().map_err(|e| format!("无法初始化 WASAPI: {e}"))?;
             let default_id = enumerator

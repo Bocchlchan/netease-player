@@ -18,6 +18,7 @@ export type { ResolvedTheme, StartupPlayMode, ThemeMode }
 type SleepTimerMode = 'off' | 'afterTrack' | 'countdown'
 
 interface PlayOptions {
+  queueIndex?: number
   heartbeat?: boolean
   fmMode?: PersonalFmModeId | null
   autoAdvance?: boolean
@@ -30,14 +31,14 @@ export interface PreparedSongPayload extends AudioStreamInfo {
   song: Song
   url: string
   level: string
-  lyrics: LyricLine[]
-  pureMusic: boolean
-  availableQualities: AudioQualityLevel[]
+  lyricData: Promise<{ lyrics: LyricLine[]; pureMusic: boolean }>
+  qualities: Promise<AudioQualityLevel[]>
 }
 
 export interface PlayerState extends PlayerPreferences {
   queue: Song[]
   currentIndex: number
+  queuedNext: Song | null
   currentSong: Song | null
   audioUrl: string | null
   isPlaying: boolean
@@ -49,6 +50,9 @@ export interface PlayerState extends PlayerPreferences {
   activeFmMode: PersonalFmModeId | null
   songChorus: SongChorusRange | null
   recentHistory: RecentPlayItem[]
+  historyUserId: number | null
+  markPlayed: () => void
+  setHistoryUser: (userId: number | null) => void
   resolvedTheme: ResolvedTheme
   lyricOffsetSec: number
   isScrapingLyric: boolean

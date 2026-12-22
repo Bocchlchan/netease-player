@@ -13,12 +13,14 @@ use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 use tokio::sync::oneshot;
 
-const AUDIO_EXTS: &[&str] = &["mp3", "flac", "m4a", "mp4", "wav", "aac", "ogg"];
+const AUDIO_EXTS: &[&str] = &["mp3", "flac", "m4a", "mp4", "wav", "aac", "ogg", "ec3", "eac3"];
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DownloadedFileInfo {
     pub managed_download: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub has_video: Option<bool>,
     pub file_name: String,
     pub file_path: String,
     pub ext: String,
@@ -56,6 +58,60 @@ pub struct DownloadedFileInfo {
     pub level: Option<String>,
 }
 
+// Read MP4 track handlers without scanning media payloads or treating cover art as video.
+fn mp4_has_video(file: &mut (impl std::io::Read + std::io::Seek)) -> Option<bool> {
+    use std::io::SeekFrom;
+    fn scan(
+        file: &mut (impl std::io::Read + std::io::Seek),
+        mut pos: u64,
+        end: u64,
+        path: &[[u8; 4]],
+    ) -> Option<bool> {
+        let mut audio = false;
+        while end.checked_sub(pos)? >= 8 {
+            file.seek(SeekFrom::Start(pos)).ok()?;
+            let mut header = [0; 8];
+            file.read_exact(&mut header).ok()?;
+            let (length, header_len) = match u32::from_be_bytes(header[..4].try_into().ok()?) {
+                0 => (end - pos, 8),
+                1 => {
+                    let mut size = [0; 8];
+                    file.read_exact(&mut size).ok()?;
+                    (u64::from_be_bytes(size), 16)
+                }
+                size => (u64::from(size), 8),
+            };
+            if length < header_len || length > end - pos {
+                return None;
+            }
+            if header[4..] == path[0] {
+                let handler = if path.len() > 1 {
+                    scan(file, pos + header_len, pos + length, &path[1..])
+                } else if length >= header_len + 12 {
+                    let mut data = [0; 12];
+                    file.read_exact(&mut data).ok()?;
+                    match &data[8..] {
+                        b"vide" => Some(true),
+                        b"soun" => Some(false),
+                        _ => None,
+                    }
+                } else {
+                    None
+                };
+                match handler {
+                    Some(true) => return Some(true),
+                    Some(false) => audio = true,
+                    None => {}
+                }
+            }
+            pos += length;
+        }
+        audio.then_some(false)
+    }
+    let end = file.seek(SeekFrom::End(0)).ok()?;
+    scan(file, 0, end, &[*b"moov", *b"trak", *b"mdia", *b"hdlr"])
+}
+
 fn file_info(
     path: &Path,
     ext: &str,
@@ -65,9 +121,17 @@ fn file_info(
     let meta = parse_audio_metadata(path);
     let managed_download = record.is_some();
     let saved = record.and_then(|r| r.metadata).unwrap_or_default();
+    let has_video = if ext != "mp4" {
+        None
+    } else if saved.song_id > 0 || saved.level.as_deref() == Some("dolby") {
+        Some(false)
+    } else {
+        fs::File::open(path).ok().and_then(|mut file| mp4_has_video(&mut file))
+    };
     let text = |value: String| (!value.trim().is_empty()).then_some(value);
     DownloadedFileInfo {
         managed_download,
+        has_video,
         file_name: path
             .file_name()
             .unwrap_or_default()
@@ -101,6 +165,24 @@ fn file_info(
         duration_ms: meta.duration_ms.or(saved.duration_ms),
         level: saved.level,
     }
+}
+
+#[test]
+fn mp4_track_detection_ignores_cover_art_and_handles_video_after_audio() {
+    use std::io::Cursor;
+    fn atom(kind: &[u8; 4], data: &[u8]) -> Vec<u8> {
+        let size = (8 + data.len()) as u32;
+        [&size.to_be_bytes()[..], kind, data].concat()
+    }
+    let track = |kind: &[u8]| {
+        let data = [&[0; 8][..], kind].concat();
+        atom(b"trak", &atom(b"mdia", &atom(b"hdlr", &data)))
+    };
+    let audio = [track(b"soun"), atom(b"udta", b"covr vide")].concat();
+    let movie = [audio.clone(), track(b"vide")].concat();
+    assert_eq!(mp4_has_video(&mut Cursor::new(atom(b"moov", &audio))), Some(false));
+    assert_eq!(mp4_has_video(&mut Cursor::new(atom(b"moov", &movie))), Some(true));
+    assert_eq!(mp4_has_video(&mut Cursor::new(b"bad file")), None);
 }
 
 pub(crate) fn can_read_local_audio(app: &AppHandle, state: &AppState, path: &Path) -> bool {

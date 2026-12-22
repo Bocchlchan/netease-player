@@ -75,6 +75,11 @@ export function createNavigation(initialView: ViewMode, publish: (state: Navigat
   }
 
   return {
+    resetNavigation(view: ViewMode) {
+      stack.splice(0, stack.length, { view })
+      index = 0
+      void activate()
+    },
     setView, runLoader, goBack: () => move(-1), goForward: () => move(1),
     retry: () => failedLoad && activate(failedLoad),
   }
