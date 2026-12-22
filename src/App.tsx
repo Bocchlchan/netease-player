@@ -68,6 +68,8 @@ import { MusicPulseLoader } from './components/LoadingSkeleton'
 import { PlayerBar } from './components/PlayerBar'
 import { ToastBanner } from './components/ToastBanner'
 import { TopNavBar } from './components/TopNavBar'
+import { UpdateBanner } from './components/UpdateBanner'
+import { useAutoUpdater } from './hooks/useAutoUpdater'
 import { useDesktopIntegration } from './hooks/useDesktopIntegration'
 import { useDownloads } from './hooks/useDownloads'
 import { useListenTogether } from './hooks/useListenTogether'
@@ -179,6 +181,7 @@ export default function App() {
     playlistEditorMode, setPlaylistEditorMode,
   } = usePlaylists({ user, userPlaylists, refreshPlaylists, openLogin, setView, runLoader })
   const { desktopLyricOpen, handleToggleDesktopLyric } = useDesktopIntegration()
+  useAutoUpdater()
   const listenTogether = useListenTogether(user, openLogin)
 
   const currentSong = usePlayerStore((s) => s.currentSong)
@@ -406,19 +409,6 @@ export default function App() {
       .finally(() => {
         if (active) setInitializing(false)
       })
-    if (window.electronAPI?.getDesktopConfig && window.electronAPI?.checkForUpdate) {
-      void window.electronAPI
-        .getDesktopConfig()
-        .then((cfg) => {
-          if (!active || cfg.autoCheckUpdate === false) return null
-          return window.electronAPI?.checkForUpdate?.() ?? null
-        })
-        .then((res) => {
-          if (!active || !res || !res.ok || !res.hasUpdate || !res.latestVersion) return
-          showToastMessage(`发现新版本 v${res.latestVersion}，可在「设置 → 关于」下载更新`)
-        })
-        .catch(() => {})
-    }
     return () => {
       active = false
     }
@@ -1389,6 +1379,7 @@ export default function App() {
       </DeferredOverlay>
 
       <ToastBanner />
+      <UpdateBanner />
       <MvMiniPlayer onReturnToMv={handleOpenMv} />
       {localVideoFile && (
         <LocalVideoModal file={localVideoFile} onClose={() => setLocalVideoFile(null)} />

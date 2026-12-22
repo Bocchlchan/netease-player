@@ -4,15 +4,18 @@ import type {
   DownloadedFileInfo,
   DownloadMetadata,
   DownloadProgressPayload,
+  DownloadUpdateResult,
   ExternalLyricCandidatePayload,
   GpuDecodeStatus,
   HifiOutputDevice,
   HifiSpectrumPayload,
   HifiStatus,
+  InstallUpdateResult,
   LocalAudioMetaPayload,
   OutputEngineMode,
   SavedAccountSummary,
   UpdateCheckResult,
+  UpdateDownloadProgress,
 } from '../api/types'
 
 interface DesktopLyricWordPayload {
@@ -126,6 +129,14 @@ declare global {
         contentType: string
       }) => Promise<void>
       checkForUpdate?: () => Promise<UpdateCheckResult>
+      downloadUpdate?: (params: {
+        url: string
+        fileName: string
+        expectedSha256?: string
+        expectedSize?: number
+      }) => Promise<DownloadUpdateResult>
+      installUpdate?: (path: string, silent?: boolean) => Promise<InstallUpdateResult>
+      onUpdateProgress?: (cb: (payload: UpdateDownloadProgress) => void) => () => void
       downloadAndOpenUpdate?: (url: string, fileName: string) => Promise<{ ok: boolean; error?: string }>
       onFilesDropped?: (cb: (event: { type: 'enter' | 'over' | 'drop' | 'leave'; paths?: string[] }) => void) => () => void
       onDownloadProgress: (cb: (payload: DownloadProgressPayload) => void) => () => void

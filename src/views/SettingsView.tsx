@@ -27,7 +27,6 @@ import {
   type GpuDecodeStatus,
   type HifiOutputDevice,
   type OutputEngineMode,
-  type UpdateCheckResult,
   type VideoDecodeMode,
 } from '../api/netease'
 import { SegmentedTabs } from '../components/SegmentedTabs'
@@ -39,9 +38,11 @@ import { useAudioPrefsStore, useHifiOutput, useWasapiPlayback } from '../store/a
 import { FX_ENGINE_LIST, FX_GROUPS, useLyricFxStore } from '../store/lyricFxStore'
 import { THEME_PRESETS, getThemeLabel } from '../core/themes'
 import { LYRIC_SOURCE_OPTIONS, type LyricScrapeSourceId } from '../core/lyricScraper'
+import { formatBytesMb } from '../core/updateHelpers'
 import { UI_SCALE_PRESETS } from '../core/dpr'
 import { usePlayerStore, type StartupPlayMode, type ThemeMode } from '../store/playerStore'
 import { showToastMessage } from '../store/toastStore'
+import { useUpdateStore } from '../store/updateStore'
 
 type SettingsSection = 'appearance' | 'lyrics' | 'playback' | 'downloads' | 'general' | 'about'
 
@@ -614,9 +615,15 @@ export function SettingsView({
   const [wasapiDevices, setWasapiDevices] = useState<HifiOutputDevice[]>([])
   const [audioDeviceHint, setAudioDeviceHint] = useState<string>('')
   const autoAudioRefreshTriedRef = useRef(false)
-  const [checkingUpdate, setCheckingUpdate] = useState(false)
-  const [downloadingUpdate, setDownloadingUpdate] = useState(false)
-  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null)
+  const updateStatus = useUpdateStore((s) => s.status)
+  const updateInfo = useUpdateStore((s) => s.info)
+  const updateProgress = useUpdateStore((s) => s.progress)
+  const updateCountdown = useUpdateStore((s) => s.countdownSec)
+  const updateInstallerPath = useUpdateStore((s) => s.installerPath)
+  const updateError = useUpdateStore((s) => s.error)
+  const checkingUpdate = updateStatus === 'checking'
+  const downloadingUpdate = updateStatus === 'downloading'
+  const installingUpdate = updateStatus === 'installing'
 
   const wasapiScan = useRef({ id: 0 })
   const refreshWasapiDevices = useCallback((notify = false) => {
@@ -769,6 +776,7 @@ export function SettingsView({
     void window.electronAPI.getDesktopConfig().then((cfg) => {
       if (!active) return
       setDesktopConfig(cfg)
+      useUpdateStore.getState().setAutoInstallEnabled(cfg.autoInstallUpdate !== false)
     })
     const offLyricData = window.electronAPI.onDesktopLyricData?.((payload) => {
       if (!active) return
@@ -818,6 +826,9 @@ export function SettingsView({
     if (!window.electronAPI?.updateDesktopConfig) return
     const res = await window.electronAPI.updateDesktopConfig(patch)
     setDesktopConfig(res.config)
+    if (patch.autoInstallUpdate !== undefined) {
+      useUpdateStore.getState().setAutoInstallEnabled(res.config.autoInstallUpdate !== false)
+    }
     if (patch.openAtLogin !== undefined && patch.openAtLogin !== res.config.openAtLogin) {
       showToastMessage('开机启动设置未生效，请检查系统权限')
     } else if (successText) {
@@ -868,39 +879,19 @@ export function SettingsView({
 
   const handleCheckUpdate = async () => {
     if (!window.electronAPI?.checkForUpdate || checkingUpdate) return
-    setCheckingUpdate(true)
-    try {
-      const res = await window.electronAPI.checkForUpdate()
-      setUpdateInfo(res)
-      if (!res.ok) {
-        showToastMessage(res.error || '检查更新失败')
-      } else if (res.hasUpdate && res.latestVersion) {
-        showToastMessage(`发现新版本 ${formatVersion(res.latestVersion)}`)
-      } else {
-        showToastMessage(`当前已是最新版本 ${formatVersion(res.currentVersion)}`)
-      }
-    } finally {
-      setCheckingUpdate(false)
-    }
+    await useUpdateStore.getState().checkUpdate({ silent: false })
   }
 
   const handleDownloadUpdate = async () => {
-    if (!updateInfo?.downloadUrl || !window.electronAPI?.downloadAndOpenUpdate || downloadingUpdate) {
+    const store = useUpdateStore.getState()
+    if (!store.info?.downloadUrl || downloadingUpdate || installingUpdate) {
       return
     }
-    setDownloadingUpdate(true)
-    try {
-      const ver = (updateInfo.latestVersion || 'latest').trim().replace(/^[vV]+/, '')
-      const fileName = `cTunes_${ver}_x64-setup.exe`
-      const res = await window.electronAPI.downloadAndOpenUpdate(updateInfo.downloadUrl, fileName)
-      if (res.ok) {
-        showToastMessage('已下载安装包并启动安装程序')
-      } else {
-        showToastMessage(res.error || '下载更新失败')
-      }
-    } finally {
-      setDownloadingUpdate(false)
+    if (store.installerPath) {
+      await store.installNow({ silent: !store.info.isDev })
+      return
     }
+    await store.startDownload({ autoInstall: desktopConfig?.autoInstallUpdate !== false })
   }
 
   const handleClearCache = async () => {
@@ -2131,7 +2122,7 @@ export function SettingsView({
                 <SettingGroup label="软件更新">
                   <SettingRow
                     title="启动时自动检查更新"
-                    description="启动时检测新版本"
+                    description="启动后及运行期间定时检测新版本"
                     control={
                       <Switch
                         checked={desktopConfig.autoCheckUpdate !== false}
@@ -2148,30 +2139,68 @@ export function SettingsView({
                     }
                   />
                   <SettingRow
+                    title="自动下载并静默更新"
+                    description="发现新版本后后台下载并校验，自动覆盖安装与重启，无需卸载或手动点击"
+                    control={
+                      <Switch
+                        checked={desktopConfig.autoInstallUpdate !== false}
+                        label="自动下载并静默更新"
+                        onToggle={() =>
+                          void applyDesktopPatch(
+                            { autoInstallUpdate: desktopConfig.autoInstallUpdate === false },
+                            desktopConfig.autoInstallUpdate === false
+                              ? '已开启自动静默更新'
+                              : '已关闭自动静默更新',
+                          )
+                        }
+                      />
+                    }
+                  />
+                  <SettingRow
                     title="检查更新"
                     description={
-                      updateInfo
-                        ? updateInfo.ok
-                          ? updateInfo.hasUpdate && updateInfo.latestVersion
-                            ? (() => {
-                                const note = summarizeReleaseNotes(updateInfo.releaseNotes)
-                                return `发现新版本 ${formatVersion(updateInfo.latestVersion)}${note ? ` · ${note}` : ''}`
-                              })()
-                            : `当前已是最新版本 ${formatVersion(updateInfo.currentVersion)}`
-                          : updateInfo.error || '检查更新失败'
-                        : `当前版本 v${APP_VERSION}`
+                      updateStatus === 'downloading'
+                        ? updateProgress?.status === 'verifying'
+                          ? '正在校验安装包完整性 (SHA-256)...'
+                          : updateProgress && updateProgress.total > 0
+                            ? `正在下载新版本：${formatBytesMb(updateProgress.downloaded)} / ${formatBytesMb(updateProgress.total)} (${updateProgress.percent}%)`
+                            : `正在下载新版本：已下载 ${formatBytesMb(updateProgress?.downloaded ?? 0)}`
+                        : updateStatus === 'countdown' && updateInfo?.latestVersion
+                          ? `新版本 ${formatVersion(updateInfo.latestVersion)} 已就绪，${updateCountdown} 秒后自动静默更新并重启`
+                          : updateStatus === 'installing'
+                            ? '正在退出并静默覆盖安装，完成后自动重启...'
+                            : updateInfo
+                              ? updateInfo.ok
+                                ? updateInfo.hasUpdate && updateInfo.latestVersion
+                                  ? (() => {
+                                      const note = summarizeReleaseNotes(updateInfo.releaseNotes)
+                                      return `${updateInstallerPath ? '已下载新版本' : '发现新版本'} ${formatVersion(updateInfo.latestVersion)}${note ? ` · ${note}` : ''}`
+                                    })()
+                                  : `当前已是最新版本 ${formatVersion(updateInfo.currentVersion)}`
+                                : updateError || updateInfo.error || '检查更新失败'
+                              : updateError || `当前版本 v${APP_VERSION}`
                     }
                     control={
                       <div className="flex items-center gap-2 flex-wrap justify-end">
                         {updateInfo?.hasUpdate && updateInfo.downloadUrl && (
                           <button
                             type="button"
-                            disabled={downloadingUpdate}
+                            disabled={downloadingUpdate || installingUpdate}
                             onClick={() => void handleDownloadUpdate()}
                             className="h-8 px-3 rounded-lg bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] inline-flex items-center gap-1.5 am-press cursor-pointer disabled:opacity-50"
                           >
                             <Download className="w-3.5 h-3.5" />
-                            <span>{downloadingUpdate ? '下载中...' : '下载并安装'}</span>
+                            <span>
+                              {installingUpdate
+                                ? '正在重启更新...'
+                                : downloadingUpdate
+                                  ? updateProgress?.status === 'verifying'
+                                    ? '校验中...'
+                                    : `下载中 ${updateProgress?.percent ?? 0}%`
+                                  : updateInstallerPath
+                                    ? '立即更新重启'
+                                    : '下载并静默更新'}
+                            </span>
                           </button>
                         )}
                         {updateInfo?.hasUpdate && updateInfo.releaseUrl && (
@@ -2190,7 +2219,7 @@ export function SettingsView({
                         )}
                         <button
                           type="button"
-                          disabled={checkingUpdate}
+                          disabled={checkingUpdate || downloadingUpdate || installingUpdate}
                           onClick={() => void handleCheckUpdate()}
                           className="h-8 px-3 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-medium text-[var(--am-text-primary)] inline-flex items-center gap-1.5 am-press cursor-pointer disabled:opacity-50"
                         >

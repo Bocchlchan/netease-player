@@ -44,6 +44,7 @@ pub struct DesktopConfig {
     pub open_at_login: bool,
     pub video_decode_mode: String,
     pub auto_check_update: bool,
+    pub auto_install_update: bool,
     pub desktop_lyric_style: DesktopLyricStyle,
 }
 
@@ -54,6 +55,7 @@ pub struct DesktopConfigPatch {
     pub open_at_login: Option<bool>,
     pub video_decode_mode: Option<String>,
     pub auto_check_update: Option<bool>,
+    pub auto_install_update: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -301,6 +303,10 @@ pub fn build_desktop_config(app: &AppHandle, cfg: &Value) -> DesktopConfig {
             .get("autoCheckUpdate")
             .and_then(|v| v.as_bool())
             .unwrap_or(true),
+        auto_install_update: cfg
+            .get("autoInstallUpdate")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(true),
         desktop_lyric_style: get_desktop_lyric_style(cfg),
     }
 }
@@ -442,6 +448,9 @@ pub fn desktop_update_config(
         }
         if let Some(auto_check) = patch.auto_check_update {
             obj.insert("autoCheckUpdate".into(), Value::Bool(auto_check));
+        }
+        if let Some(auto_install) = patch.auto_install_update {
+            obj.insert("autoInstallUpdate".into(), Value::Bool(auto_install));
         }
         save_config_locked(&state, &cfg);
         cfg.clone()

@@ -204,6 +204,8 @@ pub fn run() {
             cloud::netease_pick_cloud_audio_files,
             cloud::netease_upload_nos_file,
             updater::app_check_update,
+            updater::app_download_update,
+            updater::app_install_update,
             updater::app_download_and_open_update,
             lyrics::lyric_read_local_lrc,
             lyrics::lyric_scrape_external,

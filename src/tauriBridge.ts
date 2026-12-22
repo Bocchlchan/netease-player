@@ -6,14 +6,17 @@ import type {
   DesktopConfig,
   DownloadedFileInfo,
   DownloadProgressPayload,
+  DownloadUpdateResult,
   ExternalLyricCandidatePayload,
   GpuDecodeStatus,
   HifiOutputDevice,
   HifiSpectrumPayload,
   HifiStatus,
+  InstallUpdateResult,
   LocalAudioMetaPayload,
   SavedAccountSummary,
   UpdateCheckResult,
+  UpdateDownloadProgress,
 } from './api/types'
 
 type DesktopLyricData = {
@@ -163,6 +166,20 @@ function initTauriBridge(): void {
         contentType: params.contentType,
       }),
     checkForUpdate: () => invoke<UpdateCheckResult>('app_check_update'),
+    downloadUpdate: (params) =>
+      invoke<DownloadUpdateResult>('app_download_update', {
+        url: params.url,
+        fileName: params.fileName,
+        expectedSha256: params.expectedSha256 ?? null,
+        expectedSize: params.expectedSize ?? null,
+      }),
+    installUpdate: (path, silent = true) =>
+      invoke<InstallUpdateResult>('app_install_update', {
+        path,
+        silent,
+      }),
+    onUpdateProgress: (cb) =>
+      subscribe<UpdateDownloadProgress>('update:download-progress', cb),
     downloadAndOpenUpdate: (url, fileName) =>
       invoke<{ ok: boolean; error?: string }>('app_download_and_open_update', {
         url,

@@ -118,6 +118,7 @@ export interface DesktopConfig {
   openAtLogin: boolean
   videoDecodeMode: VideoDecodeMode
   autoCheckUpdate?: boolean
+  autoInstallUpdate?: boolean
   desktopLyricStyle: {
     fontSize: number
     colorIndex: number
@@ -135,7 +136,28 @@ export interface UpdateCheckResult {
   hasUpdate: boolean
   releaseUrl?: string
   downloadUrl?: string
+  sha256?: string
+  size?: number
   releaseNotes?: string
+  isDev?: boolean
+  error?: string
+}
+
+export interface UpdateDownloadProgress {
+  downloaded: number
+  total: number
+  percent: number
+  status: 'downloading' | 'verifying' | 'ready' | 'error'
+}
+
+export interface DownloadUpdateResult {
+  ok: boolean
+  path?: string
+  error?: string
+}
+
+export interface InstallUpdateResult {
+  ok: boolean
   error?: string
 }
 
