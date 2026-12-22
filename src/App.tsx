@@ -1106,6 +1106,7 @@ export default function App() {
             searchTab={searchTab}
             searchResults={searchResults}
             onSelectTab={(t) => void handleSearch(undefined, t)}
+            onRetry={() => void handleSearch(searchInput, searchTab)}
             onOpenAlbum={handleOpenAlbum}
             onOpenArtist={handleOpenArtist}
             onOpenPlaylist={handleOpenPlaylist}

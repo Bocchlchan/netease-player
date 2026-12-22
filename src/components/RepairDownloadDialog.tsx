@@ -37,7 +37,12 @@ async function findSongs(query: string, songId?: number) {
     const match = (await getSongsByIds([songId])).find((song) => song.id === songId)
     if (match) return [match]
   }
-  return query ? (await searchMulti(query, 1, 20)).songs : []
+  if (!query) return []
+  const res = await searchMulti(query, 1, 20)
+  if (res.songs.length === 0 && res.errorMessage) {
+    throw new Error(res.errorMessage)
+  }
+  return res.songs
 }
 
 export function RepairDownloadDialog(props: Props) {
@@ -65,9 +70,9 @@ function RepairDialogContent({ file, onClose, onSuccess }: Props) {
     let active = true
     void findSongs(search.query, search.songId).then((songs) => {
       if (active) setResults(songs)
-    }).catch(() => {
+    }).catch((err: unknown) => {
       if (!active) return
-      setError('搜索失败，请检查网络后重新搜索。')
+      setError(err instanceof Error && err.message ? err.message : '搜索失败，请检查网络后重新搜索。')
       setResults([])
     })
     return () => { active = false }

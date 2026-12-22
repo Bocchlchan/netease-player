@@ -1,13 +1,36 @@
+import { RotateCw, ShieldAlert } from 'lucide-react'
 import { normalizeImgUrl, type DjRadio, type Song } from '../api/netease'
 import { AlbumGrid, ArtistGrid, MvGrid, PlaylistGrid, RadioGrid } from '../components/MediaGrids'
 import { SegmentedTabs } from '../components/SegmentedTabs'
 import { SmoothImage } from '../components/SmoothImage'
 import type { RenderSongListFn, SearchResultsState, SearchTab } from './types'
 
+function getTabItemCount(tab: SearchTab, results: SearchResultsState): number {
+  switch (tab) {
+    case 1:
+      return results.songs.length
+    case 10:
+      return results.albums.length
+    case 100:
+      return results.artists.length
+    case 1000:
+      return results.playlists.length
+    case 1004:
+      return results.mvs.length
+    case 1006:
+      return results.lyricSongs.length
+    case 1009:
+      return results.djRadios.length
+    case 1002:
+      return results.users.length
+  }
+}
+
 export function SearchView({
   searchTab,
   searchResults,
   onSelectTab,
+  onRetry,
   onOpenAlbum,
   onOpenArtist,
   onOpenPlaylist,
@@ -20,6 +43,7 @@ export function SearchView({
   searchTab: SearchTab
   searchResults: SearchResultsState
   onSelectTab: (tab: SearchTab) => void
+  onRetry?: () => void
   onOpenAlbum: (id: number) => void
   onOpenArtist: (id: number) => void
   onOpenPlaylist: (id: number) => void
@@ -29,6 +53,10 @@ export function SearchView({
   onPlaySong: (song: Song, queue: Song[]) => void
   renderSongList: RenderSongListFn
 }) {
+  const showBlockedNotice =
+    Boolean(searchResults.errorMessage) && getTabItemCount(searchTab, searchResults) === 0
+  const isVerifyBlocked = searchResults.errorCode === -462
+
   return (
     <div className="w-full">
       <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
@@ -52,72 +80,104 @@ export function SearchView({
         />
       </div>
 
-      {searchTab === 1 && renderSongList(searchResults.songs)}
-      {searchTab === 10 && <AlbumGrid items={searchResults.albums} onSelect={onOpenAlbum} />}
-      {searchTab === 100 && <ArtistGrid items={searchResults.artists} onSelect={onOpenArtist} />}
-      {searchTab === 1000 && (
-        <PlaylistGrid items={searchResults.playlists} onSelect={onOpenPlaylist} />
-      )}
-      {searchTab === 1004 && <MvGrid items={searchResults.mvs} onSelect={onOpenMv} />}
-      {searchTab === 1006 && (
-        <div className="space-y-3">
-          {searchResults.lyricSongs.length === 0 ? (
-            <p className="text-sm text-[var(--am-text-faint)] py-14 text-center">未找到匹配歌词</p>
-          ) : (
-            searchResults.lyricSongs.map((s) => (
-              <div
-                key={s.id}
-                onClick={() => onPlaySong(s, searchResults.lyricSongs)}
-                className="p-4 rounded-xl bg-[var(--am-bg-card)] border border-[var(--am-border)] hover:border-[var(--am-accent)]/40 cursor-pointer transition space-y-2"
+      {showBlockedNotice ? (
+        <div className="max-w-lg mx-auto my-12 p-6 rounded-2xl bg-[var(--am-bg-card)] border border-[var(--am-border)] text-center space-y-3">
+          <div className="w-11 h-11 mx-auto rounded-full bg-amber-500/12 text-amber-500 flex items-center justify-center">
+            <ShieldAlert className="w-5 h-5" />
+          </div>
+          <h2 className="text-[15px] font-semibold text-[var(--am-text-primary)]">
+            {isVerifyBlocked ? '搜索触发网易云安全验证（-462）' : '搜索请求受限'}
+          </h2>
+          <p className="text-[13px] leading-relaxed text-[var(--am-text-muted)]">
+            {searchResults.errorMessage}
+          </p>
+          {onRetry && (
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={onRetry}
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-medium bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-hover)] text-[var(--am-text-primary)] border border-[var(--am-border)] am-press cursor-pointer transition"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="text-sm font-semibold text-[var(--am-text-primary)] truncate">
-                    {s.name}
-                  </div>
-                  <span className="text-xs text-[var(--am-text-muted)] shrink-0">
-                    {(s.ar ?? s.artists ?? []).map((a) => a.name).join(' / ')}
-                  </span>
-                </div>
-                {s.lyrics?.txt && (
-                  <p className="text-xs text-[var(--am-text-muted)] whitespace-pre-line line-clamp-4 leading-relaxed">
-                    {s.lyrics.txt}
-                  </p>
-                )}
-              </div>
-            ))
+                <RotateCw className="w-3.5 h-3.5" />
+                重新尝试
+              </button>
+            </div>
           )}
         </div>
-      )}
-      {searchTab === 1009 && <RadioGrid items={searchResults.djRadios} onSelect={onOpenPodcast} />}
-      {searchTab === 1002 && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-6 gap-5">
-          {searchResults.users.map((u) => (
-            <button
-              key={u.userId}
-              type="button"
-              onClick={() => onOpenUserProfile(u.userId)}
-              className="group text-center cursor-pointer"
-            >
-              <div className="aspect-square rounded-full overflow-hidden bg-[var(--am-bg-surface)] mb-2 ring-1 ring-[var(--am-border)] group-hover:ring-[var(--am-accent)] transition mx-auto">
-                <SmoothImage
-                  src={normalizeImgUrl(u.avatarUrl, '160y160')}
-                  alt={u.nickname}
-                  thumbSize={160}
-                  wrapperClassName="w-full h-full rounded-full"
-                  className="w-full h-full object-cover"
-                />
-              </div>
-              <div className="text-xs font-medium text-[var(--am-text-primary)] truncate">
-                {u.nickname}
-              </div>
-              {u.signature && (
-                <div className="text-[11px] text-[var(--am-text-faint)] truncate mt-0.5">
-                  {u.signature}
-                </div>
+      ) : (
+        <>
+          {searchTab === 1 && renderSongList(searchResults.songs)}
+          {searchTab === 10 && <AlbumGrid items={searchResults.albums} onSelect={onOpenAlbum} />}
+          {searchTab === 100 && <ArtistGrid items={searchResults.artists} onSelect={onOpenArtist} />}
+          {searchTab === 1000 && (
+            <PlaylistGrid items={searchResults.playlists} onSelect={onOpenPlaylist} />
+          )}
+          {searchTab === 1004 && <MvGrid items={searchResults.mvs} onSelect={onOpenMv} />}
+          {searchTab === 1006 && (
+            <div className="space-y-3">
+              {searchResults.lyricSongs.length === 0 ? (
+                <p className="text-sm text-[var(--am-text-faint)] py-14 text-center">未找到匹配歌词</p>
+              ) : (
+                searchResults.lyricSongs.map((s) => (
+                  <div
+                    key={s.id}
+                    onClick={() => onPlaySong(s, searchResults.lyricSongs)}
+                    className="p-4 rounded-xl bg-[var(--am-bg-card)] border border-[var(--am-border)] hover:border-[var(--am-accent)]/40 cursor-pointer transition space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-sm font-semibold text-[var(--am-text-primary)] truncate">
+                        {s.name}
+                      </div>
+                      <span className="text-xs text-[var(--am-text-muted)] shrink-0">
+                        {(s.ar ?? s.artists ?? []).map((a) => a.name).join(' / ')}
+                      </span>
+                    </div>
+                    {s.lyrics?.txt && (
+                      <p className="text-xs text-[var(--am-text-muted)] whitespace-pre-line line-clamp-4 leading-relaxed">
+                        {s.lyrics.txt}
+                      </p>
+                    )}
+                  </div>
+                ))
               )}
-            </button>
-          ))}
-        </div>
+            </div>
+          )}
+          {searchTab === 1009 && <RadioGrid items={searchResults.djRadios} onSelect={onOpenPodcast} />}
+          {searchTab === 1002 && (
+            searchResults.users.length === 0 ? (
+              <p className="text-sm text-[var(--am-text-faint)] py-14 text-center">未找到匹配用户</p>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-6 gap-5">
+                {searchResults.users.map((u) => (
+                  <button
+                    key={u.userId}
+                    type="button"
+                    onClick={() => onOpenUserProfile(u.userId)}
+                    className="group text-center cursor-pointer"
+                  >
+                    <div className="aspect-square rounded-full overflow-hidden bg-[var(--am-bg-surface)] mb-2 ring-1 ring-[var(--am-border)] group-hover:ring-[var(--am-accent)] transition mx-auto">
+                      <SmoothImage
+                        src={normalizeImgUrl(u.avatarUrl, '160y160')}
+                        alt={u.nickname}
+                        thumbSize={160}
+                        wrapperClassName="w-full h-full rounded-full"
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    <div className="text-xs font-medium text-[var(--am-text-primary)] truncate">
+                      {u.nickname}
+                    </div>
+                    {u.signature && (
+                      <div className="text-[11px] text-[var(--am-text-faint)] truncate mt-0.5">
+                        {u.signature}
+                      </div>
+                    )}
+                  </button>
+                ))}
+              </div>
+            )
+          )}
+        </>
       )}
     </div>
   )

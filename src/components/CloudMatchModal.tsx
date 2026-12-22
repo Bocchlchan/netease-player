@@ -65,7 +65,7 @@ function CloudMatchModalContent({
       if (seq !== searchSeqRef.current) return
       setResults(res.songs)
       if (res.songs.length === 0) {
-        setError('未找到匹配的官方歌曲，可尝试缩短关键词或直接粘贴歌曲 ID/链接')
+        setError(res.errorMessage || '未找到匹配的官方歌曲，可尝试缩短关键词或直接粘贴歌曲 ID/链接')
       }
     } catch (err) {
       if (seq !== searchSeqRef.current) return
@@ -87,7 +87,7 @@ function CloudMatchModalContent({
         if (cancelled || seq !== searchSeqRef.current) return
         setResults(res.songs)
         if (res.songs.length === 0) {
-          setError('未找到匹配的官方歌曲，可尝试缩短关键词或直接粘贴歌曲 ID/链接')
+          setError(res.errorMessage || '未找到匹配的官方歌曲，可尝试缩短关键词或直接粘贴歌曲 ID/链接')
         }
       })
       .catch((err) => {

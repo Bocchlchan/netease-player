@@ -44,6 +44,8 @@ export interface SearchResultsState {
   mvs: MvItem[]
   djRadios: DjRadio[]
   users: UserProfile[]
+  errorCode?: number
+  errorMessage?: string
 }
 
 export interface ActiveAlbumState {

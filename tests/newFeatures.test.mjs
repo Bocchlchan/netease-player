@@ -1040,3 +1040,20 @@ test('lyricUncensor detects masked lines and restores them cleanly with offset a
   assert.equal(untouched.restoredCount, 0)
   assert.equal(untouched.lyrics[2].text, 'I do not give a f***')
 })
+
+test('formatSearchErrorMessage explains Netease -462 verification blocks and error codes clearly', async () => {
+  const { formatSearchErrorMessage } = await server.ssrLoadModule('/src/api/catalog.ts')
+
+  assert.equal(formatSearchErrorMessage(200, undefined, true), undefined)
+  const webMsg = formatSearchErrorMessage(-462, undefined, true)
+  assert.match(webMsg, /Web 服务器出口/)
+  assert.match(webMsg, /-462/)
+  assert.match(webMsg, /下拉联想/)
+
+  const desktopMsg = formatSearchErrorMessage(-462, undefined, false)
+  assert.match(desktopMsg, /-462/)
+  assert.doesNotMatch(desktopMsg, /Web 服务器出口/)
+
+  assert.equal(formatSearchErrorMessage(50000005, '频繁操作', true), '频繁操作（错误码 50000005）')
+  assert.match(formatSearchErrorMessage(405, '', true), /405/)
+})

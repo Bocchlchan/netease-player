@@ -594,6 +594,22 @@ export async function getSongChorus(id: number): Promise<SongChorusRange | null>
   return task
 }
 
+export function formatSearchErrorMessage(
+  code: number,
+  rawMessage?: string,
+  isWeb = typeof window !== 'undefined' && !window.electronAPI,
+): string | undefined {
+  if (code === 200) return undefined
+  if (code === -462) {
+    return isWeb
+      ? '当前 Web 服务器出口触发网易云安全验证（-462），完整搜索暂不可用。可在顶部搜索框输入后直接点选下拉联想，或使用桌面端。'
+      : '当前网络环境触发网易云安全验证（-462），搜索暂不可用，请稍后重试或切换网络。'
+  }
+  const msg = rawMessage?.trim()
+  if (msg) return `${msg}（错误码 ${code}）`
+  return `搜索请求受限或失败（错误码 ${code}），请稍后重试。`
+}
+
 export async function searchMulti(
   keywords: string,
   type: 1 | 10 | 100 | 1000 | 1002 | 1004 | 1006 | 1009 = 1,
@@ -608,9 +624,13 @@ export async function searchMulti(
   mvs: MvItem[]
   djRadios: DjRadio[]
   users: UserProfile[]
+  errorCode?: number
+  errorMessage?: string
 }> {
   const data = await weapiPost<{
     code: number
+    message?: string
+    msg?: string
     result?: {
       songs?: LyricSearchSong[]
       albums?: Album[]
@@ -627,15 +647,36 @@ export async function searchMulti(
     offset,
     total: true,
   })
+  const songs = type === 1 ? (data.result?.songs ?? []) : []
+  const lyricSongs = type === 1006 ? (data.result?.songs ?? []) : []
+  const albums = data.result?.albums ?? []
+  const artists = data.result?.artists ?? []
+  const playlists = data.result?.playlists ?? []
+  const mvs = data.result?.mvs ?? []
+  const djRadios = data.result?.djRadios ?? []
+  const users = data.result?.userprofiles ?? []
+  const hasAny =
+    songs.length > 0 ||
+    lyricSongs.length > 0 ||
+    albums.length > 0 ||
+    artists.length > 0 ||
+    playlists.length > 0 ||
+    mvs.length > 0 ||
+    djRadios.length > 0 ||
+    users.length > 0
+  const errorMessage = !hasAny
+    ? formatSearchErrorMessage(data.code, data.message ?? data.msg)
+    : undefined
   return {
-    songs: type === 1 ? (data.result?.songs ?? []) : [],
-    lyricSongs: type === 1006 ? (data.result?.songs ?? []) : [],
-    albums: data.result?.albums ?? [],
-    artists: data.result?.artists ?? [],
-    playlists: data.result?.playlists ?? [],
-    mvs: data.result?.mvs ?? [],
-    djRadios: data.result?.djRadios ?? [],
-    users: data.result?.userprofiles ?? [],
+    songs,
+    lyricSongs,
+    albums,
+    artists,
+    playlists,
+    mvs,
+    djRadios,
+    users,
+    ...(errorMessage ? { errorCode: data.code, errorMessage } : {}),
   }
 }
 
