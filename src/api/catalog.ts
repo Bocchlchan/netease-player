@@ -594,6 +594,12 @@ export async function getSongChorus(id: number): Promise<SongChorusRange | null>
   return task
 }
 
+export const DESKTOP_DOWNLOAD_URL = 'https://github.com/Bocchlchan/netease-player/releases/latest'
+
+export function isSearchRiskControlCode(code?: number): boolean {
+  return code === -462 || code === 50000005
+}
+
 export function formatSearchErrorMessage(
   code: number,
   rawMessage?: string,
@@ -602,8 +608,13 @@ export function formatSearchErrorMessage(
   if (code === 200) return undefined
   if (code === -462) {
     return isWeb
-      ? '当前 Web 服务器出口触发网易云安全验证（-462），完整搜索暂不可用。可在顶部搜索框输入后直接点选下拉联想，或使用桌面端。'
+      ? '当前网页版服务器出口触发网易云安全验证/风控（-462），完整搜索暂不可用。建议下载桌面端使用（本机网络直连，无此风控），或在搜索框尝试点选下拉联想。'
       : '当前网络环境触发网易云安全验证（-462），搜索暂不可用，请稍后重试或切换网络。'
+  }
+  if (code === 50000005) {
+    return isWeb
+      ? '当前网页版服务器出口触发网易云风控限流（50000005），完整搜索暂不可用。建议下载桌面端使用（本机网络直连，无此风控），或稍后重试。'
+      : '当前搜索请求触发网易云频率限制（50000005），请稍后重试。'
   }
   const msg = rawMessage?.trim()
   if (msg) return `${msg}（错误码 ${code}）`
@@ -692,7 +703,9 @@ export async function getSearchSuggest(keywords: string): Promise<SearchSuggestR
   const q = keywords.trim()
   if (!q) return { songs: [], artists: [], albums: [], playlists: [] }
   const data = await weapiPost<{
-    code: number
+    code?: number
+    message?: string
+    msg?: string
     result?: {
       songs?: Song[]
       artists?: Artist[]
@@ -700,11 +713,22 @@ export async function getSearchSuggest(keywords: string): Promise<SearchSuggestR
       playlists?: PlaylistSummary[]
     }
   }>('/weapi/search/suggest/web', { s: q })
+  const songs = data.result?.songs ?? []
+  const artists = data.result?.artists ?? []
+  const albums = data.result?.albums ?? []
+  const playlists = data.result?.playlists ?? []
+  const hasAny =
+    songs.length > 0 || artists.length > 0 || albums.length > 0 || playlists.length > 0
+  const errorMessage =
+    !hasAny && typeof data.code === 'number' && data.code !== 200
+      ? formatSearchErrorMessage(data.code, data.message ?? data.msg)
+      : undefined
   return {
-    songs: data.result?.songs ?? [],
-    artists: data.result?.artists ?? [],
-    albums: data.result?.albums ?? [],
-    playlists: data.result?.playlists ?? [],
+    songs,
+    artists,
+    albums,
+    playlists,
+    ...(errorMessage ? { errorCode: data.code, errorMessage } : {}),
   }
 }
 

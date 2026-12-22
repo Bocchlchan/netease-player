@@ -1041,19 +1041,38 @@ test('lyricUncensor detects masked lines and restores them cleanly with offset a
   assert.equal(untouched.lyrics[2].text, 'I do not give a f***')
 })
 
-test('formatSearchErrorMessage explains Netease -462 verification blocks and error codes clearly', async () => {
-  const { formatSearchErrorMessage } = await server.ssrLoadModule('/src/api/catalog.ts')
+test('formatSearchErrorMessage explains Netease -462/50000005 risk-control blocks and error codes clearly', async () => {
+  const {
+    DESKTOP_DOWNLOAD_URL,
+    formatSearchErrorMessage,
+    isSearchRiskControlCode,
+  } = await server.ssrLoadModule('/src/api/catalog.ts')
+
+  assert.equal(DESKTOP_DOWNLOAD_URL, 'https://github.com/Bocchlchan/netease-player/releases/latest')
+  assert.equal(isSearchRiskControlCode(-462), true)
+  assert.equal(isSearchRiskControlCode(50000005), true)
+  assert.equal(isSearchRiskControlCode(200), false)
+  assert.equal(isSearchRiskControlCode(405), false)
+  assert.equal(isSearchRiskControlCode(undefined), false)
 
   assert.equal(formatSearchErrorMessage(200, undefined, true), undefined)
   const webMsg = formatSearchErrorMessage(-462, undefined, true)
-  assert.match(webMsg, /Web 服务器出口/)
+  assert.match(webMsg, /网页版服务器出口/)
   assert.match(webMsg, /-462/)
-  assert.match(webMsg, /下拉联想/)
+  assert.match(webMsg, /下载桌面端/)
+
+  const webLimitMsg = formatSearchErrorMessage(50000005, undefined, true)
+  assert.match(webLimitMsg, /50000005/)
+  assert.match(webLimitMsg, /下载桌面端/)
 
   const desktopMsg = formatSearchErrorMessage(-462, undefined, false)
   assert.match(desktopMsg, /-462/)
-  assert.doesNotMatch(desktopMsg, /Web 服务器出口/)
+  assert.doesNotMatch(desktopMsg, /下载桌面端/)
 
-  assert.equal(formatSearchErrorMessage(50000005, '频繁操作', true), '频繁操作（错误码 50000005）')
+  const desktopLimitMsg = formatSearchErrorMessage(50000005, undefined, false)
+  assert.match(desktopLimitMsg, /50000005/)
+  assert.doesNotMatch(desktopLimitMsg, /下载桌面端/)
+
+  assert.equal(formatSearchErrorMessage(400, '参数错误', true), '参数错误（错误码 400）')
   assert.match(formatSearchErrorMessage(405, '', true), /405/)
 })

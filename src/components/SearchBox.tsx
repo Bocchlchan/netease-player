@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { Clock, Disc3, Flame, ListMusic, Music2, Search, Trash2, User, X } from 'lucide-react'
+import { Clock, Disc3, Download, Flame, ListMusic, Music2, Search, Trash2, User, X } from 'lucide-react'
 import {
+  DESKTOP_DOWNLOAD_URL,
   getSearchHotDetail,
   getSearchSuggest,
   getSongArtists,
+  isSearchRiskControlCode,
   type HotSearchItem,
   type SearchSuggestResult,
   type Song,
@@ -54,7 +56,10 @@ export function SearchBox({
   const [open, setOpen] = useState(false)
   const [history, setHistory] = useState<string[]>(() => loadHistory())
   const [hotList, setHotList] = useState<HotSearchItem[]>([])
-  const [suggest, setSuggest] = useState<SearchSuggestResult | null>(null)
+  const [suggestState, setSuggestState] = useState<{
+    query: string
+    data: SearchSuggestResult
+  } | null>(null)
   const wrapRef = useRef<HTMLDivElement | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const hotLoadedRef = useRef(false)
@@ -89,7 +94,7 @@ export function SearchBox({
     const timer = window.setTimeout(() => {
       void getSearchSuggest(q)
         .then((res) => {
-          if (!cancelled) setSuggest(res)
+          if (!cancelled) setSuggestState({ query: q, data: res })
         })
         .catch(() => {})
     }, 220)
@@ -121,8 +126,13 @@ export function SearchBox({
     saveHistory([])
   }
 
+  const trimmedQuery = value.trim()
+  const suggest = suggestState && suggestState.query === trimmedQuery ? suggestState.data : null
+  const isWeb = typeof window !== 'undefined' && !window.electronAPI
+  const suggestRiskControl = isSearchRiskControlCode(suggest?.errorCode)
+
   const hasSuggestContent =
-    value.trim().length > 0 &&
+    trimmedQuery.length > 0 &&
     suggest &&
     (suggest.songs.length > 0 ||
       suggest.artists.length > 0 ||
@@ -180,7 +190,7 @@ export function SearchBox({
             type="button"
             onClick={() => {
               onChange('')
-              setSuggest(null)
+              setSuggestState(null)
             }}
             className="absolute right-1.5 top-1/2 -translate-y-1/2 w-4 h-4 rounded-full inline-flex items-center justify-center text-[var(--am-text-faint)] hover:text-[var(--am-text-primary)] cursor-pointer"
           >
@@ -207,7 +217,7 @@ export function SearchBox({
                 <span className="truncate">搜索 “{value.trim()}” 的全部结果</span>
               </button>
 
-              {hasSuggestContent && suggest && (
+              {hasSuggestContent && suggest ? (
                 <>
                   {suggest.songs.length > 0 && (
                     <div className="space-y-0.5">
@@ -304,7 +314,26 @@ export function SearchBox({
                     </div>
                   )}
                 </>
-              )}
+              ) : suggest?.errorMessage ? (
+                <div className="rounded-xl bg-amber-500/10 border border-amber-500/20 p-2.5 space-y-2 text-[11px] leading-relaxed text-[var(--am-text-muted)]">
+                  <p>
+                    {isWeb && suggestRiskControl
+                      ? `网页版搜索触发网易云风控（${suggest.errorCode}），建议下载桌面端直连使用。`
+                      : suggest.errorMessage}
+                  </p>
+                  {isWeb && suggestRiskControl && (
+                    <a
+                      href={DESKTOP_DOWNLOAD_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--am-accent)] text-[var(--am-accent-fg)] font-medium hover:brightness-110 transition"
+                    >
+                      <Download className="w-3 h-3" />
+                      下载桌面端（Windows）
+                    </a>
+                  )}
+                </div>
+              ) : null}
             </div>
           ) : (
             <div className="space-y-3.5">

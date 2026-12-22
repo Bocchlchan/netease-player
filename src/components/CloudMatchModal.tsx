@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link2, Loader2, Search, X } from 'lucide-react'
+import { Download, Link2, Loader2, Search, X } from 'lucide-react'
 import {
+  DESKTOP_DOWNLOAD_URL,
   getSongArtists,
   getSongCover,
+  isSearchRiskControlCode,
   matchCloudSong,
   searchMulti,
   type Song,
@@ -47,6 +49,8 @@ function CloudMatchModalContent({
   const [searching, setSearching] = useState(Boolean(initialQuery))
   const [matchingId, setMatchingId] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [errorRiskControl, setErrorRiskControl] = useState(false)
+  const isWeb = typeof window !== 'undefined' && !window.electronAPI
   const searchSeqRef = useRef(0)
 
   const runSearch = useCallback(async (keyword: string) => {
@@ -54,22 +58,26 @@ function CloudMatchModalContent({
     if (!q) {
       setResults([])
       setError(null)
+      setErrorRiskControl(false)
       setSearching(false)
       return
     }
     const seq = ++searchSeqRef.current
     setSearching(true)
     setError(null)
+    setErrorRiskControl(false)
     try {
       const res = await searchMulti(q, 1, 20, 0)
       if (seq !== searchSeqRef.current) return
       setResults(res.songs)
       if (res.songs.length === 0) {
+        setErrorRiskControl(isSearchRiskControlCode(res.errorCode))
         setError(res.errorMessage || '未找到匹配的官方歌曲，可尝试缩短关键词或直接粘贴歌曲 ID/链接')
       }
     } catch (err) {
       if (seq !== searchSeqRef.current) return
       setResults([])
+      setErrorRiskControl(false)
       setError(err instanceof Error ? err.message : '搜索歌曲失败')
     } finally {
       if (seq === searchSeqRef.current) {
@@ -87,12 +95,14 @@ function CloudMatchModalContent({
         if (cancelled || seq !== searchSeqRef.current) return
         setResults(res.songs)
         if (res.songs.length === 0) {
+          setErrorRiskControl(isSearchRiskControlCode(res.errorCode))
           setError(res.errorMessage || '未找到匹配的官方歌曲，可尝试缩短关键词或直接粘贴歌曲 ID/链接')
         }
       })
       .catch((err) => {
         if (cancelled || seq !== searchSeqRef.current) return
         setResults([])
+        setErrorRiskControl(false)
         setError(err instanceof Error ? err.message : '搜索歌曲失败')
       })
       .finally(() => {
@@ -237,9 +247,20 @@ function CloudMatchModalContent({
         </form>
 
         {error && (
-          <p className="text-xs text-rose-400 bg-rose-500/10 border border-rose-500/20 rounded-lg px-3 py-2 mb-3">
-            {error}
-          </p>
+          <div className="text-xs text-rose-400 bg-rose-500/10 border border-rose-500/20 rounded-lg px-3 py-2 mb-3 flex flex-wrap items-center justify-between gap-2">
+            <span>{error}</span>
+            {isWeb && errorRiskControl && (
+              <a
+                href={DESKTOP_DOWNLOAD_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--am-accent)] text-[var(--am-accent-fg)] text-[11px] font-medium hover:brightness-110 shrink-0 transition"
+              >
+                <Download className="w-3 h-3" />
+                下载桌面端
+              </a>
+            )}
+          </div>
         )}
 
         <div className="flex-1 min-h-[180px] overflow-y-auto divide-y divide-[var(--am-border-subtle)] pr-1 pt-3 pb-6 am-fade-y-tight">

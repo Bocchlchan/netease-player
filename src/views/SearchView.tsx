@@ -1,5 +1,11 @@
-import { RotateCw, ShieldAlert } from 'lucide-react'
-import { normalizeImgUrl, type DjRadio, type Song } from '../api/netease'
+import { Download, RotateCw, ShieldAlert } from 'lucide-react'
+import {
+  DESKTOP_DOWNLOAD_URL,
+  isSearchRiskControlCode,
+  normalizeImgUrl,
+  type DjRadio,
+  type Song,
+} from '../api/netease'
 import { AlbumGrid, ArtistGrid, MvGrid, PlaylistGrid, RadioGrid } from '../components/MediaGrids'
 import { SegmentedTabs } from '../components/SegmentedTabs'
 import { SmoothImage } from '../components/SmoothImage'
@@ -55,7 +61,9 @@ export function SearchView({
 }) {
   const showBlockedNotice =
     Boolean(searchResults.errorMessage) && getTabItemCount(searchTab, searchResults) === 0
-  const isVerifyBlocked = searchResults.errorCode === -462
+  const isWeb = typeof window !== 'undefined' && !window.electronAPI
+  const isRiskControl = isSearchRiskControlCode(searchResults.errorCode)
+  const showDesktopDownload = isWeb && isRiskControl
 
   return (
     <div className="w-full">
@@ -86,21 +94,45 @@ export function SearchView({
             <ShieldAlert className="w-5 h-5" />
           </div>
           <h2 className="text-[15px] font-semibold text-[var(--am-text-primary)]">
-            {isVerifyBlocked ? '搜索触发网易云安全验证（-462）' : '搜索请求受限'}
+            {isRiskControl && isWeb
+              ? '网页版搜索触发网易云风控'
+              : isRiskControl
+                ? '搜索触发网易云风控'
+                : '搜索请求受限'}
           </h2>
+          {typeof searchResults.errorCode === 'number' && (
+            <div>
+              <span className="inline-block px-2 py-0.5 rounded-full bg-amber-500/12 text-amber-600 dark:text-amber-400 text-[11px] font-mono tabular-nums">
+                错误码 {searchResults.errorCode}
+              </span>
+            </div>
+          )}
           <p className="text-[13px] leading-relaxed text-[var(--am-text-muted)]">
             {searchResults.errorMessage}
           </p>
-          {onRetry && (
-            <div className="pt-1">
-              <button
-                type="button"
-                onClick={onRetry}
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-medium bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-hover)] text-[var(--am-text-primary)] border border-[var(--am-border)] am-press cursor-pointer transition"
-              >
-                <RotateCw className="w-3.5 h-3.5" />
-                重新尝试
-              </button>
+          {(showDesktopDownload || onRetry) && (
+            <div className="pt-1 flex flex-wrap items-center justify-center gap-2.5">
+              {showDesktopDownload && (
+                <a
+                  href={DESKTOP_DOWNLOAD_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-medium bg-[var(--am-accent)] hover:brightness-110 text-[var(--am-accent-fg)] am-press cursor-pointer transition"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  下载桌面端（Windows）
+                </a>
+              )}
+              {onRetry && (
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-medium bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-hover)] text-[var(--am-text-primary)] border border-[var(--am-border)] am-press cursor-pointer transition"
+                >
+                  <RotateCw className="w-3.5 h-3.5" />
+                  重新尝试
+                </button>
+              )}
             </div>
           )}
         </div>

@@ -452,6 +452,8 @@ export interface SearchSuggestResult {
   artists: Artist[]
   albums: Album[]
   playlists: PlaylistSummary[]
+  errorCode?: number
+  errorMessage?: string
 }
 
 export interface LyricSearchSong extends Song {
