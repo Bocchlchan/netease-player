@@ -1,8 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 
-if [[ $# != 2 || ! "$1" =~ ^mac-(sync-)?v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "Usage: bash $0 mac-sync-vX.Y.Z /path/to/dmgs" >&2
+if [[ $# -lt 2 || $# -gt 3 || ! "$1" =~ ^mac-(sync-)?v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "Usage: bash $0 mac-sync-vX.Y.Z /path/to/dmgs [macos-release-notes.md]" >&2
   exit 2
 fi
 
@@ -16,6 +16,9 @@ git -C "$root" merge-base --is-ancestor "$commit" refs/remotes/origin/mac
 arm="$2/cTunes_${version}_aarch64.dmg"
 intel="$2/cTunes_${version}_x64.dmg"
 [[ -s "$arm" && -s "$intel" ]]
+if [[ $# == 3 ]]; then
+  [[ -s "$3" ]]
+fi
 
 transfer_tag="mac-transfer-$(uuidgen | tr '[:upper:]' '[:lower:]')"
 transfer_id=$(gh api --method POST "repos/$repo/releases" \
@@ -27,5 +30,9 @@ for dmg in "$arm" "$intel"; do
   gh api --method POST "https://uploads.github.com/repos/$repo/releases/$transfer_id/assets?name=${dmg##*/}" \
     -H 'Content-Type: application/x-apple-diskimage' --input "$dmg" --jq .name
 done
+if [[ $# == 3 ]]; then
+  gh api --method POST "https://uploads.github.com/repos/$repo/releases/$transfer_id/assets?name=macos-release-notes.md" \
+    -H 'Content-Type: text/markdown' --input "$3" --jq .name
+fi
 
 gh workflow run build.yml --repo "$repo" --ref mac -f source_tag="$source_tag" -f transfer_id="$transfer_id"

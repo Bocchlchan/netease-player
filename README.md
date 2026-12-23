@@ -85,6 +85,20 @@ caffeinate -i bash .github/scripts/build-macos-local.sh "$tag" "$output" &&
 
 提交脚本先把两个 DMG 上传到临时草稿，再触发 `mac` 分支的发布工作流。Linux Runner 核对标签、提交、两个文件及其校验值后发布。同步时保留 Windows 安装包，两份 DMG 上传成功后移除待更新提示，并为中间未同步的版本更新下载指引。发布后清理临时草稿并生成中英摘要。Action 失败时可重跑，草稿会留作重试。
 
+Release 的 Mac 同步日志会记录来源标签、提交、版本对比和 Actions 运行链接。提交时可以把自写的中英更新日志作为第三个参数一并上传，使用以下两个标题和列表。省略第三个参数时由工作流生成摘要。
+
+```markdown
+### macOS · 更新摘要
+
+- 新增原生全局快捷键。
+
+### macOS · What's changed
+
+- Added native global shortcuts.
+```
+
+将 Mac 上的通用改动同步回 Windows 时，在 `main` 手动运行 **Sync Mac changes to Windows**，按从旧到新的顺序填写需要同步的完整提交 SHA。工作流会从 `main` 创建评审分支，保留 Mac 来源提交，并在运行摘要中提供 PR 链接。涉及原生代码、依赖或发版配置的提交需要单独适配。
+
 ## 离线测试
 
 ```bash

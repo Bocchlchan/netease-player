@@ -33,7 +33,10 @@ base = max(previous)[1] if previous else (
     git("merge-base", "refs/remotes/origin/main", head) if version[1] else ""
 )
 subjects = []
-for subject in git("log", "--first-parent", "--format=%s", f"{base}..{head}" if base else head).splitlines():
+history = "--no-merges" if version[1] else "--first-parent"
+for subject in git("log", history, "--format=%s", f"{base}..{head}" if base else head).splitlines():
+    if "[skip ci]" in subject.lower():
+        continue
     if re.match(r"^(?:ci|build|test|docs)(?:\([^)]*\))?:|^chore: (?:bump|sync) version|^Merge ", subject, re.I):
         continue
     subject = re.sub(r",? bump v\d+\.\d+\.\d+.*$", "", subject, flags=re.I)
