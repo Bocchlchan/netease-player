@@ -52,16 +52,27 @@ export default {
       )
     }
 
-    if (url.pathname === '/download/latest') {
+    if (
+      url.pathname === '/download/latest' ||
+      url.pathname === '/download/windows' ||
+      url.pathname === '/download/macos-arm64' ||
+      url.pathname === '/download/macos-x64'
+    ) {
       if (request.method !== 'GET' && request.method !== 'HEAD') {
         return withHeaders(new Response(null, { status: 405 }))
       }
       const data = await fetchLatestRelease()
+      const target =
+        url.pathname === '/download/macos-arm64'
+          ? (data.macArmUrl ?? data.releasesUrl)
+          : url.pathname === '/download/macos-x64'
+            ? (data.macX64Url ?? data.releasesUrl)
+            : data.downloadUrl
       return withHeaders(
         new Response(null, {
           status: 302,
           headers: {
-            Location: data.downloadUrl,
+            Location: target,
             'Cache-Control': 'no-store',
           },
         }),
