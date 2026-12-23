@@ -291,7 +291,7 @@ function initTauriBridge(): void {
     hifiStop: () => invoke<void>('hifi_stop'),
     hifiSeek: (positionSec) => invoke<void>('hifi_seek', { positionSec }),
     hifiSetVolume: (volume) => invoke<void>('hifi_set_volume', { volume }),
-    hifiSetEq: (enabled, gains) => invoke<void>('hifi_set_eq', { enabled, gains }),
+    hifiSetEq: (enabled, bands, gain) => invoke<void>('hifi_set_eq', { enabled, bands, gain }),
     hifiSetBitPerfect: (bitPerfect) => invoke<void>('hifi_set_bit_perfect', { bitPerfect }),
     hifiSetLoudnessNormalize: (enabled) =>
       invoke<void>('hifi_set_loudness_normalize', { enabled }),

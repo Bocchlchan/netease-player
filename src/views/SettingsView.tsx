@@ -31,7 +31,7 @@ import {
 } from '../api/netease'
 import { SegmentedTabs } from '../components/SegmentedTabs'
 import { FontSettings } from '../components/FontSettings'
-import { EqualizerSettings } from '../components/EqualizerSettings'
+import { AudioFxSettings } from '../components/AudioFxSettings'
 import { GlobalHotkeySettings } from '../components/GlobalHotkeySettings'
 import { useAppearanceStore } from '../store/appearanceStore'
 import { useAnimatedPresence } from '../hooks/useAnimatedPresence'
@@ -1840,7 +1840,7 @@ export function SettingsView({
                 />
               </SettingGroup>
 
-              <EqualizerSettings />
+              <AudioFxSettings />
 
               {hasDesktopBridge && desktopConfig && (
                 <SettingGroup label="视频解码">

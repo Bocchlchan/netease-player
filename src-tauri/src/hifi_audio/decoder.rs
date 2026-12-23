@@ -3,7 +3,8 @@ use super::output::StreamFormat;
 use super::stream::{start_http_stream, StreamHandle};
 use super::HifiPlayRequest;
 use crate::hifi_dsp::{
-    pack_f64_sample, AudioFxMode, FxProcessor, PackFormat, Peq10, SoftLimiter, SpectrumAnalyzer,
+    pack_f64_sample, AudioFxMode, FxProcessor, PackFormat, ParametricEq, SoftLimiter,
+    SpectrumAnalyzer,
 };
 use std::fs::File;
 use std::io;
@@ -403,7 +404,7 @@ fn downmix(layout: Channels, samples: &[f64]) -> [f64; 2] {
 }
 
 pub(super) struct Renderer {
-    pub peq: Peq10,
+    pub peq: ParametricEq,
     pub fx: FxProcessor,
     pub analyzer: SpectrumAnalyzer,
     limiter: SoftLimiter,
@@ -412,7 +413,7 @@ pub(super) struct Renderer {
 impl Renderer {
     pub fn new() -> Self {
         Self {
-            peq: Peq10::new(48000., 2),
+            peq: ParametricEq::new(48000., 2),
             fx: FxProcessor::new(48000., 2),
             analyzer: SpectrumAnalyzer::new(),
             limiter: SoftLimiter::new(),

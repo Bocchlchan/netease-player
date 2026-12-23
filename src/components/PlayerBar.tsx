@@ -13,6 +13,7 @@ import {
   Repeat,
   Repeat1,
   Shuffle,
+  SlidersHorizontal,
   SkipBack,
   SkipForward,
   Users,
@@ -123,6 +124,8 @@ function PlaybackProgress({
 
 interface TopPlayerBarProps {
   showQueue: boolean
+  showTuning: boolean
+  onToggleTuning: () => void
   showListenTogether?: boolean
   inListenTogetherRoom?: boolean
   desktopLyricOpen?: boolean
@@ -144,6 +147,8 @@ interface TopPlayerBarProps {
 
 export function PlayerBar({
   showQueue,
+  showTuning,
+  onToggleTuning,
   showListenTogether = false,
   inListenTogetherRoom = false,
   desktopLyricOpen = false,
@@ -725,6 +730,20 @@ export function PlayerBar({
 
       <div className="am-player-actions z-20 justify-self-end flex items-center gap-2 relative">
         <div className="am-player-tools flex items-center gap-1.5 app-no-drag">
+          <button
+            type="button"
+            onClick={onToggleTuning}
+            title="高级调音台"
+            aria-label="高级调音台"
+            aria-pressed={showTuning}
+            className={`w-7 h-7 rounded-md border inline-flex items-center justify-center am-press cursor-pointer focus:outline-none shrink-0 transition ${
+              showTuning
+                ? 'border-transparent text-[var(--am-accent-fg)] bg-[var(--am-accent)]'
+                : 'border-[var(--am-border)] bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)]'
+            }`}
+          >
+            <SlidersHorizontal className="w-4 h-4" />
+          </button>
           <button
             onClick={onToggleQueue}
             title="当前播放列表"

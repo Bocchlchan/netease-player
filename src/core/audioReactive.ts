@@ -1,5 +1,5 @@
 import { getAudioFxRate, type AudioFxMode } from './audioFx'
-import { computePreampGain, EQ_BANDS } from './equalizer'
+import { coefficients, flatConfig, outputGain, type EqConfig } from './equalizer'
 
 interface DeckChain {
   audio: HTMLAudioElement
@@ -11,7 +11,8 @@ interface DeckChain {
 let audioCtx: AudioContext | null = null
 let analyser: AnalyserNode | null = null
 let eqPreamp: GainNode | null = null
-let eqFilters: BiquadFilterNode[] = []
+let eqFilters: IIRFilterNode[] = []
+let eqOutput: GainNode | null = null
 let compNode: DynamicsCompressorNode | null = null
 let compDryGain: GainNode | null = null
 let compWetGain: GainNode | null = null
@@ -19,8 +20,7 @@ let fxDryGain: GainNode | null = null
 let fxWetGain: GainNode | null = null
 let fxConvolver: ConvolverNode | null = null
 let fxReverbEnabled = false
-let eqEnabled = false
-let eqGains: number[] = EQ_BANDS.map(() => 0)
+let eqConfig = flatConfig()
 let loudnessNormalizeEnabled = false
 const deckChains: [DeckChain | null, DeckChain | null] = [null, null]
 let freqData: Uint8Array<ArrayBuffer> | null = null
@@ -186,31 +186,29 @@ export async function resumeAudioContext(): Promise<boolean> {
 }
 
 function applyEqualizerNodes(immediate = false): void {
-  if (!audioCtx || !eqPreamp || eqFilters.length !== EQ_BANDS.length) return
+  if (!audioCtx || !eqPreamp || !eqOutput) return
   const now = audioCtx.currentTime
-  const preamp = computePreampGain(eqEnabled, eqGains)
-  if (immediate) {
-    eqPreamp.gain.setValueAtTime(preamp, now)
-  } else {
-    eqPreamp.gain.cancelScheduledValues(now)
-    eqPreamp.gain.setTargetAtTime(preamp, now, 0.015)
+  const gain = 10 ** (outputGain(eqConfig) / 20)
+  eqPreamp.gain.cancelScheduledValues(now)
+  if (immediate) eqPreamp.gain.setValueAtTime(gain, now)
+  else eqPreamp.gain.setTargetAtTime(gain, now, 0.015)
+  eqPreamp.disconnect()
+  for (const filter of eqFilters) filter.disconnect()
+  eqFilters = eqConfig.enabled ? eqConfig.bands.filter(b => b.enabled).map(b => {
+    const [feedforward, feedback] = coefficients(b, audioCtx!.sampleRate)
+    return audioCtx!.createIIRFilter(feedforward, feedback)
+  }) : []
+  let tail: AudioNode = eqPreamp
+  for (const filter of eqFilters) {
+    tail.connect(filter)
+    tail = filter
   }
-  for (let i = 0; i < eqFilters.length; i++) {
-    const db = eqEnabled ? (eqGains[i] ?? 0) : 0
-    const param = eqFilters[i].gain
-    if (immediate) {
-      param.setValueAtTime(db, now)
-    } else {
-      param.cancelScheduledValues(now)
-      param.setTargetAtTime(db, now, 0.015)
-    }
-  }
+  tail.connect(eqOutput)
 }
 
-export function setEqualizerParams(enabled: boolean, gains: readonly number[]): void {
-  eqEnabled = enabled
-  eqGains = EQ_BANDS.map((_, i) => gains[i] ?? 0)
-  applyEqualizerNodes(false)
+export function setEqualizerParams(config: EqConfig): void {
+  eqConfig = config
+  applyEqualizerNodes()
 }
 
 function applyCompressorNodes(immediate = false): void {
@@ -383,21 +381,10 @@ function ensureMixerContext(): boolean {
       analyser.connect(audioCtx.destination)
       freqData = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount))
     }
-    if (!eqPreamp || eqFilters.length !== EQ_BANDS.length) {
+    if (!eqPreamp) {
       eqPreamp = audioCtx.createGain()
-      eqFilters = EQ_BANDS.map((band) => {
-        const filter = audioCtx!.createBiquadFilter()
-        filter.type = band.type
-        filter.frequency.value = band.frequency
-        filter.Q.value = band.q
-        filter.gain.value = 0
-        return filter
-      })
-      let tail: AudioNode = eqPreamp
-      for (const filter of eqFilters) {
-        tail.connect(filter)
-        tail = filter
-      }
+      eqOutput = audioCtx.createGain()
+      let tail: AudioNode = eqOutput
       fxDryGain = audioCtx.createGain()
       fxWetGain = audioCtx.createGain()
       fxConvolver = audioCtx.createConvolver()

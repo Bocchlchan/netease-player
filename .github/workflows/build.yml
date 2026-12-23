@@ -31,7 +31,12 @@ jobs:
           [[ "$GITHUB_REF_NAME" =~ ^((win-)?sync-)?v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           git merge-base --is-ancestor HEAD refs/remotes/origin/main
           if [[ "$GITHUB_REF_NAME" == sync-v* ]]; then
-            git merge-base --is-ancestor HEAD refs/remotes/origin/mac
+            mac_ref="refs/tags/mac-$GITHUB_REF_NAME"
+            if git show-ref --verify --quiet "$mac_ref"; then
+              git merge-base --is-ancestor "$mac_ref^{commit}" refs/remotes/origin/mac
+            else
+              git merge-base --is-ancestor HEAD refs/remotes/origin/mac
+            fi
           fi
           echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 

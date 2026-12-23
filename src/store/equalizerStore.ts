@@ -1,99 +1,57 @@
 import { create } from 'zustand'
 import { setEqualizerParams } from '../core/audioReactive'
-import {
-  clampBandDb,
-  detectPresetId,
-  EQ_BANDS,
-  EQ_PRESETS,
-  normalizeGains,
-  type EqPresetId,
-} from '../core/equalizer'
+import { flatConfig, normalizeBand, outputGain, parseConfig, type EqConfig } from '../core/equalizer'
 
-const STORAGE_KEY = 'netease_player_equalizer'
-
-interface PersistedEq {
-  enabled: boolean
-  presetId: EqPresetId
-  gains: number[]
-}
-
-function loadEqState(): PersistedEq {
-  const flatGains = EQ_BANDS.map(() => 0)
+const STORAGE_KEY = 'netease_player_advanced_eq'
+function load(): EqConfig {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return { enabled: false, presetId: 'flat', gains: flatGains }
-    const parsed = JSON.parse(raw) as Partial<PersistedEq>
-    const gains = normalizeGains(parsed.gains)
-    const presetId = detectPresetId(gains)
-    return {
-      enabled: Boolean(parsed.enabled),
-      presetId,
-      gains,
+    const saved = localStorage.getItem(STORAGE_KEY)
+    if (saved) return parseConfig(saved)
+    const legacy = JSON.parse(localStorage.getItem('netease_player_equalizer') || 'null')
+    if (legacy?.gains?.length === 10) {
+      return { ...flatConfig(), enabled: legacy.enabled, bands: [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000].map((frequency, i) => normalizeBand({
+        enabled: true, frequency, gain: legacy.gains[i], type: i === 0 ? 'lowshelf' : i === 9 ? 'highshelf' : 'peaking', q: i === 0 || i === 9 ? 0.7 : 1.4,
+      })) }
     }
-  } catch {
-    return { enabled: false, presetId: 'flat', gains: flatGains }
-  }
+  } catch {}
+  return flatConfig()
+}
+interface EqStore {
+  config: EqConfig
+  past: EqConfig[]
+  future: EqConfig[]
+  apply: (config: EqConfig) => void
+  undo: () => void
+  redo: () => void
 }
 
-function saveEqState(next: PersistedEq) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
-  } catch {
-  }
-  setEqualizerParams(next.enabled, next.gains)
-  if (typeof window !== 'undefined') {
-    void window.electronAPI?.hifiSetEq?.(next.enabled, next.gains)
-  }
+function sync(config: EqConfig) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(config))
+  setEqualizerParams(config)
+  void window.electronAPI?.hifiSetEq?.(config.enabled, config.bands, outputGain(config))
 }
-
-interface EqualizerStore extends PersistedEq {
-  setEnabled: (enabled: boolean) => void
-  applyPreset: (id: Exclude<EqPresetId, 'custom'>) => void
-  setBandGain: (index: number, db: number) => void
-  resetEqualizer: () => void
-}
-
-const initial = loadEqState()
-setEqualizerParams(initial.enabled, initial.gains)
-
-export const useEqualizerStore = create<EqualizerStore>((set, get) => ({
-  ...initial,
-
-  setEnabled: (enabled) => {
-    const next = { enabled, presetId: get().presetId, gains: get().gains }
-    saveEqState(next)
-    set({ enabled })
+const initial = load()
+setEqualizerParams(initial)
+export const useEqualizerStore = create<EqStore>((set, get) => ({
+  config: initial, past: [], future: [],
+  apply: (config) => {
+    const current = get()
+    if (JSON.stringify(config) === JSON.stringify(current.config)) return
+    sync(config)
+    set({ config, past: [...current.past.slice(-99), current.config], future: [] })
   },
-
-  applyPreset: (id) => {
-    const preset = EQ_PRESETS.find((item) => item.id === id)
-    if (!preset) return
-    const gains = [...preset.gains]
-    const next: PersistedEq = {
-      enabled: id === 'flat' ? false : true,
-      presetId: id,
-      gains,
-    }
-    saveEqState(next)
-    set(next)
+  undo: () => {
+    const { past, config, future } = get()
+    const previous = past.at(-1)
+    if (!previous) return
+    sync(previous)
+    set({ config: previous, past: past.slice(0, -1), future: [config, ...future] })
   },
-
-  setBandGain: (index, db) => {
-    const cur = get().gains
-    if (index < 0 || index >= cur.length) return
-    const gains = cur.slice()
-    gains[index] = clampBandDb(db)
-    const presetId = detectPresetId(gains)
-    const enabled = presetId === 'flat' ? get().enabled : true
-    const next: PersistedEq = { enabled, presetId, gains }
-    saveEqState(next)
-    set(next)
-  },
-
-  resetEqualizer: () => {
-    const gains = EQ_BANDS.map(() => 0)
-    const next: PersistedEq = { enabled: false, presetId: 'flat', gains }
-    saveEqState(next)
-    set(next)
+  redo: () => {
+    const { past, config, future } = get()
+    const next = future[0]
+    if (!next) return
+    sync(next)
+    set({ config: next, past: [...past, config], future: future.slice(1) })
   },
 }))

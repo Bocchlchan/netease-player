@@ -22,3 +22,4 @@ export type ViewMode =
   | 'local'
   | 'cloud'
   | 'settings'
+  | 'tuning'

@@ -111,3 +111,7 @@ export const SongTable = lazy(() =>
 export const VinylCheckinModal = lazy(() =>
   import('./components/VinylCheckinModal').then((m) => ({ default: m.VinylCheckinModal })),
 )
+
+export const AdvancedTuning = lazy(() =>
+  import('./components/AdvancedTuning').then((m) => ({ default: m.AdvancedTuning })),
+)

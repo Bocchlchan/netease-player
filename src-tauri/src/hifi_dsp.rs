@@ -2,29 +2,29 @@ use rustfft::{num_complex::Complex, Fft, FftPlanner};
 use std::f64::consts::PI;
 use std::sync::Arc;
 
-pub const EQ_BAND_COUNT: usize = 10;
+pub const EQ_MAX_BANDS: usize = 32;
 pub const SPECTRUM_BARS: usize = 64;
 const FFT_SIZE: usize = 2048;
 
-#[derive(Clone, Copy, Debug)]
-enum FilterKind {
+#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FilterKind {
     LowShelf,
     Peaking,
     HighShelf,
+    LowPass,
+    HighPass,
 }
 
-const EQ_SPECS: [(f64, FilterKind, f64); EQ_BAND_COUNT] = [
-    (31.0, FilterKind::LowShelf, 0.7),
-    (62.0, FilterKind::Peaking, 1.4),
-    (125.0, FilterKind::Peaking, 1.4),
-    (250.0, FilterKind::Peaking, 1.4),
-    (500.0, FilterKind::Peaking, 1.4),
-    (1000.0, FilterKind::Peaking, 1.4),
-    (2000.0, FilterKind::Peaking, 1.4),
-    (4000.0, FilterKind::Peaking, 1.4),
-    (8000.0, FilterKind::Peaking, 1.4),
-    (16000.0, FilterKind::HighShelf, 0.7),
-];
+#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize)]
+pub struct EqBand {
+    pub enabled: bool,
+    #[serde(rename = "type")]
+    pub kind: FilterKind,
+    pub frequency: f64,
+    pub gain: f64,
+    pub q: f64,
+}
 
 #[derive(Clone, Copy, Debug)]
 struct BiquadF64 {
@@ -51,7 +51,7 @@ impl BiquadF64 {
     }
 
     fn design(kind: FilterKind, freq: f64, q: f64, db_gain: f64, sample_rate: f64) -> Self {
-        if db_gain.abs() < 1e-4 || sample_rate <= 0.0 || freq >= sample_rate * 0.49 {
+        if sample_rate <= 0.0 || freq >= sample_rate * 0.49 || (db_gain == 0.0 && !matches!(kind, FilterKind::LowPass | FilterKind::HighPass)) {
             return Self::identity();
         }
         let a = 10.0_f64.powf(db_gain / 40.0);
@@ -61,6 +61,8 @@ impl BiquadF64 {
         let alpha = sin_w0 / (2.0 * q);
 
         let (b0, b1, b2, a0, a1, a2) = match kind {
+            FilterKind::LowPass => ((1.0 - cos_w0) / 2.0, 1.0 - cos_w0, (1.0 - cos_w0) / 2.0, 1.0 + alpha, -2.0 * cos_w0, 1.0 - alpha),
+            FilterKind::HighPass => ((1.0 + cos_w0) / 2.0, -(1.0 + cos_w0), (1.0 + cos_w0) / 2.0, 1.0 + alpha, -2.0 * cos_w0, 1.0 - alpha),
             FilterKind::Peaking => (
                 1.0 + alpha * a,
                 -2.0 * cos_w0,
@@ -119,42 +121,24 @@ impl BiquadF64 {
     }
 }
 
-pub fn compute_preamp_gain(enabled: bool, gains: &[f64; EQ_BAND_COUNT]) -> f64 {
-    if !enabled {
-        return 1.0;
-    }
-    let max_boost = gains
-        .iter()
-        .copied()
-        .filter(|v| v.is_finite() && *v > 0.0)
-        .fold(0.0_f64, f64::max);
-    if max_boost <= 0.0 {
-        1.0
-    } else {
-        10.0_f64.powf((-max_boost * 0.7) / 20.0)
-    }
-}
-
-/// 64-bit double-precision 10-band parametric equalizer matching frontend `EQ_BANDS`.
-pub struct Peq10 {
+pub struct ParametricEq {
     enabled: bool,
-    gains: [f64; EQ_BAND_COUNT],
+    bands: Vec<EqBand>,
     sample_rate: f64,
     channels: usize,
     preamp: f64,
-    filters: Vec<[BiquadF64; EQ_BAND_COUNT]>,
+    filters: Vec<Vec<BiquadF64>>,
 }
 
-impl Peq10 {
+impl ParametricEq {
     pub fn new(sample_rate: f64, channels: usize) -> Self {
-        let ch = channels.max(1);
         Self {
             enabled: false,
-            gains: [0.0; EQ_BAND_COUNT],
+            bands: Vec::new(),
             sample_rate,
-            channels: ch,
+            channels: channels.max(1),
             preamp: 1.0,
-            filters: vec![[BiquadF64::identity(); EQ_BAND_COUNT]; ch],
+            filters: vec![Vec::new(); channels.max(1)],
         }
     }
 
@@ -165,38 +149,29 @@ impl Peq10 {
         }
         self.sample_rate = sample_rate;
         self.channels = ch;
-        self.filters = vec![[BiquadF64::identity(); EQ_BAND_COUNT]; ch];
         self.rebuild();
     }
 
-    pub fn set_params(&mut self, enabled: bool, gains: [f64; EQ_BAND_COUNT]) {
+    pub fn set_params(&mut self, enabled: bool, bands: &[EqBand], gain: f64) {
+        if enabled != self.enabled { self.reset(); }
         self.enabled = enabled;
-        self.gains = gains.map(|g| {
-            if g.is_finite() {
-                g.clamp(-12.0, 12.0)
-            } else {
-                0.0
-            }
-        });
+        self.preamp = 10.0_f64.powf(gain.clamp(-146.0, 0.0) / 20.0);
+        if self.bands == bands {
+            return;
+        }
+        self.bands = bands.iter().take(EQ_MAX_BANDS).copied().collect();
         self.rebuild();
     }
 
     fn rebuild(&mut self) {
-        self.preamp = compute_preamp_gain(self.enabled, &self.gains);
-        for ch_filters in &mut self.filters {
-            for (idx, (freq, kind, q)) in EQ_SPECS.iter().enumerate() {
-                let z1 = ch_filters[idx].z1;
-                let z2 = ch_filters[idx].z2;
-                let mut next = if self.enabled {
-                    BiquadF64::design(*kind, *freq, *q, self.gains[idx], self.sample_rate)
-                } else {
-                    BiquadF64::identity()
-                };
-                next.z1 = z1;
-                next.z2 = z2;
-                ch_filters[idx] = next;
+        let filters: Vec<_> = self.bands.iter().map(|band| {
+            if band.enabled {
+                BiquadF64::design(band.kind, band.frequency.clamp(20.0, 20000.0), band.q.clamp(0.1, 10.0), band.gain.clamp(-18.0, 12.0), self.sample_rate)
+            } else {
+                BiquadF64::identity()
             }
-        }
+        }).collect();
+        self.filters = vec![filters; self.channels];
     }
 
     pub fn reset(&mut self) {
@@ -813,27 +788,29 @@ mod tests {
     use super::*;
 
     #[test]
-    fn peq_flat_is_bit_exact_identity_and_boost_raises_target_band() {
-        let mut peq = Peq10::new(48000.0, 2);
-        peq.set_params(true, [0.0; EQ_BAND_COUNT]);
-        let y = peq.process_sample(0, 0.3141592653589793);
-        assert!((y - 0.3141592653589793).abs() < 1e-12);
-
-        let mut boosted = [0.0; EQ_BAND_COUNT];
-        boosted[5] = 6.0; // 1 kHz
-        let preamp = compute_preamp_gain(true, &boosted);
-        assert!(preamp < 1.0);
-        peq.set_params(true, boosted);
-        let mut peak = 0.0_f64;
-        for n in 0..2048 {
-            let x = (2.0 * PI * 1000.0 * n as f64 / 48000.0).sin() * 0.25;
-            let out = peq.process_sample(0, x);
-            if n > 512 {
-                peak = peak.max(out.abs());
+    fn parametric_eq_bypass_and_filter_types() {
+        let mut peq = ParametricEq::new(48000.0, 2);
+        let mut band = EqBand { enabled: true, kind: FilterKind::Peaking, frequency: 1000.0, gain: 6.0, q: 1.4 };
+        peq.set_params(false, &[band], -2.0);
+        assert_eq!(peq.process_sample(0, 0.25), 0.25);
+        for (kind, frequency, expected) in [
+            (FilterKind::Peaking, 1000.0, 1.99),
+            (FilterKind::LowPass, 10000.0, 0.05),
+            (FilterKind::HighPass, 100.0, 0.01),
+            (FilterKind::LowShelf, 100.0, 2.0),
+            (FilterKind::HighShelf, 10000.0, 2.0),
+        ] {
+            band.kind = kind;
+            peq.set_params(true, &[band], 0.0);
+            peq.reset();
+            let mut peak = 0.0_f64;
+            for n in 0..12000 {
+                let input = (2.0 * PI * frequency * n as f64 / 48000.0).sin() * 0.25;
+                let out = peq.process_sample(0, input);
+                if n > 1000 { peak = peak.max(out.abs()); }
             }
+            assert!((peak / 0.25 - expected).abs() < 0.12, "{kind:?}: {peak}");
         }
-        // +6 dB boost with -4.2 dB preamp yields ~+1.8 dB net gain (> 1.0).
-        assert!(peak > 0.25 * 1.15);
     }
 
     #[test]
