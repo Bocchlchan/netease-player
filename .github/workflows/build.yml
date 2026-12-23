@@ -184,16 +184,9 @@ jobs:
               'any(.assets[]; .name == $name and .state == "uploaded")' <<< "$release" > /dev/null; then
               gh release upload "$RELEASE_TAG" "${installer[@]}"
             fi
-            body=$(jq -r '.body // ""' <<< "$release")
-            if [[ "$body" != *'<!-- release-sync:windows:start -->'* ]]; then
-              {
-                printf '%s' "$body" | sed '/<!-- windows-download:start -->/,/<!-- windows-download:end -->/d'
-                printf '\n\n<!-- release-sync:windows:start -->\n### Windows · 同步日志\n\n'
-                printf -- '- 来源：`%s` · [%s](%s/%s/actions/runs/%s)\n' \
-                  "$GITHUB_REF_NAME" 'GitHub Actions' "$GITHUB_SERVER_URL" "$GH_REPO" "$GITHUB_RUN_ID"
-                printf '<!-- release-sync:windows:end -->\n'
-              } | gh release edit "$RELEASE_TAG" --notes-file -
-            fi
+            jq -r '.body // ""' <<< "$release" |
+              sed '/<!-- windows-download:start -->/,/<!-- windows-download:end -->/d' |
+              gh release edit "$RELEASE_TAG" --notes-file -
           elif release=$(gh release view "$RELEASE_TAG" --json isDraft,isPrerelease,assets 2>/dev/null); then
             jq -e --arg name "${installer[0]##*/}" '
               .isDraft == false and .isPrerelease == false and
@@ -201,7 +194,7 @@ jobs:
             ' <<< "$release" > /dev/null
           else
             gh release create "$RELEASE_TAG" "${installer[@]}" --verify-tag \
-              --title "cTunes $RELEASE_TAG" --generate-notes --latest=false
+              --title "cTunes $RELEASE_TAG" --notes "" --latest=false
           fi
 
           latest=$(gh release view --json tagName --jq .tagName 2>/dev/null || true)
