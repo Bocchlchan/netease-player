@@ -30,6 +30,7 @@ import {
 import { SegmentedTabs } from '../components/SegmentedTabs'
 import { FontSettings } from '../components/FontSettings'
 import { EqualizerSettings } from '../components/EqualizerSettings'
+import { GlobalHotkeySettings } from '../components/GlobalHotkeySettings'
 import { useAppearanceStore } from '../store/appearanceStore'
 import { useAnimatedPresence } from '../hooks/useAnimatedPresence'
 import { nativeAudioName } from '../core/platform'
@@ -494,6 +495,7 @@ export function SettingsView({
   const autoTranslateLyricEnabled = usePlayerStore((s) => s.autoTranslateLyricEnabled)
   const autoUncensorLyricEnabled = usePlayerStore((s) => s.autoUncensorLyricEnabled)
   const traditionalLyrics = usePlayerStore((s) => s.traditionalLyrics)
+  const autoCheckinEnabled = usePlayerStore((s) => s.autoCheckinEnabled)
   const {
     setQuality,
     setDownloadQuality,
@@ -513,6 +515,7 @@ export function SettingsView({
     setAutoTranslateLyricEnabled,
     setAutoUncensorLyricEnabled,
     setTraditionalLyrics,
+    setAutoCheckinEnabled,
   } = usePlayerStore.getState()
 
   const onSelectDownloadQuality = (quality: AudioQualityLevel, label: string) => {
@@ -572,6 +575,11 @@ export function SettingsView({
     const next = !traditionalLyrics
     setTraditionalLyrics(next)
     showToastMessage(next ? '已开启歌词简体转繁体' : '已关闭歌词简体转繁体')
+  }
+  const onToggleAutoCheckin = () => {
+    const next = !autoCheckinEnabled
+    setAutoCheckinEnabled(next)
+    showToastMessage(next ? '已开启每日自动签到' : '已关闭每日自动签到')
   }
 
   const ambientIntensity = useAppearanceStore((s) => s.ambientIntensity)
@@ -890,9 +898,7 @@ export function SettingsView({
     { id: 'lyrics', label: '歌词', icon: <AlignLeft className="w-4 h-4" /> },
     { id: 'playback', label: '播放与音频', icon: <PlayCircle className="w-4 h-4" /> },
     { id: 'downloads', label: '下载与缓存', icon: <Download className="w-4 h-4" /> },
-    ...(hasDesktopBridge
-      ? [{ id: 'general' as const, label: '通用', icon: <SlidersHorizontal className="w-4 h-4" /> }]
-      : []),
+    { id: 'general', label: '通用', icon: <SlidersHorizontal className="w-4 h-4" /> },
     { id: 'about', label: '关于', icon: <Info className="w-4 h-4" /> },
   ]
 
@@ -1857,40 +1863,54 @@ export function SettingsView({
             </div>
           )}
 
-          {section === 'general' && desktopConfig && (
+          {section === 'general' && (
             <div className="space-y-6">
               <SettingGroup label="账号">
                 <SettingRow
-                  title="导出登录 Cookie"
-                  description="用于网页版登录，请勿泄露给他人"
+                  title="自动签到"
+                  description="登录后每天自动完成每日签到与黑胶乐签"
                   control={
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void (async () => {
-                          try {
-                            if (!window.electronAPI?.exportCookie) {
-                              showToastMessage('当前版本不支持导出 Cookie，请重启客户端')
-                              return
-                            }
-                            const cookie = await window.electronAPI.exportCookie()
-                            await navigator.clipboard.writeText(cookie)
-                            showToastMessage('已复制登录 Cookie，请勿泄露给他人')
-                          } catch (err) {
-                            showToastMessage(err instanceof Error ? err.message : String(err || '导出失败'))
-                          }
-                        })()
-                      }}
-                      className="h-8 px-3 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-medium text-[var(--am-text-primary)] inline-flex items-center gap-1.5 am-press cursor-pointer"
-                    >
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>复制 Cookie</span>
-                    </button>
+                    <Switch
+                      checked={autoCheckinEnabled}
+                      label="自动签到"
+                      onToggle={onToggleAutoCheckin}
+                    />
                   }
                 />
+                {hasDesktopBridge && desktopConfig && (
+                  <SettingRow
+                    title="导出登录 Cookie"
+                    description="用于网页版登录，请勿泄露给他人"
+                    control={
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void (async () => {
+                            try {
+                              if (!window.electronAPI?.exportCookie) {
+                                showToastMessage('当前版本不支持导出 Cookie，请重启客户端')
+                                return
+                              }
+                              const cookie = await window.electronAPI.exportCookie()
+                              await navigator.clipboard.writeText(cookie)
+                              showToastMessage('已复制登录 Cookie，请勿泄露给他人')
+                            } catch (err) {
+                              showToastMessage(err instanceof Error ? err.message : String(err || '导出失败'))
+                            }
+                          })()
+                        }}
+                        className="h-8 px-3 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-medium text-[var(--am-text-primary)] inline-flex items-center gap-1.5 am-press cursor-pointer"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>复制 Cookie</span>
+                      </button>
+                    }
+                  />
+                )}
               </SettingGroup>
 
-              <SettingGroup label="窗口与启动">
+              {hasDesktopBridge && desktopConfig && (
+                <SettingGroup label="窗口与启动">
                 <SettingRow
                   title="关闭主窗口时"
                   description="隐藏到菜单栏或直接退出"
@@ -1928,6 +1948,9 @@ export function SettingsView({
                   }
                 />
               </SettingGroup>
+              )}
+
+              {hasDesktopBridge && <GlobalHotkeySettings />}
             </div>
           )}
 

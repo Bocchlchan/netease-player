@@ -673,7 +673,12 @@ test('双人房按远端曲序补齐缺失歌曲，忽略过期指令且不重�
   window.electronAPI.neteasePost = (path) => {
     if (!path.endsWith('/v3/song/detail')) return mockPost(path)
     fetches++
-    return { songs: [{ id: 6, name: 'Six' }, { id: 5, name: 'Five' }] }
+    return {
+      songs: [
+        { id: 6, name: 'Six', al: { id: 60, name: 'Six', picUrl: 'https://example.invalid/6.jpg' } },
+        { id: 5, name: 'Five', al: { id: 50, name: 'Five', picUrl: 'https://example.invalid/5.jpg' } },
+      ],
+    }
   }
   window.electronAPI.neteaseEapiPost = (_host, path) => {
     if (path.endsWith('/report')) reports.push(path)
@@ -755,4 +760,68 @@ test('双人房的手动跳转只上报最后位置，远端校准不会回传',
   for (const timer of timers.values()) timer()
   await Promise.resolve()
   assert.deepEqual(reports.map(({ commandType, progress }) => [commandType, progress]), [['PROGRESS', 34500]])
+})
+
+test('播放搜索联想等缺封面歌曲时异步补全封面与时长，切歌后忽略迟到详情', async () => {
+  const suggestSong = {
+    id: 101,
+    name: '十年',
+    artists: [{ id: 1, name: '陈奕迅' }],
+    album: { id: 10, name: '黑白灰' },
+  }
+  const secondSong = {
+    id: 102,
+    name: '浮夸',
+    al: { id: 11, name: 'U-87', picUrl: 'https://p2.music.126.net/fukua.jpg' },
+  }
+  const detailCalls = []
+  window.electronAPI.neteasePost = (path) => {
+    if (!path.endsWith('/v3/song/detail')) return mockPost(path)
+    const pending = Promise.withResolvers()
+    detailCalls.push(pending)
+    return pending.promise
+  }
+
+  await player.getState().playSong(suggestSong, [suggestSong])
+  assert.equal(player.getState().audioUrl, 'https://example.invalid/a')
+  assert.equal(player.getState().currentSong.al?.picUrl, undefined)
+  assert.equal(detailCalls.length, 1)
+
+  // Simulate playback already recorded into recent history before metadata resolves.
+  player.getState().markPlayed()
+
+  detailCalls[0].resolve({
+    songs: [{
+      id: 101,
+      name: '十年',
+      ar: [{ id: 1, name: '陈奕迅' }],
+      al: { id: 10, name: '黑白灰', picUrl: 'https://p2.music.126.net/ten-years.jpg' },
+      dt: 205000,
+    }],
+  })
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  await new Promise((resolve) => setTimeout(resolve, 0))
+
+  const after = player.getState()
+  assert.equal(after.currentSong.al?.picUrl, 'https://p2.music.126.net/ten-years.jpg')
+  assert.equal(after.currentSong.album?.picUrl, 'https://p2.music.126.net/ten-years.jpg')
+  assert.equal(after.queue[after.currentIndex].al?.picUrl, 'https://p2.music.126.net/ten-years.jpg')
+  assert.equal(after.duration, 205)
+  assert.equal(after.recentHistory[0].song.al?.picUrl, 'https://p2.music.126.net/ten-years.jpg')
+
+  // Switching tracks before detail finishes ignores the stale metadata.
+  const staleSong = { id: 103, name: '明年今日', album: { id: 12, name: 'The Line-Up' } }
+  await player.getState().playSong(staleSong, [staleSong])
+  assert.equal(detailCalls.length, 2)
+  await player.getState().playSong(secondSong, [secondSong])
+  detailCalls[1].resolve({
+    songs: [{
+      id: 103,
+      name: '明年今日',
+      al: { id: 12, name: 'The Line-Up', picUrl: 'https://p2.music.126.net/late.jpg' },
+    }],
+  })
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(player.getState().currentSong.id, 102)
+  assert.equal(player.getState().currentSong.al?.picUrl, 'https://p2.music.126.net/fukua.jpg')
 })

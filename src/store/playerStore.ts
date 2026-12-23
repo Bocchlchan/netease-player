@@ -12,11 +12,11 @@ import { createLyricSession } from './player/lyrics'
 import {
   clearLastSession, loadLastPlaying, loadLastPosition, loadLastSession, loadPreferences,
   loadRecentHistory, prependRecentSong, saveLastPlaying, saveLastPosition, saveLastSession,
-  saveLyricScrapeSources, savePreference,
+  saveLyricScrapeSources, savePreference, updateRecentSongMetadata,
 } from './player/persistence'
 import { resolveThemeAttr, resolveThemePolarity } from '../core/themes'
 import { canAutoMix, createQueueActions, queuePosition } from './player/queue'
-import { availableLevels, resolveSongPayload, streamState } from './player/tracks'
+import { availableLevels, hydrateSongMetadata, resolveSongPayload, streamState } from './player/tracks'
 import type { PlayerState, PreparedSongPayload, ResolvedTheme, StartupPlayMode, ThemeMode } from './player/types'
 
 export type { PreparedSongPayload, ResolvedTheme, StartupPlayMode, ThemeMode } from './player/types'
@@ -51,6 +51,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
   const preferences = loadPreferences()
   const lyrics = createLyricSession(set, get)
   let trackRequest = 0
+  let coverRequest = 0
   let playWhenReady = false
 
   function updateCoverTheme(song: Song) {
@@ -59,6 +60,35 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       if (get().currentSong !== song || !get().adaptiveThemeEnabled) return
       applyAdaptiveTheme(theme, get().resolvedTheme)
       set({ theme })
+    })
+  }
+
+  function hydrateMissingCover(song: Song, request: number) {
+    if (!song.id || song.id <= 0 || getSongCover(song)) return
+    void hydrateSongMetadata(song).then((hydrated) => {
+      if (!hydrated || request !== coverRequest) return
+      const state = get()
+      if (!state.currentSong || state.currentSong.id !== song.id || getSongCover(state.currentSong)) return
+      const queue = state.queue.map((item, idx) =>
+        idx === state.currentIndex && item.id === song.id ? hydrated : item,
+      )
+      const nextDuration =
+        state.duration <= 0 && (hydrated.dt ?? hydrated.duration ?? 0) > 0
+          ? (hydrated.dt ?? hydrated.duration ?? 0) / 1000
+          : state.duration
+      const recentHistory = updateRecentSongMetadata(
+        state.recentHistory,
+        hydrated,
+        state.historyUserId,
+      )
+      set({
+        currentSong: hydrated,
+        queue,
+        duration: nextDuration,
+        recentHistory,
+      })
+      saveLastSession(hydrated, queue, state.currentIndex)
+      updateCoverTheme(hydrated)
     })
   }
 
@@ -158,6 +188,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       saveLastSession(song, queue, index)
       saveLastPosition(song.id, initialTime ?? 0)
       const request = ++trackRequest
+      const coverId = ++coverRequest
       set({
         queue,
         currentIndex: index,
@@ -182,6 +213,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         duration: (song.dt ?? song.duration ?? 0) > 0 ? (song.dt ?? song.duration ?? 0) / 1000 : 0,
       })
       updateCoverTheme(song)
+      hydrateMissingCover(song, coverId)
 
       const maxSkips = Math.min(queue.length, 8)
       const canAutoSkip = autoAdvance && queue.length > 1 && consecutiveErrors + 1 < maxSkips
@@ -243,6 +275,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         publishTime: Number.isFinite(publishTime) ? publishTime : undefined,
       }
       trackRequest += 1
+      coverRequest += 1
       metadataRequest++
       applyResolvedTheme(get().themeMode, get().resolvedTheme, DEFAULT_THEME)
       set({
@@ -276,6 +309,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
 
     clearQueue: () => {
       trackRequest += 1
+      coverRequest += 1
       metadataRequest++
       clearLastSession()
       set({
@@ -519,6 +553,10 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       savePreference('traditionalLyrics', enabled)
       set({ traditionalLyrics: enabled })
     },
+    setAutoCheckinEnabled: (enabled) => {
+      savePreference('autoCheckinEnabled', enabled)
+      set({ autoCheckinEnabled: enabled })
+    },
 
     adjustLyricOffset: (deltaSec) => {
       set((s) => {
@@ -553,6 +591,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         : state.queue.findIndex((item, i) => i !== state.currentIndex && item === prepared.song)
       if (idx < 0) return
       trackRequest += 1
+      const coverId = ++coverRequest
       saveLastSession(prepared.song, state.queue, idx)
       saveLastPosition(prepared.song.id, currentTime)
       set({
@@ -569,6 +608,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       loadDetails(prepared)
       get().markPlayed()
       updateCoverTheme(prepared.song)
+      hydrateMissingCover(prepared.song, coverId)
     },
 
     seekTo: (time) => {

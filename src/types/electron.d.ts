@@ -200,6 +200,7 @@ declare global {
           kugou?: boolean
           kuwo?: boolean
           lrclib?: boolean
+          youtube?: boolean
         }
       }) => Promise<{ ok: boolean; candidates: ExternalLyricCandidatePayload[] }>
       translateLyricsBing?: (params: {
@@ -219,6 +220,8 @@ declare global {
         eqEnabled: boolean
         eqGains: number[]
         loudnessNormalize: boolean
+        fxMode?: 'off' | 'slowed_reverb' | 'nightcore'
+        fxReverb?: boolean
       }) => Promise<void>
       hifiPreload?: (request: {
         forTrackId: string
@@ -234,6 +237,9 @@ declare global {
       hifiSetVolume?: (volume: number) => Promise<void>
       hifiSetEq?: (enabled: boolean, gains: number[]) => Promise<void>
       hifiSetLoudnessNormalize?: (enabled: boolean) => Promise<void>
+      hifiSetFx?: (mode: 'off' | 'slowed_reverb' | 'nightcore', reverb?: boolean) => Promise<void>
+      getHotkeys?: () => Promise<import('../api/types').HotkeyStatus>
+      setHotkeys?: (config: import('../api/types').HotkeyConfig) => Promise<import('../api/types').HotkeyStatus>
       onHifiState?: (cb: (status: HifiStatus) => void) => () => void
       onHifiSpectrum?: (cb: (payload: HifiSpectrumPayload) => void) => () => void
       onHifiEnded?: (cb: (payload: { trackId: string }) => void) => () => void

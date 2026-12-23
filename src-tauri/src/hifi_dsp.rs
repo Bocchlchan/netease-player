@@ -457,6 +457,333 @@ impl SpectrumAnalyzer {
     }
 }
 
+/// Real-time creative playback effects (varispeed pitch+tempo shift & stereo reverb).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum AudioFxMode {
+    #[default]
+    Off,
+    SlowedReverb,
+    Nightcore,
+}
+
+impl AudioFxMode {
+    pub fn parse(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "slowed_reverb" | "slowed-reverb" | "slowed" => Self::SlowedReverb,
+            "nightcore" => Self::Nightcore,
+            _ => Self::Off,
+        }
+    }
+
+    pub fn is_active(self) -> bool {
+        self != Self::Off
+    }
+
+    pub fn rate(self) -> f64 {
+        match self {
+            Self::Off => 1.0,
+            Self::SlowedReverb => 0.85,
+            Self::Nightcore => 1.22,
+        }
+    }
+}
+
+#[derive(Clone)]
+struct DampedComb {
+    buf: Vec<f64>,
+    idx: usize,
+    filter_store: f64,
+    feedback: f64,
+    damp1: f64,
+    damp2: f64,
+}
+
+impl DampedComb {
+    fn new(len: usize, feedback: f64, damp: f64) -> Self {
+        Self {
+            buf: vec![0.0; len.max(1)],
+            idx: 0,
+            filter_store: 0.0,
+            feedback,
+            damp1: damp,
+            damp2: 1.0 - damp,
+        }
+    }
+
+    #[inline]
+    fn process(&mut self, input: f64) -> f64 {
+        let out = self.buf[self.idx];
+        self.filter_store = out * self.damp2 + self.filter_store * self.damp1;
+        self.buf[self.idx] = input + self.filter_store * self.feedback;
+        self.idx += 1;
+        if self.idx >= self.buf.len() {
+            self.idx = 0;
+        }
+        out
+    }
+
+    fn reset(&mut self) {
+        self.buf.fill(0.0);
+        self.idx = 0;
+        self.filter_store = 0.0;
+    }
+}
+
+#[derive(Clone)]
+struct AllpassFilter {
+    buf: Vec<f64>,
+    idx: usize,
+    feedback: f64,
+}
+
+impl AllpassFilter {
+    fn new(len: usize, feedback: f64) -> Self {
+        Self {
+            buf: vec![0.0; len.max(1)],
+            idx: 0,
+            feedback,
+        }
+    }
+
+    #[inline]
+    fn process(&mut self, input: f64) -> f64 {
+        let buf_out = self.buf[self.idx];
+        let out = -input + buf_out;
+        self.buf[self.idx] = input + buf_out * self.feedback;
+        self.idx += 1;
+        if self.idx >= self.buf.len() {
+            self.idx = 0;
+        }
+        out
+    }
+
+    fn reset(&mut self) {
+        self.buf.fill(0.0);
+        self.idx = 0;
+    }
+}
+
+/// Lush Freeverb-style stereo Schroeder reverb scaled to any output sample rate.
+struct StereoReverb {
+    sample_rate: f64,
+    combs_l: [DampedComb; 4],
+    combs_r: [DampedComb; 4],
+    allpass_l: [AllpassFilter; 2],
+    allpass_r: [AllpassFilter; 2],
+}
+
+impl StereoReverb {
+    fn new(sample_rate: f64) -> Self {
+        let sr = sample_rate.max(8000.0);
+        let scale = sr / 44100.0;
+        let scaled = |base: usize, spread: usize| -> usize {
+            (((base + spread) as f64) * scale).round().max(1.0) as usize
+        };
+        let comb_bases = [1116usize, 1188, 1277, 1356];
+        let ap_bases = [556usize, 441];
+        Self {
+            sample_rate: sr,
+            combs_l: [
+                DampedComb::new(scaled(comb_bases[0], 0), 0.84, 0.28),
+                DampedComb::new(scaled(comb_bases[1], 0), 0.84, 0.28),
+                DampedComb::new(scaled(comb_bases[2], 0), 0.84, 0.28),
+                DampedComb::new(scaled(comb_bases[3], 0), 0.84, 0.28),
+            ],
+            combs_r: [
+                DampedComb::new(scaled(comb_bases[0], 23), 0.84, 0.28),
+                DampedComb::new(scaled(comb_bases[1], 23), 0.84, 0.28),
+                DampedComb::new(scaled(comb_bases[2], 23), 0.84, 0.28),
+                DampedComb::new(scaled(comb_bases[3], 23), 0.84, 0.28),
+            ],
+            allpass_l: [
+                AllpassFilter::new(scaled(ap_bases[0], 0), 0.5),
+                AllpassFilter::new(scaled(ap_bases[1], 0), 0.5),
+            ],
+            allpass_r: [
+                AllpassFilter::new(scaled(ap_bases[0], 23), 0.5),
+                AllpassFilter::new(scaled(ap_bases[1], 23), 0.5),
+            ],
+        }
+    }
+
+    fn reconfigure(&mut self, sample_rate: f64) {
+        if (self.sample_rate - sample_rate).abs() < 1.0 {
+            return;
+        }
+        *self = Self::new(sample_rate);
+    }
+
+    fn reset(&mut self) {
+        for c in &mut self.combs_l {
+            c.reset();
+        }
+        for c in &mut self.combs_r {
+            c.reset();
+        }
+        for a in &mut self.allpass_l {
+            a.reset();
+        }
+        for a in &mut self.allpass_r {
+            a.reset();
+        }
+    }
+
+    #[inline]
+    fn process_stereo(&mut self, frame: [f64; 2]) -> [f64; 2] {
+        let mono_in = (frame[0] + frame[1]) * 0.22;
+        let mut out_l = 0.0;
+        let mut out_r = 0.0;
+        for c in &mut self.combs_l {
+            out_l += c.process(mono_in);
+        }
+        for c in &mut self.combs_r {
+            out_r += c.process(mono_in);
+        }
+        for a in &mut self.allpass_l {
+            out_l = a.process(out_l);
+        }
+        for a in &mut self.allpass_r {
+            out_r = a.process(out_r);
+        }
+        let dry = 0.84;
+        let wet = 0.32;
+        let soft = |v: f64| -> f64 {
+            let a = v.abs();
+            if a <= 0.94 {
+                v
+            } else {
+                v.signum() * (0.94 + 0.06 * ((a - 0.94) / 0.06).tanh())
+            }
+        };
+        [
+            soft(frame[0] * dry + out_l * wet),
+            soft(frame[1] * dry + out_r * wet),
+        ]
+    }
+}
+
+#[inline]
+fn catmull_rom(y0: f64, y1: f64, y2: f64, y3: f64, t: f64) -> f64 {
+    let t2 = t * t;
+    let t3 = t2 * t;
+    0.5 * ((2.0 * y1)
+        + (-y0 + y2) * t
+        + (2.0 * y0 - 5.0 * y1 + 4.0 * y2 - y3) * t2
+        + (-y0 + 3.0 * y1 - 3.0 * y2 + y3) * t3)
+}
+
+/// Real-time 4-point Catmull-Rom varispeed resampler + stereo reverb processor.
+pub struct FxProcessor {
+    mode: AudioFxMode,
+    reverb_enabled: bool,
+    hist: [[f64; 2]; 4],
+    primed: bool,
+    phase: f64,
+    reverb: StereoReverb,
+    channels: usize,
+}
+
+impl FxProcessor {
+    pub fn new(sample_rate: f64, channels: usize) -> Self {
+        Self {
+            mode: AudioFxMode::Off,
+            reverb_enabled: false,
+            hist: [[0.0; 2]; 4],
+            primed: false,
+            phase: 0.0,
+            reverb: StereoReverb::new(sample_rate),
+            channels: channels.clamp(1, 2),
+        }
+    }
+
+    pub fn reconfigure(&mut self, sample_rate: f64, channels: usize) {
+        self.channels = channels.clamp(1, 2);
+        self.reverb.reconfigure(sample_rate);
+    }
+
+    pub fn set_params(&mut self, next: AudioFxMode, reverb_enabled: bool) {
+        if self.mode == next && self.reverb_enabled == reverb_enabled {
+            return;
+        }
+        let was_reverb = self.reverb_enabled;
+        self.mode = next;
+        self.reverb_enabled = reverb_enabled;
+        if next == AudioFxMode::Off {
+            self.primed = false;
+            self.phase = 0.0;
+        }
+        if !was_reverb && reverb_enabled {
+            self.reverb.reset();
+        }
+    }
+
+    pub fn reset(&mut self) {
+        self.hist = [[0.0; 2]; 4];
+        self.primed = false;
+        self.phase = 0.0;
+        self.reverb.reset();
+    }
+
+    /// Generates the next stereo frame using `pull` whenever more source frames are needed.
+    pub fn next_frame<F>(&mut self, mut pull: F) -> Option<[f64; 2]>
+    where
+        F: FnMut() -> Option<[f64; 2]>,
+    {
+        if self.mode == AudioFxMode::Off {
+            let dry = pull()?;
+            return Some(if self.reverb_enabled {
+                self.reverb.process_stereo(dry)
+            } else {
+                dry
+            });
+        }
+        if !self.primed {
+            let first = pull()?;
+            let second = pull().unwrap_or(first);
+            let third = pull().unwrap_or(second);
+            let fourth = pull().unwrap_or(third);
+            self.hist = [first, second, third, fourth];
+            self.primed = true;
+            self.phase = 0.0;
+        } else {
+            while self.phase >= 1.0 {
+                let next = pull()?;
+                self.hist[0] = self.hist[1];
+                self.hist[1] = self.hist[2];
+                self.hist[2] = self.hist[3];
+                self.hist[3] = next;
+                self.phase -= 1.0;
+            }
+        }
+        let t = self.phase;
+        let out_l = catmull_rom(
+            self.hist[0][0],
+            self.hist[1][0],
+            self.hist[2][0],
+            self.hist[3][0],
+            t,
+        );
+        let out_r = if self.channels > 1 {
+            catmull_rom(
+                self.hist[0][1],
+                self.hist[1][1],
+                self.hist[2][1],
+                self.hist[3][1],
+                t,
+            )
+        } else {
+            out_l
+        };
+        self.phase += self.mode.rate();
+        let dry = [out_l, out_r];
+        if self.reverb_enabled {
+            Some(self.reverb.process_stereo(dry))
+        } else {
+            Some(dry)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -511,5 +838,87 @@ mod tests {
         let max_low = snap.bars[..20].iter().copied().fold(0.0_f32, f32::max);
         let max_high = snap.bars[48..].iter().copied().fold(0.0_f32, f32::max);
         assert!(max_low > max_high);
+    }
+
+    #[test]
+    fn fx_modes_resampler_and_reverb_behave_accurately() {
+        assert_eq!(AudioFxMode::parse("slowed_reverb"), AudioFxMode::SlowedReverb);
+        assert_eq!(AudioFxMode::parse("nightcore"), AudioFxMode::Nightcore);
+        assert_eq!(AudioFxMode::parse("anything"), AudioFxMode::Off);
+        assert!((AudioFxMode::SlowedReverb.rate() - 0.85).abs() < 1e-9);
+        assert!((AudioFxMode::Nightcore.rate() - 1.22).abs() < 1e-9);
+
+        let mut fx_slow = FxProcessor::new(48000.0, 2);
+        fx_slow.set_params(AudioFxMode::SlowedReverb, true);
+        let mut consumed = 0usize;
+        let mut energy_tail = 0.0_f64;
+        for out_i in 0..12000 {
+            let frame = fx_slow.next_frame(|| {
+                consumed += 1;
+                Some(if consumed <= 128 {
+                    let s = (2.0 * PI * 440.0 * consumed as f64 / 48000.0).sin() * 0.7;
+                    [s, s]
+                } else {
+                    [0.0, 0.0]
+                })
+            });
+            if out_i > 2000 {
+                if let Some([l, r]) = frame {
+                    energy_tail += l.abs() + r.abs();
+                }
+            }
+        }
+        // Slowed consumes ~0.85 * 12000 ~= 10200 frames and produces a lush reverb tail.
+        assert!(consumed > 10000 && consumed < 10400, "consumed={consumed}");
+        assert!(energy_tail > 2.0, "energy_tail={energy_tail}");
+
+        // Independent reverb works at normal 1.0x speed too.
+        let mut fx_orig_rev = FxProcessor::new(48000.0, 2);
+        fx_orig_rev.set_params(AudioFxMode::Off, true);
+        let mut orig_consumed = 0usize;
+        let mut orig_tail = 0.0_f64;
+        for out_i in 0..6000 {
+            let frame = fx_orig_rev.next_frame(|| {
+                orig_consumed += 1;
+                Some(if orig_consumed <= 128 { [0.6, 0.6] } else { [0.0, 0.0] })
+            });
+            if out_i > 2000 {
+                if let Some([l, r]) = frame {
+                    orig_tail += l.abs() + r.abs();
+                }
+            }
+        }
+        assert_eq!(orig_consumed, 6000);
+        assert!(orig_tail > 1.0, "orig_tail={orig_tail}");
+
+        let mut fx_nc = FxProcessor::new(48000.0, 2);
+        fx_nc.set_params(AudioFxMode::Nightcore, false);
+        let mut nc_consumed = 0usize;
+        for _ in 0..1000 {
+            let _ = fx_nc.next_frame(|| {
+                nc_consumed += 1;
+                Some([0.2, -0.2])
+            });
+        }
+        // Nightcore consumes ~1.22 * 1000 ~= 1220 frames.
+        assert!(nc_consumed > 1200 && nc_consumed < 1250, "nc_consumed={nc_consumed}");
+
+        // Slowed without reverb has zero lingering tail after the burst finishes.
+        let mut fx_slow_dry = FxProcessor::new(48000.0, 2);
+        fx_slow_dry.set_params(AudioFxMode::SlowedReverb, false);
+        let mut dry_consumed = 0usize;
+        let mut dry_tail = 0.0_f64;
+        for out_i in 0..6000 {
+            let frame = fx_slow_dry.next_frame(|| {
+                dry_consumed += 1;
+                Some(if dry_consumed <= 128 { [0.6, 0.6] } else { [0.0, 0.0] })
+            });
+            if out_i > 2000 {
+                if let Some([l, r]) = frame {
+                    dry_tail += l.abs() + r.abs();
+                }
+            }
+        }
+        assert_eq!(dry_tail, 0.0);
     }
 }

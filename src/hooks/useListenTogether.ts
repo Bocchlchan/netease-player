@@ -30,6 +30,8 @@ import {
   type Song,
   type UserProfile,
 } from '../api/netease'
+import { getAudioFxOption } from '../core/audioFx'
+import { useAudioFxStore } from '../store/audioFxStore'
 import { createLegacyRoomSync } from '../store/legacyRoomSync'
 import { useListenTogetherStore } from '../store/listenTogetherStore'
 import { usePlayerStore } from '../store/playerStore'
@@ -767,6 +769,20 @@ export function useListenTogether(
     if (!inRoom || !roomId || roomMode !== 'multi') return
     void triggerSingleMultiHeartbeat(roomId, true).catch(() => {})
   }, [inRoom, roomId, roomMode, triggerSingleMultiHeartbeat])
+
+  useEffect(() => {
+    if (inRoom) {
+      const suspended = useAudioFxStore.getState().suspendForListenTogether()
+      if (suspended) {
+        showToastMessage('已进入一起听，暂切回原声以保持同步（退出后自动恢复）')
+      }
+      return
+    }
+    const restored = useAudioFxStore.getState().restoreAfterListenTogether()
+    if (restored) {
+      showToastMessage(`已退出一起听，已恢复音效：${getAudioFxOption(restored).label}`)
+    }
+  }, [inRoom])
 
   useEffect(() => {
     useListenTogetherStore

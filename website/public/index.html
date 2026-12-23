@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>cTunes — 网易云音乐桌面播放器</title>
+    <meta
+      name="description"
+      content="cTunes 是一款参考 iTunes 风格打造的开源网易云音乐桌面播放器，支持 Windows 与 macOS、WASAPI 无损独占输出、多源逐字歌词与自动静默热更新。"
+    />
+    <meta property="og:title" content="cTunes — 网易云音乐桌面播放器" />
+    <meta property="og:description" content="从 GitHub 下载最新版本，支持 Windows 与 macOS。" />
+    <meta property="og:image" content="https://angelic.today/icon.png" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" href="/icon.png" />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header class="global-nav">
+      <div class="nav-inner">
+        <a class="nav-brand" href="#top" aria-label="cTunes">
+          <img src="/icon.png" alt="cTunes" width="20" height="20" />
+          <span>cTunes</span>
+        </a>
+
+        <nav class="nav-links" aria-label="导航">
+          <a href="#download">下载</a>
+          <a href="#other-versions">macOS</a>
+          <a href="https://github.com/Bocchlchan/netease-player/releases" target="_blank" rel="noopener noreferrer">全部版本</a>
+          <a href="https://github.com/Bocchlchan/netease-player" target="_blank" rel="noopener noreferrer">GitHub</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="top">
+      <section class="hero" id="download">
+        <div class="hero-icon-wrap">
+          <img class="hero-icon" src="/icon.png" alt="cTunes" width="92" height="92" />
+        </div>
+        <div class="hero-eyebrow">cTunes</div>
+        <h1 class="hero-title">从 GitHub 下载最新版本。</h1>
+        <p class="hero-copy">
+          参考 iTunes 风格打造的开源网易云音乐桌面播放器，支持 Windows 与 macOS。<br />
+          WASAPI 无损独占输出、多源逐字歌词与桌面悬浮词，打开即用。
+        </p>
+
+        <div class="hero-download">
+          <div class="hero-download-label">
+            适用于 Windows 的 cTunes <span class="ver-meta" id="version-meta">· v2.0.35 · 3.4 MB</span>
+          </div>
+          <a
+            class="gh-badge"
+            id="download-btn"
+            href="https://github.com/Bocchlchan/netease-player/releases/download/v2.0.35/cTunes_2.0.35_x64-setup.exe"
+          >
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
+            </svg>
+            <span class="gh-badge-text">
+              <small>下载自 GitHub</small>
+              <strong>Windows x64 安装包</strong>
+            </span>
+          </a>
+        </div>
+
+        <div class="laptop-stage" id="carousel" aria-label="cTunes 实机界面轮播">
+          <div class="laptop">
+            <div class="laptop-lid">
+              <div class="laptop-cam" aria-hidden="true"></div>
+              <div class="laptop-screen">
+                <div class="carousel-track" id="carousel-track">
+                  <img
+                    class="carousel-slide"
+                    src="/screenshots/shot-1.jpg"
+                    alt="cTunes 为你推荐与精选歌单界面"
+                    width="1282"
+                    height="842"
+                    decoding="async"
+                  />
+                  <img
+                    class="carousel-slide"
+                    src="/screenshots/shot-2.jpg"
+                    alt="cTunes 逐字歌词与流体动态背景界面"
+                    width="1282"
+                    height="842"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                  <img
+                    class="carousel-slide"
+                    src="/screenshots/shot-3.jpg"
+                    alt="cTunes 万花筒背景与母带逐字歌词界面"
+                    width="1282"
+                    height="842"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </div>
+              </div>
+            </div>
+            <div class="laptop-base">
+              <div class="laptop-notch"></div>
+            </div>
+            <div class="laptop-shadow" aria-hidden="true"></div>
+          </div>
+
+          <div class="carousel-dots" role="tablist" aria-label="切换预览截图">
+            <button type="button" class="carousel-dot active" data-slide="0" role="tab" aria-selected="true" aria-label="推荐界面"></button>
+            <button type="button" class="carousel-dot" data-slide="1" role="tab" aria-selected="false" aria-label="逐字歌词界面一"></button>
+            <button type="button" class="carousel-dot" data-slide="2" role="tab" aria-selected="false" aria-label="逐字歌词界面二"></button>
+          </div>
+        </div>
+
+        <div class="other-versions" id="other-versions">
+          <span class="other-label">其他版本：</span>
+          <a
+            class="blue-link"
+            id="mac-arm-link"
+            href="https://github.com/Bocchlchan/netease-player/releases/download/v2.0.35/cTunes_2.0.35_aarch64.dmg"
+          >
+            macOS (Apple 芯片) <span aria-hidden="true">›</span>
+          </a>
+          <a
+            class="blue-link"
+            id="mac-x64-link"
+            href="https://github.com/Bocchlchan/netease-player/releases/download/v2.0.35/cTunes_2.0.35_x64.dmg"
+          >
+            macOS (Intel) <span aria-hidden="true">›</span>
+          </a>
+          <a
+            class="blue-link"
+            id="win-link"
+            href="https://github.com/Bocchlchan/netease-player/releases/download/v2.0.35/cTunes_2.0.35_x64-setup.exe"
+          >
+            Windows x64 <span aria-hidden="true">›</span>
+          </a>
+        </div>
+      </section>
+
+      <section class="support-grid">
+        <div class="support-col">
+          <h2>问题与反馈</h2>
+          <p>遇到登录、自动更新、WASAPI 输出或歌词问题，<br />欢迎前往 GitHub 提交反馈。</p>
+          <a
+            class="blue-link"
+            href="https://github.com/Bocchlchan/netease-player/issues"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            前往 GitHub Issues <span aria-hidden="true">›</span>
+          </a>
+        </div>
+
+        <div class="support-col">
+          <h2>需要较早版本？</h2>
+          <p>所有历史安装包与更新日志<br />均在 GitHub Releases 公开存档。</p>
+          <a
+            class="blue-link"
+            href="https://github.com/Bocchlchan/netease-player/releases"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            查看全部版本 <span aria-hidden="true">›</span>
+          </a>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="footer-inner">
+        <span>Copyright © 2026 cTunes · Bocchichan</span>
+        <div class="footer-links">
+          <a href="https://github.com/Bocchlchan/netease-player" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="https://github.com/Bocchlchan/netease-player/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+          <a href="https://github.com/Bocchlchan/netease-player/issues" target="_blank" rel="noopener noreferrer">Issues</a>
+          <a href="https://github.com/Bocchlchan/netease-player/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT 协议</a>
+        </div>
+      </div>
+    </footer>
+
+    <script src="/app.js" defer></script>
+  </body>
+</html>

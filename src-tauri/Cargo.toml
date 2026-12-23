@@ -1,6 +1,6 @@
 [package]
 name = "ctunes"
-version = "2.0.32"
+version = "2.0.37"
 description = "iTunes 风格网易云音乐桌面播放器"
 authors = ["Bocchichan"]
 license = "MIT"
@@ -46,6 +46,7 @@ objc2 = "0.6.5"
 block2 = "0.6.2"
 objc2-media-player = { version = "0.3.2", default-features = false, features = ["std", "block2", "MPMediaItem", "MPMediaEntity", "MPNowPlayingInfoCenter", "MPRemoteCommand", "MPRemoteCommandCenter", "MPRemoteCommandEvent"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString", "NSURL", "NSFileManager", "NSError"] }
+tauri-plugin-global-shortcut = "2"
 
 [profile.dev]
 debug = "line-tables-only"

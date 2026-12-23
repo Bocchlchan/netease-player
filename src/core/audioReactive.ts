@@ -1,3 +1,4 @@
+import { getAudioFxRate, type AudioFxMode } from './audioFx'
 import { computePreampGain, EQ_BANDS } from './equalizer'
 
 interface DeckChain {
@@ -14,6 +15,10 @@ let eqFilters: BiquadFilterNode[] = []
 let compNode: DynamicsCompressorNode | null = null
 let compDryGain: GainNode | null = null
 let compWetGain: GainNode | null = null
+let fxDryGain: GainNode | null = null
+let fxWetGain: GainNode | null = null
+let fxConvolver: ConvolverNode | null = null
+let fxReverbEnabled = false
 let eqEnabled = false
 let eqGains: number[] = EQ_BANDS.map(() => 0)
 let loudnessNormalizeEnabled = false
@@ -42,6 +47,7 @@ let extClockActive = false
 let extClockPlaying = false
 let extClockPos = 0
 let extClockPerf = 0
+let extClockRate = 1
 
 export function setExternalSpectrum(bars: number[], bass: number, energy: number): void {
   extBars = bars
@@ -57,12 +63,13 @@ export function clearExternalSpectrum(): void {
   extUpdatedAt = 0
 }
 
-export function setExternalPlaybackClock(positionSec: number, playing: boolean): void {
+export function setExternalPlaybackClock(positionSec: number, playing: boolean, rate = 1): void {
   const safe = Number.isFinite(positionSec) ? Math.max(0, positionSec) : 0
   extClockActive = true
   extClockPlaying = playing
   extClockPos = safe
   extClockPerf = performance.now()
+  extClockRate = Number.isFinite(rate) && rate > 0 ? rate : 1
 }
 
 export function clearExternalPlaybackClock(): void {
@@ -70,6 +77,7 @@ export function clearExternalPlaybackClock(): void {
   extClockPlaying = false
   extClockPos = 0
   extClockPerf = 0
+  extClockRate = 1
 }
 
 function hasFreshExternalSpectrum(): boolean {
@@ -110,7 +118,7 @@ export function notifyAudioClockSeek(timeSec: number): void {
 export function getLiveAudioPlaybackTime(fallbackTime: number, now = performance.now()): number {
   if (extClockActive) {
     if (!extClockPlaying || !playbackActive) return extClockPos
-    return extClockPos + Math.max(0, (now - extClockPerf) / 1000)
+    return extClockPos + Math.max(0, (now - extClockPerf) / 1000) * extClockRate
   }
   if (!webAudioEnabled) return fallbackTime
   const audio = registeredDecks[activeAudioDeckIndex] ?? deckChains[activeAudioDeckIndex]?.audio ?? null
@@ -243,6 +251,88 @@ export function setLoudnessNormalize(enabled: boolean): void {
   applyCompressorNodes(false)
 }
 
+export const REVERB_DRY_GAIN = 0.8
+export const REVERB_WET_GAIN = 0.33
+
+export function generateReverbImpulseChannel(
+  sampleRate: number,
+  random: () => number = Math.random,
+): Float32Array {
+  const sr = Math.max(8000, sampleRate || 48000)
+  const length = Math.floor(sr * 2.4)
+  const data = new Float32Array(length)
+  // Band-limit the tail (140 Hz–3.2 kHz) independently of sample rate so bass stays tight
+  // and high frequencies decay warmly like the Rust Schroeder reverb.
+  const lpAlpha = 1 - Math.exp((-2 * Math.PI * 3200) / sr)
+  const hpAlpha = 1 - Math.exp((-2 * Math.PI * 140) / sr)
+  let lp = 0
+  let hpState = 0
+  let sumSq = 0
+  for (let i = 0; i < length; i++) {
+    const t = i / length
+    const env = Math.pow(1 - t, 2.4)
+    const white = random() * 2 - 1
+    lp += (white - lp) * lpAlpha
+    hpState += (lp - hpState) * hpAlpha
+    const v = (lp - hpState) * env
+    data[i] = v
+    sumSq += v * v
+  }
+  // Normalize to predictable music-band loudness across 44.1 / 48 / 96 / 192 kHz instead of
+  // relying on ConvolverNode's default -58 dB GainCalibration scaling.
+  const norm = sumSq > 0 ? Math.sqrt(44100 / sr) / Math.sqrt(sumSq) : 1
+  for (let i = 0; i < length; i++) {
+    data[i] *= norm
+  }
+  return data
+}
+
+function buildReverbImpulse(ctx: AudioContext): AudioBuffer {
+  const sr = ctx.sampleRate || 48000
+  const length = Math.floor(sr * 2.4)
+  const buf = ctx.createBuffer(2, length, sr)
+  for (let ch = 0; ch < 2; ch++) {
+    buf.getChannelData(ch).set(generateReverbImpulseChannel(sr))
+  }
+  return buf
+}
+
+function applyFxNodes(immediate = false): void {
+  if (!audioCtx || !fxDryGain || !fxWetGain) return
+  const now = audioCtx.currentTime
+  const reverb = fxReverbEnabled
+  const dry = reverb ? REVERB_DRY_GAIN : 1
+  const wet = reverb ? REVERB_WET_GAIN : 0
+  if (immediate) {
+    fxDryGain.gain.setValueAtTime(dry, now)
+    fxWetGain.gain.setValueAtTime(wet, now)
+  } else {
+    fxDryGain.gain.cancelScheduledValues(now)
+    fxWetGain.gain.cancelScheduledValues(now)
+    fxDryGain.gain.setTargetAtTime(dry, now, 0.03)
+    fxWetGain.gain.setTargetAtTime(wet, now, 0.03)
+  }
+}
+
+export function setWebAudioFxMode(mode: AudioFxMode, reverbEnabled?: boolean): void {
+  fxReverbEnabled = reverbEnabled ?? mode === 'slowed_reverb'
+  applyFxNodes(false)
+  const rate = getAudioFxRate(mode)
+  for (const el of registeredDecks) {
+    if (!el) continue
+    const pitchedEl = el as HTMLAudioElement & {
+      preservesPitch?: boolean
+      mozPreservesPitch?: boolean
+      webkitPreservesPitch?: boolean
+    }
+    const preserve = mode === 'off'
+    if ('preservesPitch' in pitchedEl) pitchedEl.preservesPitch = preserve
+    if ('mozPreservesPitch' in pitchedEl) pitchedEl.mozPreservesPitch = preserve
+    if ('webkitPreservesPitch' in pitchedEl) pitchedEl.webkitPreservesPitch = preserve
+    if (mode !== 'off') el.playbackRate = rate
+  }
+}
+
 export function rampDeckGain(
   deckIndex: 0 | 1,
   targetGain: number,
@@ -308,6 +398,20 @@ function ensureMixerContext(): boolean {
         tail.connect(filter)
         tail = filter
       }
+      fxDryGain = audioCtx.createGain()
+      fxWetGain = audioCtx.createGain()
+      fxConvolver = audioCtx.createConvolver()
+      // Disable built-in W3C GainCalibration normalization so wet energy matches WASAPI reverb.
+      fxConvolver.normalize = false
+      fxConvolver.buffer = buildReverbImpulse(audioCtx)
+      const fxMerge = audioCtx.createGain()
+      tail.connect(fxDryGain)
+      fxDryGain.connect(fxMerge)
+      tail.connect(fxConvolver)
+      fxConvolver.connect(fxWetGain)
+      fxWetGain.connect(fxMerge)
+      tail = fxMerge
+
       compNode = audioCtx.createDynamicsCompressor()
       compNode.threshold.value = -18
       compNode.knee.value = 24
@@ -322,6 +426,7 @@ function ensureMixerContext(): boolean {
       compNode.connect(compWetGain)
       compWetGain.connect(analyser)
       applyEqualizerNodes(true)
+      applyFxNodes(true)
       applyCompressorNodes(true)
     }
     return true

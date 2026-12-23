@@ -1,7 +1,7 @@
 use super::output::StreamFormat;
 use super::stream::{start_http_stream, StreamHandle};
 use super::HifiPlayRequest;
-use crate::hifi_dsp::{pack_f32_sample, Peq10, SoftLimiter, SpectrumAnalyzer};
+use crate::hifi_dsp::{pack_f32_sample, AudioFxMode, FxProcessor, Peq10, SoftLimiter, SpectrumAnalyzer};
 use std::fs::File;
 use std::io;
 use std::path::Path;
@@ -273,6 +273,7 @@ fn downmix(layout: Channels, samples: &[f64]) -> [f64; 2] {
 
 pub(super) struct Renderer {
     pub peq: Peq10,
+    pub fx: FxProcessor,
     pub analyzer: SpectrumAnalyzer,
     limiter: SoftLimiter,
 }
@@ -281,6 +282,7 @@ impl Renderer {
     pub fn new() -> Self {
         Self {
             peq: Peq10::new(48000., 2),
+            fx: FxProcessor::new(48000., 2),
             analyzer: SpectrumAnalyzer::new(),
             limiter: SoftLimiter::new(),
         }
@@ -288,6 +290,7 @@ impl Renderer {
 
     pub fn reset(&mut self) {
         self.peq.reset();
+        self.fx.reset();
         self.analyzer.reset();
         self.limiter.reset();
     }
@@ -300,24 +303,21 @@ impl Renderer {
         frames_needed: usize,
         raw_out: &mut Vec<u8>,
     ) -> usize {
+        let fx_mode = AudioFxMode::parse(&prefs.fx_mode);
+        let fx_active = fx_mode.is_active() || super::effective_fx_reverb(fx_mode, prefs.fx_reverb);
         let frame_tmp = &mut [0.0; 2][..out.channels];
         raw_out.reserve(frames_needed * out.block_align);
         for written in 0..frames_needed {
-            if track.sample_pos >= track.samples_len() && !track.decode_next_packet() {
-                return written;
-            }
-            let start = track.sample_pos;
-            track.sample_pos += track.layout.count();
-            let src = &track.samples_slice()[start..track.sample_pos];
-            let folded;
-            let frame = if src.len() > 2 {
-                folded = downmix(track.layout, src);
-                &folded[..]
+            let stereo_opt = if fx_active {
+                self.fx.next_frame(|| pull_stereo_frame(track))
             } else {
-                src
+                pull_stereo_frame(track)
+            };
+            let Some(raw_stereo) = stereo_opt else {
+                return written;
             };
             for (ch, dest) in frame_tmp.iter_mut().enumerate() {
-                let sample = frame[ch.min(frame.len() - 1)];
+                let sample = raw_stereo[ch.min(1)];
                 let sample = if sample.is_finite() { sample } else { 0.0 };
                 *dest = if prefs.eq_enabled {
                     self.peq.process_sample(ch, sample)
@@ -334,10 +334,30 @@ impl Renderer {
                 sum += scaled;
             }
             self.analyzer.push_mono((sum / out.channels as f64) as f32);
-            track.frames_played += 1;
         }
         frames_needed
     }
+}
+
+fn pull_stereo_frame(track: &mut DecodedTrack) -> Option<[f64; 2]> {
+    if track.sample_pos >= track.samples_len() && !track.decode_next_packet() {
+        return None;
+    }
+    let start = track.sample_pos;
+    track.sample_pos += track.layout.count();
+    let src = &track.samples_slice()[start..track.sample_pos];
+    let out = if src.len() > 2 {
+        downmix(track.layout, src)
+    } else {
+        let l = src.first().copied().unwrap_or(0.0);
+        let r = src.get(1).copied().unwrap_or(l);
+        [
+            if l.is_finite() { l } else { 0.0 },
+            if r.is_finite() { r } else { 0.0 },
+        ]
+    };
+    track.frames_played += 1;
+    Some(out)
 }
 
 #[cfg(test)]

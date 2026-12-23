@@ -26,7 +26,12 @@ const QRC_WORD_RE = /(.*?)\((\d{1,7}),(\d{1,6})\)/g
 const KUWO_KEY_RE = /^\[kuwo:([0-7]+)\]\s*$/m
 const KUWO_LINE_RE = /^\[(\d{1,3}):(\d{2})\.(\d{1,3})\](.*)$/
 const KUWO_MARKER_RE = /<(-?\d+),(-?\d+)(?:,-?\d+)?>/g
+const TRANSLATION_NOTICE_RE = /^以下歌词翻译由.+提供$/
 const NBSP_RE = /[\u00a0\u2007\u202f]/g
+
+function isTranslationNotice(text: string): boolean {
+  return TRANSLATION_NOTICE_RE.test(text.trim())
+}
 
 export function normalizeLyricSpaces(text: string): string {
   return text.replace(NBSP_RE, ' ')
@@ -269,7 +274,8 @@ function parseKrc(krcText: string): LyricLine[] {
       : normalizeLyricSpaces(body.replace(/<\d+,\d+,\d+>/g, '')).trim()
     if (!fullText) continue
 
-    const tr = translations[idx]
+    const rawTr = translations[idx]
+    const tr = rawTr && !isTranslationNotice(rawTr) ? rawTr : ''
     const rm = romajis[idx]
     lines.push({
       time: lineStartMs / 1000,
@@ -346,7 +352,15 @@ function parseKuwoLrcx(text: string): LyricLine[] {
   const k2 = keyVal % 10
   if (!k1 || !k2) return parseLrc(text)
 
-  const lines: LyricLine[] = []
+  interface KuwoRawEntry {
+    timeSec: number
+    fullText: string
+    words: LyricWord[]
+    hasMarkers: boolean
+    allZero: boolean
+  }
+
+  const rawEntries: KuwoRawEntry[] = []
   for (const rawLine of text.split(/\r?\n/)) {
     const m = KUWO_LINE_RE.exec(rawLine.trim())
     if (!m || Number(m[2]) >= 60) continue
@@ -355,7 +369,15 @@ function parseKuwoLrcx(text: string): LyricLine[] {
     const markers = [...body.matchAll(KUWO_MARKER_RE)]
     if (markers.length === 0) {
       const plain = normalizeLyricSpaces(body).trim()
-      if (plain) lines.push({ time: lineStartMs / 1000, text: plain })
+      if (plain) {
+        rawEntries.push({
+          timeSec: lineStartMs / 1000,
+          fullText: plain,
+          words: [],
+          hasMarkers: false,
+          allZero: false,
+        })
+      }
       continue
     }
 
@@ -384,11 +406,37 @@ function parseKuwoLrcx(text: string): LyricLine[] {
     }
 
     const fullText = normalizeLyricSpaces(body.replace(KUWO_MARKER_RE, '')).trim()
-    if (!fullText) continue
+    rawEntries.push({
+      timeSec: lineStartMs / 1000,
+      fullText,
+      words: !invalid && words.length > 0 ? words : [],
+      hasMarkers: true,
+      allZero,
+    })
+  }
+
+  // Bilingual Kuwo lrcx files interleave `<0,0>` translation lines directly after each
+  // timed original line (usually stamped at the preceding line's end / next line's start).
+  const hasTimedOriginal = rawEntries.some(
+    (entry) => entry.hasMarkers && !entry.allZero && entry.words.length > 0,
+  )
+  const lines: LyricLine[] = []
+  for (const entry of rawEntries) {
+    if (hasTimedOriginal && entry.hasMarkers && entry.allZero) {
+      const prev = lines[lines.length - 1]
+      if (prev && entry.fullText && !isTranslationNotice(entry.fullText) && !prev.translation) {
+        prev.translation = entry.fullText
+        if (prev.duration === undefined && entry.timeSec > prev.time) {
+          prev.duration = Math.round((entry.timeSec - prev.time) * 1000) / 1000
+        }
+      }
+      continue
+    }
+    if (!entry.fullText) continue
     lines.push({
-      time: lineStartMs / 1000,
-      text: fullText,
-      words: !invalid && words.length > 0 ? words : undefined,
+      time: entry.timeSec,
+      text: entry.fullText,
+      words: entry.words.length > 0 ? entry.words : undefined,
     })
   }
 
@@ -577,7 +625,10 @@ function transferAuxByTextOrTime(
   field: 'translation' | 'romaji',
   maxTimeMs = 1500,
 ): LyricLine[] {
-  const aux = sourceLines.filter((line) => Boolean(line[field]?.trim()))
+  const aux = sourceLines.filter((line) => {
+    const val = line[field]?.trim()
+    return Boolean(val) && !isTranslationNotice(val!)
+  })
   if (aux.length === 0) return targetLines
 
   const used = new Set<number>()
@@ -590,36 +641,55 @@ function transferAuxByTextOrTime(
     else byKey.set(key, [i])
   }
 
-  return targetLines.map((line) => {
-    if (line[field]?.trim()) return line
+  const out = targetLines.slice()
+
+  // Pass 1: exact text-key matches first so nearby unmatched lines cannot steal them.
+  for (let t = 0; t < out.length; t++) {
+    const line = out[t]
+    if (line[field]?.trim()) continue
     const key = normalizeAlignKey(line.text)
     const keyHits = key.length >= 3 ? byKey.get(key) : undefined
+    if (!keyHits) continue
     let bestIdx = -1
     let bestDist = Infinity
-    if (keyHits) {
-      for (const idx of keyHits) {
-        if (used.has(idx)) continue
-        const dist = Math.abs(aux[idx].time - line.time) * 1000
-        if (dist <= 6000 && dist < bestDist) {
-          bestDist = dist
-          bestIdx = idx
-        }
+    for (const idx of keyHits) {
+      if (used.has(idx)) continue
+      const dist = Math.abs(aux[idx].time - line.time) * 1000
+      if (dist <= 6000 && dist < bestDist) {
+        bestDist = dist
+        bestIdx = idx
       }
     }
-    if (bestIdx < 0) {
-      for (let i = 0; i < aux.length; i++) {
-        if (used.has(i)) continue
-        const dist = Math.abs(aux[i].time - line.time) * 1000
-        if (dist <= maxTimeMs && dist < bestDist) {
-          bestDist = dist
-          bestIdx = i
-        }
+    if (bestIdx >= 0) {
+      used.add(bestIdx)
+      out[t] = { ...line, [field]: aux[bestIdx][field] }
+    }
+  }
+
+  // Pass 2: timestamp fallback for remaining lines.
+  for (let t = 0; t < out.length; t++) {
+    const line = out[t]
+    if (line[field]?.trim()) continue
+    const lineKey = normalizeAlignKey(line.text)
+    let bestIdx = -1
+    let bestDist = Infinity
+    for (let i = 0; i < aux.length; i++) {
+      if (used.has(i)) continue
+      const candidateVal = aux[i][field] ?? ''
+      if (lineKey.length >= 2 && normalizeAlignKey(candidateVal) === lineKey) continue
+      const dist = Math.abs(aux[i].time - line.time) * 1000
+      if (dist <= maxTimeMs && dist < bestDist) {
+        bestDist = dist
+        bestIdx = i
       }
     }
-    if (bestIdx < 0) return line
-    used.add(bestIdx)
-    return { ...line, [field]: aux[bestIdx][field] }
-  })
+    if (bestIdx >= 0) {
+      used.add(bestIdx)
+      out[t] = { ...line, [field]: aux[bestIdx][field] }
+    }
+  }
+
+  return out
 }
 
 function mergeAuxField(

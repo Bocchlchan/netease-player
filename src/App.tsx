@@ -69,6 +69,7 @@ import { PlayerBar } from './components/PlayerBar'
 import { ToastBanner } from './components/ToastBanner'
 import { TopNavBar } from './components/TopNavBar'
 import { UpdateBanner } from './components/UpdateBanner'
+import { useAutoCheckin } from './hooks/useAutoCheckin'
 import { useAutoUpdater } from './hooks/useAutoUpdater'
 import { useDesktopIntegration } from './hooks/useDesktopIntegration'
 import { useDownloads } from './hooks/useDownloads'
@@ -180,8 +181,12 @@ export default function App() {
     handleDeletePlaylist, handleRemoveSongsFromPlaylist, addToPlaylistSongs, setAddToPlaylistSongs,
     playlistEditorMode, setPlaylistEditorMode,
   } = usePlaylists({ user, userPlaylists, refreshPlaylists, openLogin, setView, runLoader })
-  const { desktopLyricOpen, handleToggleDesktopLyric } = useDesktopIntegration()
+  const { desktopLyricOpen, handleToggleDesktopLyric } = useDesktopIntegration(() => {
+    const song = usePlayerStore.getState().currentSong
+    if (song) void handleToggleLike(song)
+  })
   useAutoUpdater()
+  useAutoCheckin(user?.userId ?? null)
   const listenTogether = useListenTogether(user, openLogin)
 
   const currentSong = usePlayerStore((s) => s.currentSong)
@@ -1378,8 +1383,10 @@ export default function App() {
         />
       </DeferredOverlay>
 
-      <ToastBanner />
-      <UpdateBanner />
+      <div className="fixed bottom-5 right-6 z-50 flex flex-col items-end gap-2.5 pointer-events-none max-w-[calc(100vw-2rem)]">
+        <ToastBanner />
+        <UpdateBanner />
+      </div>
       <MvMiniPlayer onReturnToMv={handleOpenMv} />
       {localVideoFile && (
         <LocalVideoModal file={localVideoFile} onClose={() => setLocalVideoFile(null)} />

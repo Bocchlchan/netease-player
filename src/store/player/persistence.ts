@@ -1,4 +1,4 @@
-import { QUALITY_OPTIONS, type AudioQualityLevel, type RecentPlayItem, type Song } from '../../api/types'
+import { getSongCover, QUALITY_OPTIONS, type AudioQualityLevel, type RecentPlayItem, type Song } from '../../api/types'
 import type { LyricScrapeSources, LyricScrapeNotifyMode } from '../../core/lyricScraper'
 import { normalizeThemeMode } from '../../core/themes'
 import type { ViewMode } from '../../types/view'
@@ -28,6 +28,7 @@ const keys = {
   autoTranslateLyricEnabled: 'auto_translate_lyric',
   autoUncensorLyricEnabled: 'auto_uncensor_lyric',
   traditionalLyrics: 'traditional_lyrics',
+  autoCheckinEnabled: 'auto_checkin',
 }
 
 function read(key: string) {
@@ -68,6 +69,7 @@ function readLyricSources(): LyricScrapeSources {
     kugou: sources.kugou !== false,
     kuwo: sources.kuwo !== false,
     lrclib: sources.lrclib !== false,
+    youtube: sources.youtube !== false,
   }
 }
 
@@ -114,6 +116,7 @@ export function loadPreferences() {
     autoTranslateLyricEnabled: read(keys.autoTranslateLyricEnabled) !== 'false',
     autoUncensorLyricEnabled: read(keys.autoUncensorLyricEnabled) !== 'false',
     traditionalLyrics: read(keys.traditionalLyrics) === 'true',
+    autoCheckinEnabled: read(keys.autoCheckinEnabled) === 'true',
     lyricScrapeNotifyMode,
     lyricScrapeSources: readLyricSources(),
   }
@@ -157,6 +160,23 @@ export function prependRecentSong(list: RecentPlayItem[], song: Song, userId?: n
   if (!song.id || song.id < 0) return list
   const entry: RecentPlayItem = { song, playTime: Date.now() }
   const next = [entry, ...list.filter((item) => item.song.id !== song.id)].slice(0, 150)
+  write(historyKey(userId), JSON.stringify(next))
+  return next
+}
+
+export function updateRecentSongMetadata(
+  list: RecentPlayItem[],
+  song: Song,
+  userId?: number | null,
+): RecentPlayItem[] {
+  if (!song.id || song.id < 0) return list
+  let changed = false
+  const next = list.map((item) => {
+    if (item.song.id !== song.id || getSongCover(item.song)) return item
+    changed = true
+    return { ...item, song }
+  })
+  if (!changed) return list
   write(historyKey(userId), JSON.stringify(next))
   return next
 }

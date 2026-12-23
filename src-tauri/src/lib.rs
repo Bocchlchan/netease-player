@@ -6,6 +6,7 @@ mod downloads;
 mod fonts;
 mod hifi_audio;
 mod hifi_dsp;
+mod hotkeys;
 mod library;
 mod lyrics;
 mod lyrics_crypto;
@@ -57,6 +58,7 @@ pub fn run() {
         ))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .register_asynchronous_uri_scheme_protocol("ctunes-asset", |ctx, req, responder| {
             let app = ctx.app_handle().clone();
             tauri::async_runtime::spawn_blocking(move || {
@@ -145,6 +147,7 @@ pub fn run() {
 
             desktop::setup_now_playing(app.handle());
             let _ = setup_tray(app.handle());
+            hotkeys::init_hotkeys(app.handle(), &app.state::<AppState>());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -220,6 +223,9 @@ pub fn run() {
             hifi_audio::hifi_set_volume,
             hifi_audio::hifi_set_eq,
             hifi_audio::hifi_set_loudness_normalize,
+            hifi_audio::hifi_set_fx,
+            hotkeys::desktop_get_hotkeys,
+            hotkeys::desktop_set_hotkeys,
         ])
         .build(tauri::generate_context!())
         .expect("error while building application")

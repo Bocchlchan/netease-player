@@ -274,3 +274,55 @@ test('中文打码歌词支持繁简跨库对齐、合并句精准截取、保�
   assert.equal(cnDict.lyrics[3].text, '钱才是他**')
   assert.equal(cnDict.lyrics[4].text, '二*二等于四')
 })
+
+test('酷我双语 lrcx 把 <0,0> 翻译行归属到上一句原文，不拆成独立主歌词也不串行', () => {
+  const kuwoBilingual = [
+    '[ml:1.0]',
+    '[kuwo:060]',
+    '[00:00.000]<7520,-7520>FORFEIT<11280,-3760> <15040,0>-<18800,3760> <22560,7520>2hollis',
+    '[00:04.707]<0,0>以<0,0>下<0,0>歌<0,0>词<0,0>翻<0,0>译<0,0>由<0,0>文<0,0>曲<0,0>大<0,0>模<0,0>型<0,0>提<0,0>供',
+    '[00:04.707]<3520,-3520>Done <6496,-160>done <10856,2520>done',
+    '[00:06.946]<0,0>结<0,0>束<0,0> <0,0>结<0,0>束<0,0> <0,0>结<0,0>束',
+    '[00:06.946]<3328,-3328>Two',
+    '[00:12.802]<0,0>二',
+    '[00:12.802]<2376,-2376>For-<3484,-1108>for-<5600,-928>for-<12288,-4352>forfeit',
+    '[00:15.570]<0,0>放<0,0>-<0,0>放<0,0>-<0,0>放<0,0>-<0,0>放<0,0>弃',
+    '[00:33.605]<2752,-2752>Uh <6304,-96>aye <9952,2144>aye',
+    '[00:35.781]<0,0> <0,0> <0,0> ',
+  ].join('\n')
+
+  const parsed = parseRichLyric(kuwoBilingual, 'lrcx')
+  assert.deepEqual(
+    parsed.map((line) => ({ text: line.text, translation: line.translation ?? null, hasWords: Boolean(line.words?.length) })),
+    [
+      { text: 'FORFEIT - 2hollis', translation: null, hasWords: true },
+      { text: 'Done done done', translation: '结束 结束 结束', hasWords: true },
+      { text: 'Two', translation: '二', hasWords: true },
+      { text: 'For-for-for-forfeit', translation: '放-放-放-放弃', hasWords: true },
+      { text: 'Uh aye aye', translation: null, hasWords: true },
+    ],
+  )
+  assert.equal(isWordSyncedLyrics(parsed), true)
+
+  // 全 <0,0> 无逐字时间轴的酷我歌词仍保留为主歌词，不被误删
+  const allZeroOnly = [
+    '[kuwo:060]',
+    '[00:01.000]<0,0>第一句',
+    '[00:04.000]<0,0>第二句',
+  ].join('\n')
+  assert.deepEqual(
+    parseRichLyric(allZeroOnly, 'lrcx').map((l) => l.text),
+    ['第一句', '第二句'],
+  )
+
+  // 合并辅助译文时先按文本精确匹配，避免临近未匹配行抢走下一行译文
+  const merged = mergeAuxLyrics(
+    [
+      { time: 6.94, text: 'Some unmatched adlib' },
+      { time: 6.94, text: 'Two' },
+    ],
+    [{ time: 6.94, text: 'Two', translation: '二' }],
+  )
+  assert.equal(merged[0].translation, undefined)
+  assert.equal(merged[1].translation, '二')
+})

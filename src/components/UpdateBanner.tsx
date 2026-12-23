@@ -27,7 +27,7 @@ export function UpdateBanner() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-16 right-6 z-40 w-[332px] max-w-[calc(100vw-2rem)] rounded-2xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] p-3.5 text-[var(--am-text-primary)] backdrop-blur-xl am-popover-enter"
+      className="pointer-events-auto w-[332px] max-w-[calc(100vw-2rem)] rounded-2xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] p-3.5 text-[var(--am-text-primary)] backdrop-blur-xl am-popover-enter"
     >
       <div className="flex items-start gap-2.5">
         <div className="w-8 h-8 rounded-xl bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)] flex items-center justify-center shrink-0 mt-0.5">

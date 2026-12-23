@@ -39,6 +39,36 @@ impl Default for DesktopLyricStyle {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct HotkeyConfig {
+    pub enabled: bool,
+    pub toggle_play: String,
+    pub prev_track: String,
+    pub next_track: String,
+    pub toggle_lyric: String,
+    pub toggle_like: String,
+    pub vol_up: String,
+    pub vol_down: String,
+    pub cycle_fx: String,
+}
+
+impl Default for HotkeyConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            toggle_play: "Ctrl+Alt+Space".into(),
+            prev_track: "Ctrl+Alt+Left".into(),
+            next_track: "Ctrl+Alt+Right".into(),
+            toggle_lyric: "Ctrl+Alt+L".into(),
+            toggle_like: "Ctrl+Alt+H".into(),
+            vol_up: "Ctrl+Alt+Up".into(),
+            vol_down: "Ctrl+Alt+Down".into(),
+            cycle_fx: "Ctrl+Alt+S".into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DesktopConfig {
     pub close_to_tray: bool,
     pub open_at_login: bool,
@@ -46,6 +76,7 @@ pub struct DesktopConfig {
     pub auto_check_update: bool,
     pub auto_install_update: bool,
     pub desktop_lyric_style: DesktopLyricStyle,
+    pub hotkeys: HotkeyConfig,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -286,6 +317,42 @@ pub fn build_http_client() -> reqwest::Client {
         .unwrap_or_else(|_| reqwest::Client::new())
 }
 
+pub fn get_hotkey_config(cfg: &Value) -> HotkeyConfig {
+    let defaults = HotkeyConfig::default();
+    let Some(obj) = cfg.get("hotkeys").and_then(|v| v.as_object()) else {
+        return defaults;
+    };
+    let get_str = |key: &str, fallback: &str| -> String {
+        obj.get(key)
+            .and_then(|v| v.as_str())
+            .map(|s| s.trim().to_string())
+            .unwrap_or_else(|| fallback.to_string())
+    };
+    HotkeyConfig {
+        enabled: obj.get("enabled").and_then(|v| v.as_bool()).unwrap_or(defaults.enabled),
+        toggle_play: get_str("togglePlay", &defaults.toggle_play),
+        prev_track: get_str("prevTrack", &defaults.prev_track),
+        next_track: get_str("nextTrack", &defaults.next_track),
+        toggle_lyric: get_str("toggleLyric", &defaults.toggle_lyric),
+        toggle_like: get_str("toggleLike", &defaults.toggle_like),
+        vol_up: get_str("volUp", &defaults.vol_up),
+        vol_down: get_str("volDown", &defaults.vol_down),
+        cycle_fx: get_str("cycleFx", &defaults.cycle_fx),
+    }
+}
+
+pub fn save_hotkey_config(state: &AppState, hotkeys: &HotkeyConfig) {
+    let mut cfg = state.config.lock().unwrap();
+    if !cfg.is_object() {
+        *cfg = json!({});
+    }
+    cfg.as_object_mut().unwrap().insert(
+        "hotkeys".to_string(),
+        serde_json::to_value(hotkeys).unwrap_or_else(|_| json!({})),
+    );
+    save_config_locked(state, &cfg);
+}
+
 pub fn build_desktop_config(app: &AppHandle, cfg: &Value) -> DesktopConfig {
     let open_at_login = app.autolaunch().is_enabled().unwrap_or(false);
     DesktopConfig {
@@ -304,6 +371,7 @@ pub fn build_desktop_config(app: &AppHandle, cfg: &Value) -> DesktopConfig {
             .and_then(|v| v.as_bool())
             .unwrap_or(true),
         desktop_lyric_style: get_desktop_lyric_style(cfg),
+        hotkeys: get_hotkey_config(cfg),
     }
 }
 

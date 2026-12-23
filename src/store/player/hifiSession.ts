@@ -3,6 +3,8 @@ import {
   clearExternalPlaybackClock, clearExternalSpectrum, notifyAudioClockSeek,
   setExternalPlaybackClock, setExternalSpectrum,
 } from '../../core/audioReactive'
+import { getAudioFxRate } from '../../core/audioFx'
+import { useAudioFxStore } from '../audioFxStore'
 import { useAudioPrefsStore } from '../audioPrefsStore'
 import { useEqualizerStore } from '../equalizerStore'
 import { useListenTogetherStore } from '../listenTogetherStore'
@@ -51,17 +53,19 @@ export function createHifiSession(reports: ReturnType<typeof createPlayReports>)
     if (!api?.hifiPlay) return
     const { nativeDeviceId, loudnessNormalize, setHifiStatus } = prefs()
     const eq = useEqualizerStore.getState()
+    const { mode: fxMode, reverbEnabled: fxReverb } = useAudioFxStore.getState()
     const trackId = crypto.randomUUID()
     current = trackId
     next = null
     setHifiStatus(null, true)
     clearExternalSpectrum()
-    setExternalPlaybackClock(startSec, false)
+    setExternalPlaybackClock(startSec, false, getAudioFxRate(fxMode))
     notifyAudioClockSeek(startSec)
     void api.hifiPlay({
       ...resolveSource(url), trackId, startSec,
       deviceId: nativeDeviceId, loudnessNormalize,
       volume: player().volume, eqEnabled: eq.enabled, eqGains: eq.gains,
+      fxMode, fxReverb,
     }).catch((err) => fail(trackId, err))
   }
 
@@ -96,7 +100,8 @@ export function createHifiSession(reports: ReturnType<typeof createPlayReports>)
     if (status.isPlaying) state.markPlayed()
     if (status.durationSec > 0) state.setDuration(status.durationSec)
     if (!state.seekTarget && state.pendingSeekTime === null) {
-      setExternalPlaybackClock(status.positionSec, status.isPlaying)
+      const fxRate = getAudioFxRate(useAudioFxStore.getState().mode)
+      setExternalPlaybackClock(status.positionSec, status.isPlaying, fxRate)
       state.setCurrentTime(status.positionSec)
       if (state.currentSong && state.currentSong.id > 0) {
         if (lastSavedPos.songId !== state.currentSong.id || Math.abs(status.positionSec - lastSavedPos.time) >= 2.5) {
@@ -104,7 +109,7 @@ export function createHifiSession(reports: ReturnType<typeof createPlayReports>)
           lastSavedPos = { songId: state.currentSong.id, time: status.positionSec }
         }
       }
-      reports.sample({ currentTime: status.positionSec, playbackRate: 1, seeking: false })
+      reports.sample({ currentTime: status.positionSec, playbackRate: fxRate, seeking: false })
     }
     const remaining = status.durationSec - status.positionSec
     if (!next && status.isPlaying && status.durationSec >= 24 && remaining <= 16 && remaining > 1 &&
@@ -184,7 +189,7 @@ export function createHifiSession(reports: ReturnType<typeof createPlayReports>)
       start(audioUrl, position)
     } else if (current) {
       const id = current
-      setExternalPlaybackClock(position, isPlaying)
+      setExternalPlaybackClock(position, isPlaying, getAudioFxRate(useAudioFxStore.getState().mode))
       const api = window.electronAPI
       const action = isPlaying ? api?.hifiResume?.() : api?.hifiPause?.()
       void action?.catch((err) => fail(id, err))
@@ -193,7 +198,7 @@ export function createHifiSession(reports: ReturnType<typeof createPlayReports>)
 
   function seek(time: number) {
     if (current) void window.electronAPI?.hifiSeek?.(time)
-    setExternalPlaybackClock(time, player().isPlaying)
+    setExternalPlaybackClock(time, player().isPlaying, getAudioFxRate(useAudioFxStore.getState().mode))
     reports.anchor(time)
     notifyAudioClockSeek(time)
   }

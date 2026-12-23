@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { getAudioFxRate } from '../core/audioFx'
 import {
   attachDualAudioMixer,
   cancelMixAutomation,
@@ -11,8 +12,10 @@ import {
   setActiveAudioDeck,
   setAudioOutputDevice,
   setDeckMixParams,
+  setExternalPlaybackClock,
   setPlaybackActive,
 } from '../core/audioReactive'
+import { useAudioFxStore } from '../store/audioFxStore'
 import { useAudioPrefsStore, useNativePlayback } from '../store/audioPrefsStore'
 import { createHifiSession } from '../store/player/hifiSession'
 import { useListenTogetherStore } from '../store/listenTogetherStore'
@@ -80,6 +83,7 @@ export function useAudioEngine() {
   const isPlaying = usePlayerStore((s) => s.isPlaying)
   const volume = usePlayerStore((s) => s.volume)
   const playbackRate = usePlayerStore((s) => s.playbackRate)
+  const fxMode = useAudioFxStore((s) => s.mode)
   const sleepTimerMode = usePlayerStore((s) => s.sleepTimerMode)
   const sleepTimerEndAt = usePlayerStore((s) => s.sleepTimerEndAt)
   const playMode = usePlayerStore((s) => s.playMode)
@@ -153,7 +157,17 @@ export function useAudioEngine() {
       }
       el.crossOrigin = url.startsWith('http') ? 'anonymous' : null
       el.preload = 'auto'
-      el.playbackRate = usePlayerStore.getState().playbackRate
+      const curFx = useAudioFxStore.getState().mode
+      const pitched = el as HTMLAudioElement & {
+        preservesPitch?: boolean
+        mozPreservesPitch?: boolean
+        webkitPreservesPitch?: boolean
+      }
+      const preserve = curFx === 'off'
+      if ('preservesPitch' in pitched) pitched.preservesPitch = preserve
+      if ('mozPreservesPitch' in pitched) pitched.mozPreservesPitch = preserve
+      if ('webkitPreservesPitch' in pitched) pitched.webkitPreservesPitch = preserve
+      el.playbackRate = curFx === 'off' ? usePlayerStore.getState().playbackRate : getAudioFxRate(curFx)
       el.src = url
       el.load()
     },
@@ -696,7 +710,8 @@ export function useAudioEngine() {
   const handleDeckLoadedMetadata = (deckIdx: 0 | 1, audio: HTMLAudioElement) => {
     if (hifiEngineKeyRef.current !== 'webview') return
     const state = usePlayerStore.getState()
-    audio.playbackRate = state.playbackRate
+    const curFx = useAudioFxStore.getState().mode
+    audio.playbackRate = curFx === 'off' ? state.playbackRate : getAudioFxRate(curFx)
     if (deckIdx !== activeDeckRef.current) return
     setDuration(audio.duration)
     if (state.pendingSeekTime !== null && Number.isFinite(state.pendingSeekTime)) {
@@ -936,11 +951,25 @@ export function useAudioEngine() {
   }
 
   useEffect(() => {
-    const a0 = deck0Ref.current
-    const a1 = deck1Ref.current
-    if (a0) a0.playbackRate = playbackRate
-    if (a1) a1.playbackRate = playbackRate
-  }, [playbackRate])
+    const effectiveRate = fxMode === 'off' ? playbackRate : getAudioFxRate(fxMode)
+    const preserve = fxMode === 'off'
+    for (const el of [deck0Ref.current, deck1Ref.current]) {
+      if (!el) continue
+      const pitched = el as HTMLAudioElement & {
+        preservesPitch?: boolean
+        mozPreservesPitch?: boolean
+        webkitPreservesPitch?: boolean
+      }
+      if ('preservesPitch' in pitched) pitched.preservesPitch = preserve
+      if ('mozPreservesPitch' in pitched) pitched.mozPreservesPitch = preserve
+      if ('webkitPreservesPitch' in pitched) pitched.webkitPreservesPitch = preserve
+      el.playbackRate = effectiveRate
+    }
+    if (isHifiEngine) {
+      const s = usePlayerStore.getState()
+      setExternalPlaybackClock(s.currentTime, s.isPlaying, getAudioFxRate(fxMode))
+    }
+  }, [playbackRate, fxMode, isHifiEngine])
 
   useEffect(() => {
     if (sleepTimerMode !== 'countdown' || !sleepTimerEndAt) return
