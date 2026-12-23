@@ -95,28 +95,20 @@ export async function fetchLatestRelease(fetcher: typeof fetch = fetch): Promise
     const releases = (list as RawRelease[]).filter(
       (r) => !r?.draft && !r?.prerelease && typeof r?.tag_name === 'string' && r.tag_name.trim(),
     )
-    const release = releases[0]
+    const published = releases.map(release => ({ ...release, assets: normalizeAssets(release.assets) }))
+    const windows = published.map(release => ({
+      release,
+      asset: release.assets.find(a => /setup\.exe$/i.test(a.name)) ??
+        release.assets.find(a => /\.(exe|msi)$/i.test(a.name)),
+    })).find(candidate => candidate.asset)
+    const release = windows?.release ?? published[0]
     if (!release) return buildFallback()
 
     const tag = String(release.tag_name).trim()
-    const assets = normalizeAssets(release.assets)
-    const winAsset =
-      assets.find((a) => /setup\.exe$/i.test(a.name)) ??
-      assets.find((a) => /\.exe$/i.test(a.name)) ??
-      assets.find((a) => /\.msi$/i.test(a.name)) ??
-      null
-
-    let macArm = assets.find((a) => /aarch64\.dmg$/i.test(a.name)) ?? null
-    let macX64 = assets.find((a) => /x64\.dmg$/i.test(a.name)) ?? null
-
-    if (!macArm || !macX64) {
-      for (const prev of releases.slice(1)) {
-        const prevAssets = normalizeAssets(prev.assets)
-        if (!macArm) macArm = prevAssets.find((a) => /aarch64\.dmg$/i.test(a.name)) ?? null
-        if (!macX64) macX64 = prevAssets.find((a) => /x64\.dmg$/i.test(a.name)) ?? null
-        if (macArm && macX64) break
-      }
-    }
+    const winAsset = windows?.asset
+    const assets = published.flatMap(candidate => candidate.assets)
+    const macArm = assets.find(a => /aarch64\.dmg$/i.test(a.name))
+    const macX64 = assets.find(a => /x64\.dmg$/i.test(a.name))
 
     const htmlUrl =
       typeof release.html_url === 'string' && release.html_url.startsWith('https://')

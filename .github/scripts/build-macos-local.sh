@@ -1,8 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 
-if [[ "$(uname -sm)" != 'Darwin arm64' || $# != 2 || ! "$1" =~ ^mac-(sync-)?v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "Usage on Apple Silicon: bash $0 mac-sync-vX.Y.Z /path/to/output" >&2
+if [[ "$(uname -sm)" != 'Darwin arm64' || $# != 2 || ! "$1" =~ ^(mac-(sync-)?|sync-)v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "Usage on Apple Silicon: bash $0 mac-vX.Y.Z|mac-sync-vX.Y.Z|sync-vX.Y.Z /path/to/output" >&2
   exit 2
 fi
 
@@ -10,6 +10,9 @@ root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 export GITHUB_REF_NAME="$1"
 ref="refs/tags/$GITHUB_REF_NAME"
 git -C "$root" merge-base --is-ancestor "$ref" refs/remotes/origin/mac
+if [[ "$GITHUB_REF_NAME" == sync-v* ]]; then
+  git -C "$root" merge-base --is-ancestor "$ref" refs/remotes/origin/main
+fi
 version="${GITHUB_REF_NAME##*v}"
 mkdir -p "$2"
 output=$(cd "$2" && pwd)
@@ -43,7 +46,7 @@ for target in aarch64-apple-darwin x86_64-apple-darwin; do
   name="cTunes_${version}_${suffix}.dmg"
   dmg="$CARGO_TARGET_DIR/$target/release/bundle/dmg/$name"
   rm -f "$dmg"
-  nice -n 15 /usr/bin/time -l npm exec -- tauri build --target "$target"
+  nice -n 15 /usr/bin/time -l npm exec -- tauri build --target "$target" --bundles app,dmg
   hdiutil verify "$dmg"
   hdiutil attach "$dmg" -readonly -nobrowse -mountpoint "$mountpoint" -quiet
   app="$mountpoint/cTunes.app"

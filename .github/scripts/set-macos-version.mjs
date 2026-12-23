@@ -1,5 +1,5 @@
 import fs from 'node:fs'
-const version = process.env.GITHUB_REF_NAME.replace(/^mac-(?:sync-)?v/, '')
+const version = process.env.GITHUB_REF_NAME.replace(/^(?:mac-(?:sync-)?|sync-)v/, '')
 if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Invalid macOS release tag')
 for (const path of ['package.json', 'src-tauri/tauri.conf.json']) {
   const data = JSON.parse(fs.readFileSync(path, 'utf8'))

@@ -6,10 +6,12 @@ on:
       source_tag:
         required: true
         type: string
+      release_tag:
+        type: string
   workflow_dispatch:
     inputs:
       source_tag:
-        description: Existing release or macOS sync tag
+        description: Release or platform sync tag
         required: true
         type: string
 
@@ -23,10 +25,10 @@ jobs:
     outputs:
       release_tag: ${{ steps.target.outputs.release_tag }}
       platform: ${{ steps.target.outputs.platform }}
-      release_group: ${{ steps.target.outputs.release_group }}
       generated: ${{ steps.generate.outcome == 'success' }}
     env:
       SOURCE_TAG: ${{ inputs.source_tag }}
+      RELEASE_OVERRIDE: ${{ inputs.release_tag }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,8 +40,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          [[ "$SOURCE_TAG" =~ ^(mac-sync-|mac-)?v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$SOURCE_TAG" =~ ^(sync-|win-sync-|mac-sync-|mac-)?v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           release_tag="${SOURCE_TAG#mac-sync-}"
+          release_tag="${release_tag#win-sync-}"
+          release_tag="${release_tag#sync-}"
+          if [[ -n "$RELEASE_OVERRIDE" ]]; then
+            release_tag="$RELEASE_OVERRIDE"
+          elif [[ "$SOURCE_TAG" == mac-v* ]] && gh release view "$SOURCE_TAG" --json tagName >/dev/null 2>&1; then
+            release_tag="$SOURCE_TAG"
+          fi
           assets=$(gh release view "$release_tag" --json assets --jq '.assets[] | select(.state == "uploaded") | .name')
           if [[ "$SOURCE_TAG" == mac-* ]]; then
             version="${SOURCE_TAG##*v}"
@@ -51,7 +60,6 @@ jobs:
             echo 'platform=windows' >> "$GITHUB_OUTPUT"
           fi
           echo "release_tag=$release_tag" >> "$GITHUB_OUTPUT"
-          echo "release_group=mac-sync-$release_tag" >> "$GITHUB_OUTPUT"
       - name: Generate bilingual notes
         id: generate
         timeout-minutes: 5
@@ -91,8 +99,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     concurrency:
-      group: release-body-${{ needs.summarize.outputs.release_group }}
-      cancel-in-progress: false
+      group: ctunes-release
+      queue: max
     permissions:
       contents: write
     steps:

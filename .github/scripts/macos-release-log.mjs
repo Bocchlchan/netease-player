@@ -23,12 +23,12 @@ if (existsSync(notesPath)) {
 }
 
 if (process.argv[2] === 'publish') {
-  const tag = SOURCE_TAG.replace(/^mac-sync-/, '')
+  const tag = `v${version}`
   const args = ['--repo', GH_REPO]
   const release = JSON.parse(execFileSync('gh', ['release', 'view', tag, ...args, '--json', 'body'], { encoding: 'utf8' }))
   const sha = execFileSync('git', ['rev-parse', `refs/tags/${SOURCE_TAG}^{commit}`], { encoding: 'utf8' }).trim()
   const repoUrl = `${GITHUB_SERVER_URL}/${GH_REPO}`
-  const direction = SOURCE_TAG.startsWith('mac-sync-') ? '合并到 Windows 同版本 Release' : '独立发布'
+  const direction = SOURCE_TAG.startsWith('mac-sync-') ? '合并到 Windows 同版本 Release' : '先行发布'
   const tagPrefix = SOURCE_TAG.startsWith('mac-sync-') ? 'mac-sync-v' : 'mac-v'
   const previous = execFileSync('git', ['tag', '--merged', sha, '--sort=-version:refname', '--list', `${tagPrefix}*`], { encoding: 'utf8' })
     .trim().split('\n').find(candidate => /^mac-(?:sync-)?v\d+\.\d+\.\d+$/.test(candidate) &&

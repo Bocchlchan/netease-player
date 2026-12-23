@@ -11,6 +11,9 @@ const tag = `v${version}`
 const gh = (...args) => execFileSync('gh', args, { encoding: 'utf8' })
 const readRelease = () => JSON.parse(gh('api', `repos/${repo}/releases/tags/${tag}`))
 const release = readRelease()
+if (!release.assets.some(asset => asset.state === 'uploaded' && asset.name.endsWith('.exe'))) {
+  throw new Error('The target must contain a Windows installer')
+}
 if (release.draft || release.prerelease || release.immutable) {
   throw new Error('The target must be a published, mutable release')
 }

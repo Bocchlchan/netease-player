@@ -71,8 +71,25 @@ npm run build
 - 在设置中启用启动检查和自动安装，新版本会在下载及 SHA-256 校验完成后倒计时安装，并重新打开 cTunes。
 - Mac 客户端检查独立的 `mac-v<版本号>` 和已同步的 `v<版本号>` 发布记录，只接受版本和当前芯片匹配且带校验值的 DMG。旧版客户端只认识独立的 `mac-v`，首次使用共同 Release 时可手动安装，或先通过独立发布升级更新器。自动安装时会检查新应用的 Bundle ID、版本、架构和代码签名。应用目录不可写时可在更新提示中打开 DMG 手动安装。
 - 开发模式通过 DMG 手动安装，不会覆盖运行中的开发程序。
-- Windows 先发布正式且可编辑的 `v<版本号>` Release。发布说明和 Assets 中的 Mac 提示会指向最近一次正式 Mac 更新。
-- Mac 同步使用 `mac-sync-v<版本号>` 标签，独立发版使用 `mac-v<版本号>`。先将标签推送到 GitHub，然后在安装了 Xcode、Node、GitHub CLI 和双架构 Rust 工具链的 Apple Silicon Mac 上执行：
+
+## 软件发布
+
+仓库只有一个根目录 `README.md` 路径，`main` 和 `mac` 分支各自维护该文件的内容。
+
+同一版本共用一条可编辑的 `vX.Y.Z` Release。谁先发，就先放谁的安装包，另一平台按同一版本号打 `sync` 标签后补。
+
+| 顺序 | 首发 | 后补 |
+| --- | --- | --- |
+| Windows 先发 | 在 `main` 的目标提交推送 `vX.Y.Z`，Action 构建 Windows 安装包 | 在 `mac` 的目标提交推送 `mac-sync-vX.Y.Z`，本机构建两份 DMG 后提交 |
+| macOS 先发 | 在 `mac` 的目标提交推送 `mac-vX.Y.Z`，本机构建两份 DMG 后提交，Action 创建 `vX.Y.Z` Release | 在 `main` 的目标提交推送 `win-sync-vX.Y.Z`，Action 构建 Windows 安装包并追加到同一条 Release |
+
+Windows 只在推送 `vX.Y.Z`、`win-sync-vX.Y.Z` 或 `sync-vX.Y.Z` 时触发构建，版本号从标签读取。请在提交消息未包含 `[skip ci]` 的 `main` 提交上打 Windows 发版标签。Mac 先发时保留当前 Windows 更新，等 Windows 安装包后补后，该版本才可成为 Windows 的最新更新。
+
+### 双平台同发
+
+在 `main` 和 `mac` 都已包含的同一个可双平台构建的提交上，本地打 `sync-vX.Y.Z` 标签。Mac 从这个标签本机构建两份 DMG，提交脚本先把它们上传到 `vX.Y.Z` 草稿，再推送 `sync-vX.Y.Z`。Action 校验两个分支都包含该标签指向的提交，从同一提交构建 Windows 安装包，三个安装包都上传并校验后才公开 Release。两个分支还没同步到共同的构建提交时，使用上面的先发和后补流程。
+
+Mac 标签推送到 GitHub 后，在安装了 Xcode、Node、GitHub CLI 和双架构 Rust 工具链的 Apple Silicon Mac 上执行：
 
 ```bash
 tag=mac-sync-v2.0.37
@@ -81,9 +98,11 @@ caffeinate -i bash .github/scripts/build-macos-local.sh "$tag" "$output" &&
   bash .github/scripts/submit-macos-release.sh "$tag" "$output"
 ```
 
+双平台同发时，先在本地执行 `git tag sync-vX.Y.Z <共同提交 SHA>`，再把上面命令里的 `tag` 换成该标签。提交脚本会在上传完成后推送标签。
+
 本机构建串行执行检查和打包，降低编译优先级并复用 Cargo 缓存。两个 DMG 均通过镜像、版本、签名和架构校验后才提交。Intel 包使用交叉编译，运行测试使用本机架构。正式签名和公证所需的 Apple 凭据在构建前通过本机环境提供。
 
-提交脚本先把两个 DMG 上传到临时草稿，再触发 `mac` 分支的发布工作流。Linux Runner 核对标签、提交、两个文件及其校验值后发布。同步时保留 Windows 安装包，两份 DMG 上传成功后移除待更新提示，并为中间未同步的版本更新下载指引。发布后清理临时草稿并生成中英摘要。Action 失败时可重跑，草稿会留作重试。
+提交脚本先把两个 DMG 上传到临时草稿，再触发 `mac` 分支的发布工作流。Linux Runner 核对标签、提交、两个文件及其校验值后发布。Mac 后补时保留 Windows 安装包，两份 DMG 上传成功后移除待更新提示，并为中间未同步的版本更新下载指引。发布后清理临时草稿并生成中英摘要。Action 失败时可重跑，草稿会留作重试。
 
 Release 的 Mac 同步日志会记录来源标签、提交、版本对比和 Actions 运行链接。提交时可以把自写的中英更新日志作为第三个参数一并上传，使用以下两个标题和列表。省略第三个参数时由工作流生成摘要。
 
