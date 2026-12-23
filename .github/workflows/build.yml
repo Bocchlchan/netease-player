@@ -15,6 +15,14 @@ on:
         description: Draft ID with both Mac installers for a joint release
         type: string
         required: false
+      windows_changes_zh:
+        description: Windows release summary in Chinese
+        type: string
+        required: false
+      windows_changes_en:
+        description: Windows release summary in English
+        type: string
+        required: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -144,6 +152,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ steps.ver.outputs.tag }}
           TRANSFER_ID: ${{ inputs.mac_transfer_id }}
+          WINDOWS_CHANGES_ZH: ${{ inputs.windows_changes_zh }}
+          WINDOWS_CHANGES_EN: ${{ inputs.windows_changes_en }}
         run: |
           [[ "$TRANSFER_ID" =~ ^[0-9]+$ ]]
           source="mac-sync-$RELEASE_TAG"
@@ -173,10 +183,13 @@ jobs:
           if (!zh.startsWith(title) || !en || extra !== undefined || /<!--|-->/.test(notes) ||
               !bullets(zh.slice(title.length), line => han.test(line)) ||
               !bullets(en, line => /[a-z]/i.test(line) && !han.test(line))) process.exit(1)
+          const { WINDOWS_CHANGES_ZH: winZh, WINDOWS_CHANGES_EN: winEn } = process.env
+          if (Boolean(winZh) !== Boolean(winEn) ||
+              (winZh && (!han.test(winZh) || han.test(winEn) || !/[a-z]/i.test(winEn)))) process.exit(1)
           JS
           {
-            printf '### Windows · 更新摘要\n\n- 新增歌曲声谱图和最高音质分析，Windows 与 macOS 同步至 %s。\n\n' "$version"
-            printf '### Windows · What\x27s changed\n\n- Added track spectrograms and highest-quality analysis. Windows and macOS share version %s.\n\n' "$version"
+            printf '### Windows · 更新摘要\n\n- %s\n\n' "${WINDOWS_CHANGES_ZH:-版本号同步至 $version，Windows 功能没有变更。}"
+            printf '### Windows · What\x27s changed\n\n- %s\n\n' "${WINDOWS_CHANGES_EN:-Bumped the Windows version to $version for the joint release. Windows behavior is unchanged.}"
             printf '### macOS · 同步日志\n\n- 双架构 DMG 在本机生成，由 [GitHub Actions](%s/%s/actions/runs/%s) 校验并与 Windows 安装包同时发布。\n' "$GITHUB_SERVER_URL" "$GH_REPO" "$GITHUB_RUN_ID"
             printf -- '- 来源：[`%s`](%s/%s/commit/%s)\n\n' "$source" "$GITHUB_SERVER_URL" "$GH_REPO" "$commit"
             cat release/macos-release-notes.md
