@@ -83,18 +83,10 @@
         cursor: pointer;
         transition: background 140ms ease, color 140ms ease;
       }
-      .btn[style*="--symbol"] {
+      .btn[data-symbol] {
         width: 24px;
         padding-inline: 0;
-        font-size: 0;
-      }
-      .btn[style*="--symbol"]::before {
-        content: '';
-        width: 14px;
-        height: 14px;
-        background: currentColor;
-        -webkit-mask: var(--symbol) center / contain no-repeat;
-        mask: var(--symbol) center / contain no-repeat;
+        font-size: 14px;
       }
       .btn:hover {
         background: rgba(255, 255, 255, 0.2);
@@ -285,7 +277,8 @@
     <script type="module">
       import './src/tauriBridge.ts'
       import './src/store/fontStore.ts'
-      import { loadSymbolImages } from './src/symbolImages.ts'
+      import { symbolGlyphs } from './src/symbolGlyphs.ts'
+      import './src/symbols.css'
 
       const COLORS = ['#ffffff', '#ffd166', '#ff758f', '#72efdd', '#8ecae6', '#a7f3d0']
       const state = {
@@ -313,20 +306,10 @@
       const transBtn = document.getElementById('transBtn')
       const unlockBtn = document.getElementById('unlockBtn')
 
-      const symbolButtons = [...document.querySelectorAll('[data-symbol]')]
-      let symbols = {}
-
-      function updateSymbol(button, name) {
-        const image = symbols[name]
-        button.style.setProperty('--symbol', image ? `url("data:image/png;base64,${image}")` : '')
+      for (const button of document.querySelectorAll('[data-symbol]')) {
+        button.classList.add('am-symbol')
+        button.textContent = symbolGlyphs[button.dataset.symbol]
       }
-
-      void loadSymbolImages([...symbolButtons.map((button) => button.dataset.symbol), 'pause.fill']).then((images) => {
-        symbols = images
-        for (const button of symbolButtons) {
-          updateSymbol(button, button === toggleBtn && state.isPlaying ? 'pause.fill' : button.dataset.symbol)
-        }
-      })
 
       let lastReportedHeight = 0
 
@@ -768,8 +751,7 @@
         const mainText = state.text || 'cTunes · 桌面歌词'
         const rawTranslation = state.translation || ''
         const subText = state.showTranslation ? rawTranslation : ''
-        toggleBtn.textContent = state.isPlaying ? '⏸' : '▶'
-        updateSymbol(toggleBtn, state.isPlaying ? 'pause.fill' : 'play.fill')
+        toggleBtn.textContent = symbolGlyphs[state.isPlaying ? 'pause.fill' : 'play.fill']
         transBtn.classList.toggle('active', state.showTranslation)
 
         const effectiveLineKey = state.lineKey || `${mainText}|${rawTranslation}`
