@@ -181,7 +181,10 @@ export default function App() {
     handleDeletePlaylist, handleRemoveSongsFromPlaylist, addToPlaylistSongs, setAddToPlaylistSongs,
     playlistEditorMode, setPlaylistEditorMode,
   } = usePlaylists({ user, userPlaylists, refreshPlaylists, openLogin, setView, runLoader })
-  const { desktopLyricOpen, handleToggleDesktopLyric } = useDesktopIntegration()
+  const { desktopLyricOpen, handleToggleDesktopLyric } = useDesktopIntegration(() => {
+    const song = usePlayerStore.getState().currentSong
+    if (song) void handleToggleLike(song)
+  })
   useAutoUpdater()
   useAutoCheckin(user?.userId ?? null)
   const listenTogether = useListenTogether(user, openLogin)

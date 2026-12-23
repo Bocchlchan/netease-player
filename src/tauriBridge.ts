@@ -12,6 +12,8 @@ import type {
   HifiOutputDevice,
   HifiSpectrumPayload,
   HifiStatus,
+  HotkeyConfig,
+  HotkeyStatus,
   InstallUpdateResult,
   LocalAudioMetaPayload,
   SavedAccountSummary,
@@ -293,6 +295,9 @@ function initTauriBridge(): void {
     hifiSetBitPerfect: (bitPerfect) => invoke<void>('hifi_set_bit_perfect', { bitPerfect }),
     hifiSetLoudnessNormalize: (enabled) =>
       invoke<void>('hifi_set_loudness_normalize', { enabled }),
+    hifiSetFx: (mode) => invoke<void>('hifi_set_fx', { mode }),
+    getHotkeys: () => invoke<HotkeyStatus>('desktop_get_hotkeys'),
+    setHotkeys: (config: HotkeyConfig) => invoke<HotkeyStatus>('desktop_set_hotkeys', { config }),
     onHifiState: (cb) => subscribe<HifiStatus>('hifi:state', cb),
     onHifiSpectrum: (cb) => subscribe<HifiSpectrumPayload>('hifi:spectrum', cb),
     onHifiEnded: (cb) => subscribe<{ trackId: string }>('hifi:ended', cb),

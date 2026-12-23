@@ -113,6 +113,24 @@ export interface GpuDecodeStatus {
 
 export type DesktopLyricStrokeStyle = 'shadow' | 'outline' | 'none'
 
+export interface HotkeyConfig {
+  enabled: boolean
+  togglePlay: string
+  prevTrack: string
+  nextTrack: string
+  toggleLyric: string
+  toggleLike: string
+  volUp: string
+  volDown: string
+  cycleFx: string
+}
+
+export interface HotkeyStatus {
+  supported: boolean
+  config: HotkeyConfig
+  conflicts: string[]
+}
+
 export interface DesktopConfig {
   closeToTray: boolean
   openAtLogin: boolean
@@ -127,6 +145,7 @@ export interface DesktopConfig {
     fontWeight?: number
     strokeStyle?: DesktopLyricStrokeStyle
   }
+  hotkeys?: HotkeyConfig
 }
 
 export interface UpdateCheckResult {

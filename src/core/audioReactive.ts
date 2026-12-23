@@ -1,3 +1,4 @@
+import { getAudioFxRate, type AudioFxMode } from './audioFx'
 import { computePreampGain, EQ_BANDS } from './equalizer'
 
 interface DeckChain {
@@ -14,6 +15,10 @@ let eqFilters: BiquadFilterNode[] = []
 let compNode: DynamicsCompressorNode | null = null
 let compDryGain: GainNode | null = null
 let compWetGain: GainNode | null = null
+let fxDryGain: GainNode | null = null
+let fxWetGain: GainNode | null = null
+let fxConvolver: ConvolverNode | null = null
+let fxMode: AudioFxMode = 'off'
 let eqEnabled = false
 let eqGains: number[] = EQ_BANDS.map(() => 0)
 let loudnessNormalizeEnabled = false
@@ -42,6 +47,7 @@ let extClockActive = false
 let extClockPlaying = false
 let extClockPos = 0
 let extClockPerf = 0
+let extClockRate = 1
 
 export function setExternalSpectrum(bars: number[], bass: number, energy: number): void {
   extBars = bars
@@ -57,12 +63,13 @@ export function clearExternalSpectrum(): void {
   extUpdatedAt = 0
 }
 
-export function setExternalPlaybackClock(positionSec: number, playing: boolean): void {
+export function setExternalPlaybackClock(positionSec: number, playing: boolean, rate = 1): void {
   const safe = Number.isFinite(positionSec) ? Math.max(0, positionSec) : 0
   extClockActive = true
   extClockPlaying = playing
   extClockPos = safe
   extClockPerf = performance.now()
+  extClockRate = Number.isFinite(rate) && rate > 0 ? rate : 1
 }
 
 export function clearExternalPlaybackClock(): void {
@@ -70,6 +77,7 @@ export function clearExternalPlaybackClock(): void {
   extClockPlaying = false
   extClockPos = 0
   extClockPerf = 0
+  extClockRate = 1
 }
 
 function hasFreshExternalSpectrum(): boolean {
@@ -110,7 +118,7 @@ export function notifyAudioClockSeek(timeSec: number): void {
 export function getLiveAudioPlaybackTime(fallbackTime: number, now = performance.now()): number {
   if (extClockActive) {
     if (!extClockPlaying || !playbackActive) return extClockPos
-    return extClockPos + Math.max(0, (now - extClockPerf) / 1000)
+    return extClockPos + Math.max(0, (now - extClockPerf) / 1000) * extClockRate
   }
   if (!webAudioEnabled) return fallbackTime
   const audio = registeredDecks[activeAudioDeckIndex] ?? deckChains[activeAudioDeckIndex]?.audio ?? null
@@ -243,6 +251,60 @@ export function setLoudnessNormalize(enabled: boolean): void {
   applyCompressorNodes(false)
 }
 
+function buildReverbImpulse(ctx: AudioContext): AudioBuffer {
+  const sr = ctx.sampleRate || 48000
+  const length = Math.floor(sr * 2.4)
+  const buf = ctx.createBuffer(2, length, sr)
+  for (let ch = 0; ch < 2; ch++) {
+    const data = buf.getChannelData(ch)
+    let lp = 0
+    for (let i = 0; i < length; i++) {
+      const t = i / length
+      const env = Math.pow(1 - t, 2.4)
+      const white = Math.random() * 2 - 1
+      lp = lp * 0.72 + white * 0.28
+      data[i] = lp * env * 0.9
+    }
+  }
+  return buf
+}
+
+function applyFxNodes(immediate = false): void {
+  if (!audioCtx || !fxDryGain || !fxWetGain) return
+  const now = audioCtx.currentTime
+  const reverb = fxMode === 'slowed_reverb'
+  const dry = reverb ? 0.86 : 1
+  const wet = reverb ? 0.28 : 0
+  if (immediate) {
+    fxDryGain.gain.setValueAtTime(dry, now)
+    fxWetGain.gain.setValueAtTime(wet, now)
+  } else {
+    fxDryGain.gain.cancelScheduledValues(now)
+    fxWetGain.gain.cancelScheduledValues(now)
+    fxDryGain.gain.setTargetAtTime(dry, now, 0.03)
+    fxWetGain.gain.setTargetAtTime(wet, now, 0.03)
+  }
+}
+
+export function setWebAudioFxMode(mode: AudioFxMode): void {
+  fxMode = mode
+  applyFxNodes(false)
+  const rate = getAudioFxRate(mode)
+  for (const el of registeredDecks) {
+    if (!el) continue
+    const pitchedEl = el as HTMLAudioElement & {
+      preservesPitch?: boolean
+      mozPreservesPitch?: boolean
+      webkitPreservesPitch?: boolean
+    }
+    const preserve = mode === 'off'
+    if ('preservesPitch' in pitchedEl) pitchedEl.preservesPitch = preserve
+    if ('mozPreservesPitch' in pitchedEl) pitchedEl.mozPreservesPitch = preserve
+    if ('webkitPreservesPitch' in pitchedEl) pitchedEl.webkitPreservesPitch = preserve
+    if (mode !== 'off') el.playbackRate = rate
+  }
+}
+
 export function rampDeckGain(
   deckIndex: 0 | 1,
   targetGain: number,
@@ -308,6 +370,18 @@ function ensureMixerContext(): boolean {
         tail.connect(filter)
         tail = filter
       }
+      fxDryGain = audioCtx.createGain()
+      fxWetGain = audioCtx.createGain()
+      fxConvolver = audioCtx.createConvolver()
+      fxConvolver.buffer = buildReverbImpulse(audioCtx)
+      const fxMerge = audioCtx.createGain()
+      tail.connect(fxDryGain)
+      fxDryGain.connect(fxMerge)
+      tail.connect(fxConvolver)
+      fxConvolver.connect(fxWetGain)
+      fxWetGain.connect(fxMerge)
+      tail = fxMerge
+
       compNode = audioCtx.createDynamicsCompressor()
       compNode.threshold.value = -18
       compNode.knee.value = 24
@@ -322,6 +396,7 @@ function ensureMixerContext(): boolean {
       compNode.connect(compWetGain)
       compWetGain.connect(analyser)
       applyEqualizerNodes(true)
+      applyFxNodes(true)
       applyCompressorNodes(true)
     }
     return true

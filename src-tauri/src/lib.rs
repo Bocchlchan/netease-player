@@ -6,6 +6,7 @@ mod downloads;
 mod fonts;
 mod hifi_audio;
 mod hifi_dsp;
+mod hotkeys;
 mod library;
 mod lyrics;
 mod lyrics_crypto;
@@ -164,6 +165,7 @@ pub fn run() {
             });
 
             let _ = setup_tray(app.handle());
+            hotkeys::init_hotkeys(app.handle(), &app.state::<AppState>());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -240,6 +242,9 @@ pub fn run() {
             hifi_audio::hifi_set_eq,
             hifi_audio::hifi_set_bit_perfect,
             hifi_audio::hifi_set_loudness_normalize,
+            hifi_audio::hifi_set_fx,
+            hotkeys::desktop_get_hotkeys,
+            hotkeys::desktop_set_hotkeys,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

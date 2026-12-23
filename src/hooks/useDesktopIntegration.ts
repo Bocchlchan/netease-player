@@ -1,19 +1,26 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { getSongArtists, getSongCover } from '../api/netease'
+import { getAudioFxOption, getAudioFxRate } from '../core/audioFx'
 import { findActiveLyricIndex, normalizeLyricSpaces } from '../core/lyricParser'
 import { convertLyricText, convertLyricWords, useTraditionalConverter } from '../core/lyricScript'
 import { formatDisplaySongName } from '../core/lyricUncensor'
+import { useAudioFxStore } from '../store/audioFxStore'
 import { usePlayerStore } from '../store/playerStore'
 import { useWasapiPlayback } from '../store/audioPrefsStore'
 import { showToastMessage } from '../store/toastStore'
 
-export function useDesktopIntegration() {
+export function useDesktopIntegration(onToggleLikeCurrent?: () => void) {
   const currentSong = usePlayerStore((s) => s.currentSong)
   const isPlaying = usePlayerStore((s) => s.isPlaying)
   const autoUncensorLyricEnabled = usePlayerStore((s) => s.autoUncensorLyricEnabled)
   const traditionalLyrics = usePlayerStore((s) => s.traditionalLyrics)
+  const fxMode = useAudioFxStore((s) => s.mode)
   const tradConverter = useTraditionalConverter(traditionalLyrics)
   const isWasapi = useWasapiPlayback()
+  const toggleLikeRef = useRef(onToggleLikeCurrent)
+  useEffect(() => {
+    toggleLikeRef.current = onToggleLikeCurrent
+  }, [onToggleLikeCurrent])
   const {
     togglePlay,
     prevSong,
@@ -81,7 +88,8 @@ export function useDesktopIntegration() {
         : []
       const hasWords = words.length > 0
       const lineKey = `${currentSong?.id ?? 0}:${activeIdx}:${hasWords ? 'w' : 'l'}:${text}:${translation}`
-      const effectiveRate = isWasapi ? 1 : playbackRate
+      const curFx = useAudioFxStore.getState().mode
+      const effectiveRate = isWasapi ? getAudioFxRate(curFx) : curFx === 'off' ? playbackRate : getAudioFxRate(curFx)
       const now = performance.now()
       const expectedTime = last
         ? last.isPlaying
@@ -122,7 +130,17 @@ export function useDesktopIntegration() {
     }
     sync(usePlayerStore.getState())
     return usePlayerStore.subscribe(sync)
-  }, [desktopLyricOpen, tradConverter, isWasapi])
+  }, [desktopLyricOpen, tradConverter, isWasapi, fxMode])
+
+  const handleToggleDesktopLyric = useCallback(async () => {
+    if (!window.electronAPI?.toggleDesktopLyric) return
+    try {
+      const next = await window.electronAPI.toggleDesktopLyric()
+      setDesktopLyricOpen(Boolean(next))
+    } catch (err) {
+      showToastMessage(err instanceof Error ? err.message : '无法打开桌面歌词')
+    }
+  }, [])
 
   useEffect(() => {
     const offCmd = window.electronAPI?.onPlayerCommand?.((cmd) => {
@@ -138,6 +156,13 @@ export function useDesktopIntegration() {
       } else if (cmd === 'volDown') {
         const cur = usePlayerStore.getState().volume
         setVolume(Math.max(0, Number((cur - 0.08).toFixed(2))))
+      } else if (cmd === 'toggleLyric') {
+        void handleToggleDesktopLyric()
+      } else if (cmd === 'toggleLike') {
+        toggleLikeRef.current?.()
+      } else if (cmd === 'cycleFx') {
+        const next = useAudioFxStore.getState().cycleMode()
+        showToastMessage(`音效模式：${getAudioFxOption(next).label}`)
       }
     })
     const offLyric = window.electronAPI?.onDesktopLyricStateChange?.((visible) => {
@@ -147,7 +172,7 @@ export function useDesktopIntegration() {
       offCmd?.()
       offLyric?.()
     }
-  }, [togglePlay, prevSong, nextSong, setVolume])
+  }, [togglePlay, prevSong, nextSong, setVolume, handleToggleDesktopLyric])
 
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
@@ -172,9 +197,11 @@ export function useDesktopIntegration() {
     const syncPosition = ({ currentTime, duration, playbackRate }: ReturnType<typeof usePlayerStore.getState>) => {
       if (!(duration > 0) || !Number.isFinite(currentTime)) return
       try {
+        const curFx = useAudioFxStore.getState().mode
+        const rate = isWasapi ? getAudioFxRate(curFx) : curFx === 'off' ? playbackRate : getAudioFxRate(curFx)
         ms.setPositionState({
           duration,
-          playbackRate: isWasapi ? 1 : playbackRate,
+          playbackRate: rate,
           position: Math.min(duration, Math.max(0, currentTime)),
         })
       } catch {
@@ -186,7 +213,7 @@ export function useDesktopIntegration() {
       if (state.currentTime !== prev.currentTime || state.duration !== prev.duration ||
           state.playbackRate !== prev.playbackRate) syncPosition(state)
     })
-  }, [isWasapi])
+  }, [isWasapi, fxMode])
 
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
@@ -229,16 +256,6 @@ export function useDesktopIntegration() {
       safeSet('seekforward', null)
     }
   }, [togglePlay, prevSong, nextSong, seekManually])
-
-  const handleToggleDesktopLyric = useCallback(async () => {
-    if (!window.electronAPI?.toggleDesktopLyric) return
-    try {
-      const next = await window.electronAPI.toggleDesktopLyric()
-      setDesktopLyricOpen(Boolean(next))
-    } catch (err) {
-      showToastMessage(err instanceof Error ? err.message : '无法打开桌面歌词')
-    }
-  }, [])
 
   return {
     desktopLyricOpen,

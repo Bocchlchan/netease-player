@@ -1,4 +1,5 @@
 import { RotateCcw } from 'lucide-react'
+import { AUDIO_FX_OPTIONS } from '../core/audioFx'
 import {
   EQ_BANDS,
   EQ_MAX_DB,
@@ -7,9 +8,13 @@ import {
   EQ_STEP_DB,
   formatDb,
 } from '../core/equalizer'
+import { useAudioFxStore } from '../store/audioFxStore'
 import { useEqualizerStore } from '../store/equalizerStore'
+import { showToastMessage } from '../store/toastStore'
 
 export function EqualizerSettings() {
+  const fxMode = useAudioFxStore((s) => s.mode)
+  const setFxMode = useAudioFxStore((s) => s.setMode)
   const enabled = useEqualizerStore((s) => s.enabled)
   const presetId = useEqualizerStore((s) => s.presetId)
   const gains = useEqualizerStore((s) => s.gains)
@@ -19,7 +24,46 @@ export function EqualizerSettings() {
   const resetEqualizer = useEqualizerStore((s) => s.resetEqualizer)
 
   return (
-    <section className="space-y-2">
+    <div className="space-y-6">
+      <section className="space-y-2">
+        <div className="px-1 text-[11px] font-semibold tracking-wider text-[var(--am-text-muted)]">
+          音效模式
+        </div>
+        <div className="rounded-xl bg-[var(--am-bg-card)] border border-[var(--am-border-subtle)] px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-[13px] font-medium text-[var(--am-text-primary)]">
+              一键 Slowed + Reverb / Nightcore
+            </div>
+            <p className="text-xs text-[var(--am-text-muted)] mt-0.5 leading-relaxed">
+              {AUDIO_FX_OPTIONS.find((item) => item.id === fxMode)?.desc}（开启时自动绕过 Bit-Perfect 直通）
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="音效模式">
+            {AUDIO_FX_OPTIONS.map((opt) => {
+              const active = fxMode === opt.id
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    setFxMode(opt.id)
+                    showToastMessage(`已切换音效：${opt.label}`)
+                  }}
+                  className={`h-7 px-3 rounded-full text-xs font-medium border cursor-pointer transition-colors ${
+                    active
+                      ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)] border-transparent'
+                      : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] border-[var(--am-border-subtle)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      </section>
+
+      <section className="space-y-2">
       <div className="px-1 text-[11px] font-semibold tracking-wider text-[var(--am-text-muted)]">
         均衡器
       </div>
@@ -163,5 +207,6 @@ export function EqualizerSettings() {
         </div>
       </div>
     </section>
+    </div>
   )
 }

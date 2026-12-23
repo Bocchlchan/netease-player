@@ -19,14 +19,17 @@ import {
   X,
 } from 'lucide-react'
 import { getSongArtistList, getSongChorus, getSongCover, QUALITY_OPTIONS, type Song } from '../api/netease'
+import { AUDIO_FX_OPTIONS, getAudioFxOption } from '../core/audioFx'
 import { formatAudioInfo } from '../core/audioInfo'
 import { notifyAudioClockSeek } from '../core/audioReactive'
 import { formatDisplaySongName } from '../core/lyricUncensor'
 import { useAudioEngine } from '../hooks/useAudioEngine'
 import { useAnimatedPresence } from '../hooks/useAnimatedPresence'
+import { useAudioFxStore } from '../store/audioFxStore'
 import { useHifiOutput } from '../store/audioPrefsStore'
 import { openActionMenu, type ContextMenuEntry } from '../store/contextMenuStore'
 import { usePlayerStore } from '../store/playerStore'
+import { showToastMessage } from '../store/toastStore'
 import { MarqueeText } from './MarqueeText'
 import { SearchBox } from './SearchBox'
 import { SmoothImage } from './SmoothImage'
@@ -193,6 +196,9 @@ export function PlayerBar({
   const availableQualities = usePlayerStore((s) => s.availableQualities)
   const songChorus = usePlayerStore((s) => s.songChorus)
   const activeHifi = useHifiOutput()
+  const fxMode = useAudioFxStore((s) => s.mode)
+  const setFxMode = useAudioFxStore((s) => s.setMode)
+  const fxOption = getAudioFxOption(fxMode)
   const {
     togglePlay,
     nextSong,
@@ -355,6 +361,11 @@ export function PlayerBar({
                 {kbpsText}
               </span>
             )}
+            {fxOption.shortLabel && (
+              <span className="px-1 rounded text-[9px] font-bold bg-[rgba(var(--am-accent-rgb),0.18)] text-[var(--am-accent)]">
+                {fxOption.shortLabel}
+              </span>
+            )}
           </button>
 
           {qualityMenu.rendered && (
@@ -363,6 +374,35 @@ export function PlayerBar({
                 qualityMenu.closing ? 'am-popover-exit' : 'am-popover-enter'
               } am-quality-menu origin-top-left absolute left-0 top-9 w-64 overflow-y-auto rounded-xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] py-1.5 z-50`}
             >
+              <div className="px-3 pt-1 pb-1.5 border-b border-[var(--am-border-subtle)] mb-1">
+                <div className="text-[10.5px] font-medium text-[var(--am-text-muted)] mb-1.5">
+                  音效模式
+                </div>
+                <div className="grid grid-cols-3 gap-1">
+                  {AUDIO_FX_OPTIONS.map((opt) => {
+                    const active = fxMode === opt.id
+                    const compact = opt.id === 'slowed_reverb' ? 'S+R' : opt.id === 'nightcore' ? 'NC' : '原声'
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        title={opt.label}
+                        onClick={() => {
+                          setFxMode(opt.id)
+                          showToastMessage(`已切换音效：${opt.label}`)
+                        }}
+                        className={`h-6 rounded-md text-[10.5px] font-medium border cursor-pointer transition ${
+                          active
+                            ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)] border-transparent'
+                            : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] border-[var(--am-border-subtle)] hover:bg-[var(--am-bg-surface-hover)]'
+                        }`}
+                      >
+                        {compact}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
               <div className="px-3 py-1 text-[11px] font-medium text-[var(--am-text-muted)]">
                 {isLocal ? '本地音频信息' : '音频质量'}
               </div>

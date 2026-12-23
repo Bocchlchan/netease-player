@@ -220,6 +220,7 @@ declare global {
         eqEnabled: boolean
         eqGains: number[]
         loudnessNormalize: boolean
+        fxMode?: 'off' | 'slowed_reverb' | 'nightcore'
       }) => Promise<void>
       hifiPreload?: (request: {
         forTrackId: string
@@ -236,6 +237,9 @@ declare global {
       hifiSetEq?: (enabled: boolean, gains: number[]) => Promise<void>
       hifiSetBitPerfect?: (bitPerfect: boolean) => Promise<void>
       hifiSetLoudnessNormalize?: (enabled: boolean) => Promise<void>
+      hifiSetFx?: (mode: 'off' | 'slowed_reverb' | 'nightcore') => Promise<void>
+      getHotkeys?: () => Promise<import('../api/types').HotkeyStatus>
+      setHotkeys?: (config: import('../api/types').HotkeyConfig) => Promise<import('../api/types').HotkeyStatus>
       onHifiState?: (cb: (status: HifiStatus) => void) => () => void
       onHifiSpectrum?: (cb: (payload: HifiSpectrumPayload) => void) => () => void
       onHifiEnded?: (cb: (payload: { trackId: string }) => void) => () => void

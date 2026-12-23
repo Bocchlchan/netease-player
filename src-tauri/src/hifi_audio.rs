@@ -1,5 +1,5 @@
 use crate::config::AppState;
-use crate::hifi_dsp::EQ_BAND_COUNT;
+use crate::hifi_dsp::{AudioFxMode, EQ_BAND_COUNT};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 
@@ -59,6 +59,8 @@ pub struct HifiPlayRequest {
     pub eq_enabled: bool,
     pub eq_gains: Vec<f64>,
     pub loudness_normalize: bool,
+    #[serde(default)]
+    pub fx_mode: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -101,6 +103,7 @@ enum EngineCmd {
     },
     SetBitPerfect(bool),
     SetLoudness(bool),
+    SetFx(AudioFxMode),
 }
 
 fn audio_client(
@@ -265,7 +268,7 @@ mod imp {
                         &o.format,
                         self.prefs.bit_perfect,
                         self.prefs.volume,
-                    ),
+                    ) && !AudioFxMode::parse(&self.prefs.fx_mode).is_active(),
                     is_playing: self.playing,
                     position_sec: t.position_sec(),
                     duration_sec: t.duration_sec,
@@ -360,6 +363,15 @@ mod imp {
                     self.prefs.loudness_normalize = enabled;
                     return Ok(());
                 }
+                EngineCmd::SetFx(mode) => {
+                    self.prefs.fx_mode = match mode {
+                        AudioFxMode::Off => "off",
+                        AudioFxMode::SlowedReverb => "slowed_reverb",
+                        AudioFxMode::Nightcore => "nightcore",
+                    }
+                    .into();
+                    self.renderer.fx.set_mode(mode);
+                }
             }
             self.notify(None);
             Ok(())
@@ -383,6 +395,12 @@ mod imp {
             self.renderer
                 .peq
                 .set_params(p.eq_enabled, gains_to_array(&p.eq_gains));
+            self.renderer
+                .fx
+                .reconfigure(out.format.sample_rate as f64, out.format.channels);
+            self.renderer
+                .fx
+                .set_mode(AudioFxMode::parse(&p.fx_mode));
             self.renderer.reset();
             self.track = Some(track);
             self.output = Some(out);
@@ -722,4 +740,9 @@ pub fn hifi_set_bit_perfect(app: AppHandle, bit_perfect: bool) -> Result<(), Str
 #[tauri::command]
 pub fn hifi_set_loudness_normalize(app: AppHandle, enabled: bool) -> Result<(), String> {
     imp::send(&app, EngineCmd::SetLoudness(enabled))
+}
+
+#[tauri::command]
+pub fn hifi_set_fx(app: AppHandle, mode: String) -> Result<(), String> {
+    imp::send(&app, EngineCmd::SetFx(AudioFxMode::parse(&mode)))
 }

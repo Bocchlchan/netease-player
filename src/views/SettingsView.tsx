@@ -32,6 +32,7 @@ import {
 import { SegmentedTabs } from '../components/SegmentedTabs'
 import { FontSettings } from '../components/FontSettings'
 import { EqualizerSettings } from '../components/EqualizerSettings'
+import { GlobalHotkeySettings } from '../components/GlobalHotkeySettings'
 import { useAppearanceStore } from '../store/appearanceStore'
 import { useAnimatedPresence } from '../hooks/useAnimatedPresence'
 import { useAudioPrefsStore, useHifiOutput, useWasapiPlayback } from '../store/audioPrefsStore'
@@ -2045,6 +2046,8 @@ export function SettingsView({
                 />
               </SettingGroup>
               )}
+
+              {hasDesktopBridge && <GlobalHotkeySettings />}
             </div>
           )}
 
