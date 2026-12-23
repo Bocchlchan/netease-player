@@ -5,6 +5,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Duration;
 
 const BUFFER_COUNT: usize = 3;
+const BUFFER_TIMEOUT: Duration = Duration::from_millis(500);
 const UTF8: u32 = 0x08000100;
 type Queue = *mut c_void;
 type CfString = *const c_void;
@@ -102,6 +103,7 @@ extern "C" {
         descriptions: *const c_void,
     ) -> i32;
     fn AudioQueueStart(queue: Queue, time: *const c_void) -> i32;
+    fn AudioQueuePrime(queue: Queue, frames: u32, prepared: *mut u32) -> i32;
     fn AudioQueuePause(queue: Queue) -> i32;
     fn AudioQueueStop(queue: Queue, immediate: u8) -> i32;
     fn AudioQueueReset(queue: Queue) -> i32;
@@ -321,11 +323,11 @@ impl Output {
         if self.free.is_empty() && !initial {
             let buffer = self
                 .returned
-                .recv_timeout(Duration::from_millis(500))
+                .recv_timeout(BUFFER_TIMEOUT)
                 .map_err(|_| "CoreAudio 设备未响应")?;
             self.free.push(buffer as *mut Buffer);
         }
-        Ok(if self.free.is_empty() { 0 } else { self.frames })
+        Ok(self.frames * if initial { self.free.len() } else { 1 })
     }
 
     pub fn write(&mut self, bytes: &[u8]) -> Result<(), String> {
@@ -341,6 +343,22 @@ impl Output {
     pub fn start(&self) -> Result<(), String> {
         unsafe { check(AudioQueueStart(self.queue, null())) }
     }
+
+    pub fn start_primed(&mut self, bytes: &[u8], playing: bool) -> Result<(), String> {
+        for chunk in bytes.chunks(self.frames * self.format.block_align) {
+            self.write(chunk)?;
+        }
+        if playing && !bytes.is_empty() {
+            unsafe { check(AudioQueuePrime(self.queue, 0, null_mut()))? };
+            self.start()?;
+            let buffer = self
+                .returned
+                .recv_timeout(BUFFER_TIMEOUT)
+                .map_err(|_| "CoreAudio 启动后设备未响应")?;
+            self.free.push(buffer as *mut Buffer);
+        }
+        Ok(())
+    }
     pub fn pause(&self) -> Result<(), String> {
         unsafe { check(AudioQueuePause(self.queue)) }
     }
@@ -353,7 +371,7 @@ impl Output {
     pub fn drain(&mut self) {
         self.collect();
         while self.free.len() < BUFFER_COUNT {
-            match self.returned.recv_timeout(Duration::from_millis(500)) {
+            match self.returned.recv_timeout(BUFFER_TIMEOUT) {
                 Ok(buffer) => self.free.push(buffer as *mut Buffer),
                 Err(_) => break,
             }

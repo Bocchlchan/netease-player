@@ -383,13 +383,25 @@ mod imp {
                 *track = next;
                 changed = true;
             }
-            if !self.raw.is_empty() {
+            if initial {
+                if out.start_primed(&self.raw, self.playing).is_err() {
+                    self.output = None;
+                    let mut retry = open_output(
+                        &mut self.device_rate,
+                        &self.prefs.device_id,
+                        track.sample_rate,
+                        track.channels,
+                    )?;
+                    retry
+                        .start_primed(&self.raw, self.playing)
+                        .map_err(|e| format!("启动音频流失败：{e}"))?;
+                    self.output = Some(retry);
+                }
+            } else if !self.raw.is_empty() {
                 out.write(&self.raw)
                     .map_err(|e| format!("音频输出失败：{e}"))?;
             }
-            if initial && self.playing {
-                out.start().map_err(|e| format!("启动音频流失败：{e}"))?;
-            }
+            let out = self.output.as_mut().unwrap();
             if changed {
                 self.prefs.track_id.clone_from(&track.track_id_str);
                 let _ = self.app.emit(
