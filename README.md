@@ -52,6 +52,25 @@ npm run lint
 npm run build
 ```
 
+## 软件发布
+
+仓库只有一个根目录 `README.md` 路径，`main` 和 `mac` 分支各自维护该文件的内容。
+
+同一版本共用一条可编辑的 `vX.Y.Z` Release。谁先发，就先放谁的安装包，另一平台按同一版本号打 `sync` 标签后补。
+
+| 顺序 | 首发 | 后补 |
+| --- | --- | --- |
+| Windows 先发 | 在 `main` 的目标提交推送 `vX.Y.Z`，Action 构建 Windows 安装包 | 在 `mac` 的目标提交推送 `mac-sync-vX.Y.Z`，本机构建两份 DMG 后提交 |
+| macOS 先发 | 在 `mac` 的目标提交推送 `mac-vX.Y.Z`，本机构建两份 DMG 后提交，Action 创建 `vX.Y.Z` Release | 在 `main` 的目标提交推送 `win-sync-vX.Y.Z`，Action 构建 Windows 安装包并追加到同一条 Release |
+
+Windows 只在推送 `vX.Y.Z`、`win-sync-vX.Y.Z` 或 `sync-vX.Y.Z` 时触发构建，版本号从标签读取。请在提交消息未包含 `[skip ci]` 的 `main` 提交上打 Windows 发版标签。Mac 先发时保留当前 Windows 更新，等 Windows 安装包后补后，该版本才可成为 Windows 的最新更新。
+
+### 双平台同发
+
+在 `main` 和 `mac` 都已包含的同一个可双平台构建的提交上，本地打 `sync-vX.Y.Z` 标签。Mac 从这个标签本机构建两份 DMG，提交脚本先把它们上传到 `vX.Y.Z` 草稿，再推送 `sync-vX.Y.Z`。Action 校验两个分支都包含该标签指向的提交，从同一提交构建 Windows 安装包，三个安装包都上传并校验后才公开 Release。两个分支还没同步到共同的构建提交时，使用上面的先发和后补流程。
+
+macOS 发包需在 Apple Silicon Mac 上运行 `.github/scripts/build-macos-local.sh` 和 `.github/scripts/submit-macos-release.sh`，详见 `mac` 分支 README。
+
 ## 离线测试
 
 ```bash

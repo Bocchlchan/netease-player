@@ -2,49 +2,38 @@ name: Build cTunes
 
 on:
   push:
-    branches:
-      - main
     tags:
-      - 'v*'
-  pull_request:
-    branches:
-      - main
-  workflow_dispatch:
-    inputs:
-      mac_transfer_id:
-        description: Draft ID with both Mac installers for a joint release
-        type: string
-        required: false
-      windows_changes_zh:
-        description: Windows release summary in Chinese
-        type: string
-        required: false
-      windows_changes_en:
-        description: Windows release summary in English
-        type: string
-        required: false
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'win-sync-v[0-9]+.[0-9]+.[0-9]+'
+      - 'sync-v[0-9]+.[0-9]+.[0-9]+'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-windows:
     name: Build & Test (Windows x64)
-    if: inputs.mac_transfer_id == '' || github.ref == 'refs/heads/main'
+    if: github.event.deleted == false
     runs-on: windows-latest
     outputs:
-      version: ${{ steps.ver.outputs.version }}
-      should_release: ${{ steps.ver.outputs.should_release }}
+      release_tag: ${{ steps.ver.outputs.tag }}
+      source_commit: ${{ steps.source.outputs.commit }}
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
+      - name: Verify Windows source tag
+        id: source
+        shell: bash
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^((win-)?sync-)?v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git merge-base --is-ancestor HEAD refs/remotes/origin/main
+          if [[ "$GITHUB_REF_NAME" == sync-v* ]]; then
+            git merge-base --is-ancestor HEAD refs/remotes/origin/mac
+          fi
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -63,139 +52,42 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Determine release version
+      - name: Set version from tag
         id: ver
         shell: pwsh
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          REF_FULL: ${{ github.ref }}
-          REF_NAME: ${{ github.ref_name }}
         run: |
           $ErrorActionPreference = 'Stop'
+          $tagName = $env:GITHUB_REF_NAME -replace '^(win-)?sync-', ''
+          $version = $tagName.Substring(1)
           $tauriConfPath = 'src-tauri/tauri.conf.json'
           $pkgJsonPath = 'package.json'
           $cargoTomlPath = 'src-tauri/Cargo.toml'
           $cargoLockPath = 'src-tauri/Cargo.lock'
 
-          $tauriConf = Get-Content -Raw -Path $tauriConfPath | ConvertFrom-Json
-          $baseVer = [version]$tauriConf.version
+          $pkgResolved = (Resolve-Path $pkgJsonPath).Path
+          $pkgRaw = Get-Content -Raw -Path $pkgResolved
+          $pkgRaw = ([regex]'("version"\s*:\s*")[^"]+(")').Replace($pkgRaw, "`${1}$version`${2}", 1)
+          [IO.File]::WriteAllText($pkgResolved, $pkgRaw, [Text.UTF8Encoding]::new($false))
 
-          if ($env:EVENT_NAME -eq 'push' -and $env:REF_FULL.StartsWith('refs/tags/v')) {
-            $tagName = $env:REF_NAME
-            $version = $tagName.TrimStart('v')
-            $shouldRelease = 'true'
-          } elseif ($env:EVENT_NAME -eq 'pull_request') {
-            $version = $tauriConf.version
-            $tagName = "v$version"
-            $shouldRelease = 'false'
-          } else {
-            git fetch --tags --force
-            $maxTag = $null
-            $tags = git tag -l 'v[0-9]*.[0-9]*.[0-9]*'
-            if ($tags) {
-              foreach ($t in @($tags)) {
-                $clean = $t.Trim()
-                if ($clean -match '^v(\d+\.\d+\.\d+)$') {
-                  $parsed = [version]$Matches[1]
-                  if ($null -eq $maxTag -or $parsed -gt $maxTag) {
-                    $maxTag = $parsed
-                  }
-                }
-              }
-            }
-            if ($null -ne $maxTag -and $maxTag -ge $baseVer) {
-              $nextVer = [version]::new($maxTag.Major, $maxTag.Minor, $maxTag.Build + 1)
-            } else {
-              $nextVer = $baseVer
-            }
-            $version = $nextVer.ToString(3)
-            $tagName = "v$version"
-            $shouldRelease = 'true'
-          }
+          $tauriResolved = (Resolve-Path $tauriConfPath).Path
+          $tauriRaw = Get-Content -Raw -Path $tauriResolved
+          $tauriRaw = ([regex]'("version"\s*:\s*")[^"]+(")').Replace($tauriRaw, "`${1}$version`${2}", 1)
+          [IO.File]::WriteAllText($tauriResolved, $tauriRaw, [Text.UTF8Encoding]::new($false))
 
-          if ($shouldRelease -eq 'true') {
-            $pkgResolved = (Resolve-Path $pkgJsonPath).Path
-            $pkgRaw = Get-Content -Raw -Path $pkgResolved
-            $pkgRaw = ([regex]'("version"\s*:\s*")[^"]+(")').Replace($pkgRaw, "`${1}$version`${2}", 1)
-            [IO.File]::WriteAllText($pkgResolved, $pkgRaw, [Text.UTF8Encoding]::new($false))
+          $cargoResolved = (Resolve-Path $cargoTomlPath).Path
+          $cargoRaw = Get-Content -Raw -Path $cargoResolved
+          $cargoRaw = ([regex]'(?m)^(version\s*=\s*")[^"]+(")').Replace($cargoRaw, "`${1}$version`${2}", 1)
+          [IO.File]::WriteAllText($cargoResolved, $cargoRaw, [Text.UTF8Encoding]::new($false))
 
-            $tauriResolved = (Resolve-Path $tauriConfPath).Path
-            $tauriRaw = Get-Content -Raw -Path $tauriResolved
-            $tauriRaw = ([regex]'("version"\s*:\s*")[^"]+(")').Replace($tauriRaw, "`${1}$version`${2}", 1)
-            [IO.File]::WriteAllText($tauriResolved, $tauriRaw, [Text.UTF8Encoding]::new($false))
+          $lockResolved = (Resolve-Path $cargoLockPath).Path
+          $lockRaw = Get-Content -Raw -Path $lockResolved
+          $lockRaw = ([regex]'(?m)(name = "ctunes"\r?\nversion = ")[^"]+(")').Replace($lockRaw, "`${1}$version`${2}", 1)
+          [IO.File]::WriteAllText($lockResolved, $lockRaw, [Text.UTF8Encoding]::new($false))
 
-            $cargoResolved = (Resolve-Path $cargoTomlPath).Path
-            $cargoRaw = Get-Content -Raw -Path $cargoResolved
-            $cargoRaw = ([regex]'(?m)^(version\s*=\s*")[^"]+(")').Replace($cargoRaw, "`${1}$version`${2}", 1)
-            [IO.File]::WriteAllText($cargoResolved, $cargoRaw, [Text.UTF8Encoding]::new($false))
-
-            $lockResolved = (Resolve-Path $cargoLockPath).Path
-            $lockRaw = Get-Content -Raw -Path $lockResolved
-            $lockRaw = ([regex]'(?m)(name = "ctunes"\r?\nversion = ")[^"]+(")').Replace($lockRaw, "`${1}$version`${2}", 1)
-            [IO.File]::WriteAllText($lockResolved, $lockRaw, [Text.UTF8Encoding]::new($false))
-          }
-
-          Write-Host "Resolved version=$version tag=$tagName release=$shouldRelease"
-          "version=$version" >> $env:GITHUB_OUTPUT
           "tag=$tagName" >> $env:GITHUB_OUTPUT
-          "should_release=$shouldRelease" >> $env:GITHUB_OUTPUT
 
       - name: Run linter
         run: npm run lint
-
-      - name: Verify Mac installers for joint release
-        id: mac
-        if: inputs.mac_transfer_id != ''
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ steps.ver.outputs.tag }}
-          TRANSFER_ID: ${{ inputs.mac_transfer_id }}
-          WINDOWS_CHANGES_ZH: ${{ inputs.windows_changes_zh }}
-          WINDOWS_CHANGES_EN: ${{ inputs.windows_changes_en }}
-        run: |
-          [[ "$TRANSFER_ID" =~ ^[0-9]+$ ]]
-          source="mac-sync-$RELEASE_TAG"
-          commit=$(git rev-parse "refs/tags/$source^{commit}")
-          git merge-base --is-ancestor "$commit" refs/remotes/origin/mac
-          draft=$(gh api "repos/$GH_REPO/releases/$TRANSFER_ID")
-          jq -e --arg source "$source" --arg commit "$commit" '
-            .draft and (.tag_name | startswith("mac-transfer-")) and
-            .body == $source and .target_commitish == $commit and (.assets | length == 3)
-          ' <<< "$draft" >/dev/null
-          mkdir -p release
-          version="${RELEASE_TAG#v}"
-          for name in "cTunes_${version}_aarch64.dmg" "cTunes_${version}_x64.dmg" macos-release-notes.md; do
-            asset=$(jq -ce --arg name "$name" '.assets[] | select(.name == $name and .state == "uploaded" and .size > 0)' <<< "$draft")
-            id=$(jq -er .id <<< "$asset")
-            digest=$(jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$")) | ltrimstr("sha256:")' <<< "$asset")
-            gh api -H 'Accept: application/octet-stream' "repos/$GH_REPO/releases/assets/$id" > "release/$name"
-            printf '%s  %s\n' "$digest" "release/$name" | sha256sum -c
-          done
-          node --input-type=module <<'JS'
-          import { readFileSync } from 'node:fs'
-          const notes = readFileSync('release/macos-release-notes.md', 'utf8').trim()
-          const [zh, en, extra] = notes.split("### macOS · What's changed")
-          const title = '### macOS · 更新摘要\n'
-          const han = /[\p{Script=Han}]/u
-          const bullets = (text, valid) => text.trim().split(/\r?\n/).every(line => /^- \S/.test(line) && valid(line))
-          if (!zh.startsWith(title) || !en || extra !== undefined || /<!--|-->/.test(notes) ||
-              !bullets(zh.slice(title.length), line => han.test(line)) ||
-              !bullets(en, line => /[a-z]/i.test(line) && !han.test(line))) process.exit(1)
-          const { WINDOWS_CHANGES_ZH: winZh, WINDOWS_CHANGES_EN: winEn } = process.env
-          if (Boolean(winZh) !== Boolean(winEn) ||
-              (winZh && (!han.test(winZh) || han.test(winEn) || !/[a-z]/i.test(winEn)))) process.exit(1)
-          JS
-          {
-            printf '### Windows · 更新摘要\n\n- %s\n\n' "${WINDOWS_CHANGES_ZH:-版本号同步至 $version，Windows 功能没有变更。}"
-            printf '### Windows · What\x27s changed\n\n- %s\n\n' "${WINDOWS_CHANGES_EN:-Bumped the Windows version to $version for the joint release. Windows behavior is unchanged.}"
-            printf '### macOS · 同步日志\n\n- 双架构 DMG 在本机生成，由 [GitHub Actions](%s/%s/actions/runs/%s) 校验并与 Windows 安装包同时发布。\n' "$GITHUB_SERVER_URL" "$GH_REPO" "$GITHUB_RUN_ID"
-            printf -- '- 来源：[`%s`](%s/%s/commit/%s)\n\n' "$source" "$GITHUB_SERVER_URL" "$GH_REPO" "$commit"
-            cat release/macos-release-notes.md
-          } > release/joint-notes.md
-          echo 'files=release/*.dmg' >> "$GITHUB_OUTPUT"
-          echo 'notes=release/joint-notes.md' >> "$GITHUB_OUTPUT"
 
       - name: Run frontend unit tests
         run: npm test
@@ -204,7 +96,7 @@ jobs:
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
       - name: Build Tauri Windows NSIS installer
-        run: npx tauri build
+        run: npx tauri build --bundles nsis
 
       - name: List generated release artifacts
         run: Get-ChildItem src-tauri/target/release/bundle/nsis
@@ -217,55 +109,109 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Publish GitHub Release
-        id: release
-        if: steps.ver.outputs.should_release == 'true'
-        uses: softprops/action-gh-release@v2
+  publish:
+    needs: build-windows
+    runs-on: ubuntu-latest
+    concurrency:
+      group: ctunes-release
+      queue: max
+    permissions:
+      contents: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ needs.build-windows.outputs.release_tag }}
+      SOURCE_COMMIT: ${{ needs.build-windows.outputs.source_commit }}
+    steps:
+      - uses: actions/download-artifact@v4
         with:
-          tag_name: ${{ steps.ver.outputs.tag }}
-          name: cTunes ${{ steps.ver.outputs.tag }}
-          target_commitish: ${{ github.sha }}
-          draft: ${{ inputs.mac_transfer_id != '' }}
-          make_latest: "true"
-          files: |
-            src-tauri/target/release/bundle/nsis/*.exe
-            ${{ steps.mac.outputs.files }}
-          body_path: ${{ steps.mac.outputs.notes }}
-          generate_release_notes: ${{ inputs.mac_transfer_id == '' }}
-
-      - name: Publish all three installers together
-        if: inputs.mac_transfer_id != ''
+          name: cTunes-win-x64-${{ needs.build-windows.outputs.release_tag }}-${{ github.run_number }}
+          path: release
+      - name: Publish Windows installer
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RELEASE_ID: ${{ steps.release.outputs.id }}
-          RELEASE_TAG: ${{ steps.ver.outputs.tag }}
-          TRANSFER_ID: ${{ inputs.mac_transfer_id }}
         run: |
-          release=$(gh api "repos/$GH_REPO/releases/$RELEASE_ID")
-          jq -e --arg tag "$RELEASE_TAG" --arg sha "$GITHUB_SHA" '
-            .draft and .tag_name == $tag and .target_commitish == $sha and
-            (.assets | length == 3) and all(.assets[]; .state == "uploaded")
-          ' <<< "$release" >/dev/null
-          for file in release/*.dmg src-tauri/target/release/bundle/nsis/*.exe; do
-            name="${file##*/}"
-            digest=$(sha256sum "$file" | cut -d' ' -f1)
-            jq -e --arg name "$name" --arg digest "sha256:$digest" '
-              any(.assets[]; .name == $name and .digest == $digest)
-            ' <<< "$release" >/dev/null
-          done
-          gh api --method PATCH "repos/$GH_REPO/releases/$RELEASE_ID" -F draft=false -f make_latest=true --jq .html_url
-          gh api --method DELETE "repos/$GH_REPO/releases/$TRANSFER_ID" || true
+          installer=(release/*.exe)
+          [[ ${#installer[@]} == 1 && -s "${installer[0]}" ]]
+          if [[ "$GITHUB_REF_NAME" == sync-v* ]]; then
+            version=${RELEASE_TAG#v}
+            release=$(gh release view "$RELEASE_TAG" --json body,isDraft,isPrerelease,targetCommitish,databaseId)
+            jq -e --arg sha "$SOURCE_COMMIT" '.isPrerelease == false and .targetCommitish == $sha' <<< "$release" > /dev/null
+            id=$(jq -r '.databaseId' <<< "$release")
+            if jq -e '.isDraft' <<< "$release" > /dev/null; then
+              jq -e --arg tag "$GITHUB_REF_NAME" '.body == $tag' <<< "$release" > /dev/null
+              gh release upload "$RELEASE_TAG" "${installer[@]}" --clobber
+            fi
+            assets=$(gh api "repos/$GH_REPO/releases/$id/assets")
+            for name in "cTunes_${version}_aarch64.dmg" "cTunes_${version}_x64.dmg" "${installer[0]##*/}"; do
+              jq -e --arg name "$name" '
+                any(.[]; .name == $name and .state == "uploaded" and .size > 0 and
+                  (.digest | type == "string" and test("^sha256:[0-9a-f]{64}$")))
+              ' <<< "$assets" > /dev/null
+            done
+            if jq -e '.isDraft' <<< "$release" > /dev/null; then
+              digest=$(sha256sum "${installer[0]}" | cut -d' ' -f1)
+              jq -e --arg name "${installer[0]##*/}" --arg digest "sha256:$digest" '
+                any(.[]; .name == $name and .digest == $digest)
+              ' <<< "$assets" > /dev/null
+              ref="refs/tags/$RELEASE_TAG"
+              tag=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$RELEASE_TAG" |
+                jq -r --arg ref "$ref" '.[] | select(.ref == $ref) | .object.sha')
+              if [[ -n "$tag" ]]; then
+                sha=$(gh api "repos/$GH_REPO/commits/$RELEASE_TAG" --jq .sha)
+                [[ "$sha" == "$SOURCE_COMMIT" ]]
+              else
+                gh api --method POST "repos/$GH_REPO/git/refs" -f ref="$ref" -f sha="$SOURCE_COMMIT" > /dev/null
+              fi
+              printf 'Windows 和 macOS 同版本发布。构建来源为 `%s`（`%s`）。\n' \
+                "$GITHUB_REF_NAME" "$SOURCE_COMMIT" |
+                gh release edit "$RELEASE_TAG" --verify-tag --draft=false --latest=false --notes-file -
+            fi
+          elif [[ "$GITHUB_REF_NAME" == win-sync-* ]]; then
+            release=$(gh release view "$RELEASE_TAG" --json body,isDraft,isPrerelease,assets)
+            version=${RELEASE_TAG#v}
+            jq -e --arg version "$version" '
+              .isDraft == false and .isPrerelease == false and
+              ([.assets[] | select(.state == "uploaded") | .name] |
+                index("cTunes_\($version)_aarch64.dmg") != null and
+                index("cTunes_\($version)_x64.dmg") != null)
+            ' <<< "$release" > /dev/null
+            if ! jq -e --arg name "${installer[0]##*/}" \
+              'any(.assets[]; .name == $name and .state == "uploaded")' <<< "$release" > /dev/null; then
+              gh release upload "$RELEASE_TAG" "${installer[@]}"
+            fi
+            body=$(jq -r '.body // ""' <<< "$release")
+            if [[ "$body" != *'<!-- release-sync:windows:start -->'* ]]; then
+              {
+                printf '%s' "$body" | sed '/<!-- windows-download:start -->/,/<!-- windows-download:end -->/d'
+                printf '\n\n<!-- release-sync:windows:start -->\n### Windows · 同步日志\n\n'
+                printf -- '- 来源：`%s` · [%s](%s/%s/actions/runs/%s)\n' \
+                  "$GITHUB_REF_NAME" 'GitHub Actions' "$GITHUB_SERVER_URL" "$GH_REPO" "$GITHUB_RUN_ID"
+                printf '<!-- release-sync:windows:end -->\n'
+              } | gh release edit "$RELEASE_TAG" --notes-file -
+            fi
+          elif release=$(gh release view "$RELEASE_TAG" --json isDraft,isPrerelease,assets 2>/dev/null); then
+            jq -e --arg name "${installer[0]##*/}" '
+              .isDraft == false and .isPrerelease == false and
+              any(.assets[]; .name == $name and .state == "uploaded")
+            ' <<< "$release" > /dev/null
+          else
+            gh release create "$RELEASE_TAG" "${installer[@]}" --verify-tag \
+              --title "cTunes $RELEASE_TAG" --generate-notes --latest=false
+          fi
+
+          latest=$(gh release view --json tagName --jq .tagName 2>/dev/null || true)
+          if [[ "$latest" != "$RELEASE_TAG" && "$(printf '%s\n' "$latest" "$RELEASE_TAG" | sort -V | tail -1)" == "$RELEASE_TAG" ]]; then
+            gh release edit "$RELEASE_TAG" --latest
+          fi
 
       - name: Add macOS release status
-        if: steps.ver.outputs.should_release == 'true' && inputs.mac_transfer_id == ''
+        if: startsWith(github.ref_name, 'v')
         continue-on-error: true
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ steps.ver.outputs.tag }}
+          RELEASE_TAG: ${{ needs.build-windows.outputs.release_tag }}
         run: |
           node --input-type=module <<'JS'
           import { execFileSync } from 'node:child_process'
@@ -316,36 +262,10 @@ jobs:
           }
           JS
 
-      - name: Commit bumped version back to main
-        if: steps.ver.outputs.should_release == 'true' && github.ref == 'refs/heads/main'
-        shell: pwsh
-        env:
-          TAG: ${{ steps.ver.outputs.tag }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          git config user.name 'bocchichan'
-          git config user.email '364663827+Bocchlchan@users.noreply.github.com'
-          git add package.json src-tauri/tauri.conf.json src-tauri/Cargo.toml src-tauri/Cargo.lock
-          git diff --cached --quiet
-          if ($LASTEXITCODE -eq 0) {
-            Write-Host 'No version file changes to commit.'
-            exit 0
-          }
-          git commit -m "chore: bump version to $env:TAG [skip ci]"
-          git fetch origin main
-          git rebase origin/main
-          if ($LASTEXITCODE -ne 0) {
-            git rebase --abort
-            Write-Host 'Rebase conflict while syncing version bump; skipping writeback.'
-            exit 0
-          }
-          git push origin HEAD:main
-
   release-notes:
-    needs: build-windows
-    if: needs.build-windows.outputs.should_release == 'true' && inputs.mac_transfer_id == ''
+    needs: publish
     permissions:
       contents: write
     uses: ./.github/workflows/release-notes.yml
     with:
-      source_tag: v${{ needs.build-windows.outputs.version }}
+      source_tag: ${{ github.ref_name }}

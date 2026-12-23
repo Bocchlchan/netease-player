@@ -13,27 +13,27 @@ def git(*args):
 
 
 tag = os.environ["SOURCE_TAG"]
-version = re.fullmatch(r"(mac-sync-|mac-)?v(\d+)\.(\d+)\.(\d+)", tag)
+version = re.fullmatch(r"(sync-|win-sync-|mac-sync-|mac-)?v(\d+)\.(\d+)\.(\d+)", tag)
 if not version:
     raise SystemExit("Invalid release tag")
 
-platform = "macOS" if version[1] else "Windows"
+platform = "macOS" if tag.startswith("mac-") else "Windows"
 head = git("rev-parse", f"refs/tags/{tag}^{{commit}}")
-pattern = r"(?:mac-sync-|mac-)?v(\d+)\.(\d+)\.(\d+)" if version[1] else r"v(\d+)\.(\d+)\.(\d+)"
+pattern = r"(?:mac-sync-|mac-)?v(\d+)\.(\d+)\.(\d+)" if platform == "macOS" else r"(?:(?:win-)?sync-)?v(\d+)\.(\d+)\.(\d+)"
 current = tuple(map(int, version.groups()[1:]))
 previous = []
 for candidate in git("tag", "--merged", head).splitlines():
     match = re.fullmatch(pattern, candidate)
-    if match and candidate.startswith("mac-") == bool(version[1]):
+    if match:
         number = tuple(map(int, match.groups()))
         if number < current:
             previous.append((number, candidate))
 
 base = max(previous)[1] if previous else (
-    git("merge-base", "refs/remotes/origin/main", head) if version[1] else ""
+    git("merge-base", "refs/remotes/origin/main", head) if platform == "macOS" else ""
 )
 subjects = []
-history = "--no-merges" if version[1] else "--first-parent"
+history = "--no-merges" if platform == "macOS" else "--first-parent"
 for subject in git("log", history, "--format=%s", f"{base}..{head}" if base else head).splitlines():
     if "[skip ci]" in subject.lower():
         continue
