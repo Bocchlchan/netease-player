@@ -48,14 +48,18 @@ export async function hydrateSongMetadata(song: Song): Promise<Song | null> {
   }
 }
 
-export async function resolveSongPayload(song: Song, quality: AudioQualityLevel) {
+export async function resolveSongPayload(
+  song: Song,
+  quality: AudioQualityLevel,
+): Promise<Omit<PreparedSongPayload, 'url'> & { url: string | null }> {
   const stream = getSongUrl(song.id, quality)
   const lyricData = getLyric(song.id).then((data) => ({
     lyrics: parseLrcWithTranslation(data.lrc, data.tlyric, data.romalrc, data.yrc),
     pureMusic: Boolean(data.pureMusic),
   })).catch(() => ({ lyrics: [], pureMusic: false }))
   const qualities = getSongAvailableQualities(song.id).catch(() => [] as AudioQualityLevel[])
-  return { song, ...await stream, lyricData, qualities }
+  const { url, level, br, type, size, sr, isPreview } = await stream
+  return { song, url, level, br, type, size, sr, isPreview, lyricData, qualities }
 }
 
 export function availableLevels(available: AudioQualityLevel[], level: string | null) {
@@ -63,11 +67,11 @@ export function availableLevels(available: AudioQualityLevel[], level: string | 
   return actual && !available.includes(actual) ? [...available, actual] : available
 }
 
-export function streamState({ url, level, br, type, size, sr }: PreparedSongPayload) {
+export function streamState({ url, level, br, type, size, sr, isPreview }: PreparedSongPayload) {
   return {
     audioUrl: url,
     actualLevel: level,
-    audioInfo: { br, type, size, sr },
+    audioInfo: { br, type, size, sr, isPreview },
     isLoadingUrl: false,
   }
 }

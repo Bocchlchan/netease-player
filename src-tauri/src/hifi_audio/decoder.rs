@@ -1,12 +1,14 @@
 use super::output::StreamFormat;
 use super::stream::{start_http_stream, StreamHandle};
 use super::HifiPlayRequest;
-use crate::hifi_dsp::{pack_f32_sample, AudioFxMode, FxProcessor, Peq10, SoftLimiter, SpectrumAnalyzer};
+use crate::hifi_dsp::{
+    pack_f32_sample, AudioFxMode, FxProcessor, Peq10, SoftLimiter, SpectrumAnalyzer,
+};
 use std::fs::File;
 use std::io;
 use std::path::Path;
 use symphonia::core::audio::{Channels, Layout, SampleBuffer, SignalSpec};
-use symphonia::core::codecs::{Decoder, DecoderOptions, CODEC_TYPE_NULL};
+use symphonia::core::codecs::{CodecType, Decoder, DecoderOptions, CODEC_TYPE_NULL};
 use symphonia::core::errors::Error as SymphoniaError;
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo};
 use symphonia::core::io::MediaSourceStream;
@@ -29,6 +31,7 @@ pub(super) struct DecodedTrack {
     pub sample_rate: u32,
     pub channels: usize,
     pub bit_depth: u16,
+    pub codec: CodecType,
     pub duration_sec: f64,
     sample_pos: usize,
     layout: Channels,
@@ -38,11 +41,12 @@ pub(super) struct DecodedTrack {
 }
 
 impl DecodedTrack {
-    fn open_symphonia(
+    pub(super) fn open_symphonia(
         client: reqwest::Client,
         source: &str,
         is_local: bool,
         track_id_str: String,
+        prefetch: u64,
     ) -> Result<Self, String> {
         let mut hint = Hint::new();
         let (mss, stream_handle): (MediaSourceStream, Option<StreamHandle>) = if is_local {
@@ -66,7 +70,7 @@ impl DecodedTrack {
             {
                 hint.with_extension(ext);
             }
-            let (grow, handle) = start_http_stream(client, source.to_string())?;
+            let (grow, handle) = start_http_stream(client, source.to_string(), prefetch)?;
             (
                 MediaSourceStream::new(Box::new(grow), Default::default()),
                 Some(handle),
@@ -120,6 +124,7 @@ impl DecodedTrack {
             sample_rate,
             channels,
             bit_depth,
+            codec: cp.codec,
             duration_sec,
             sample_pos: 0,
             layout,
@@ -135,15 +140,19 @@ impl DecodedTrack {
         is_local: bool,
         track_id_str: String,
     ) -> Result<Self, String> {
-        Self::open_symphonia(client, source, is_local, track_id_str)
+        Self::open_symphonia(client, source, is_local, track_id_str, 96 * 1024)
     }
 
     fn samples_len(&self) -> usize {
         self.backend.samples.len()
     }
 
-    fn samples_slice(&self) -> &[f64] {
+    pub fn samples_slice(&self) -> &[f64] {
         self.backend.samples.samples()
+    }
+
+    pub fn decoded_channels(&self) -> usize {
+        self.layout.count()
     }
 
     pub fn decode_info(&self) -> (&'static str, String) {

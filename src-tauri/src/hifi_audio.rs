@@ -124,6 +124,7 @@ fn audio_client(
 mod decoder;
 #[path = "hifi_audio/coreaudio.rs"]
 mod output;
+pub mod spectrogram;
 mod stream;
 
 mod imp {

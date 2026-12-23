@@ -224,6 +224,8 @@ pub fn run() {
             hifi_audio::hifi_set_eq,
             hifi_audio::hifi_set_loudness_normalize,
             hifi_audio::hifi_set_fx,
+            hifi_audio::spectrogram::hifi_analyze_track,
+            hifi_audio::spectrogram::hifi_cancel_analysis,
             hotkeys::desktop_get_hotkeys,
             hotkeys::desktop_set_hotkeys,
         ])

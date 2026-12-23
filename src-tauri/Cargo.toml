@@ -54,6 +54,12 @@ debug = "line-tables-only"
 [profile.dev.package.sha2]
 opt-level = 3
 
+[profile.dev.package.ctunes]
+opt-level = 2
+
+[profile.dev.package.rustfft]
+opt-level = 3
+
 [profile.release]
 panic = "abort"
 codegen-units = 1

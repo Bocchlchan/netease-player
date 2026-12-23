@@ -376,14 +376,14 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       const initialTime = get().currentTime
       const safeResume = Number.isFinite(resumeSec) && resumeSec > 0 ? resumeSec : 0
       try {
-        const { url, level, br, type, size, sr } = await getSongUrl(targetSongId, quality)
+        const { url, level, br, type, size, sr, isPreview } = await getSongUrl(targetSongId, quality)
         const latest = get()
         if (request !== trackRequest || latest.quality !== quality) return false
         if (!url) return false
         set({
           audioUrl: url,
           actualLevel: level,
-          audioInfo: { br, type, size, sr },
+          audioInfo: { br, type, size, sr, isPreview },
           isAutomixing: false,
           trackEpoch: latest.trackEpoch + 1,
           isLoadingUrl: false,
@@ -418,7 +418,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       const request = ++trackRequest
       set({ isLoadingUrl: true })
       try {
-        const { url, level, br, type, size, sr } = await getSongUrl(currentSong.id, quality)
+        const { url, level, br, type, size, sr, isPreview } = await getSongUrl(currentSong.id, quality)
         if (request !== trackRequest) return
 
         if (!url) {
@@ -439,7 +439,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         set({
           audioUrl: url,
           actualLevel: level,
-          audioInfo: { br, type, size, sr },
+          audioInfo: { br, type, size, sr, isPreview },
           isAutomixing: false,
           trackEpoch: get().trackEpoch + 1,
           isLoadingUrl: false,
