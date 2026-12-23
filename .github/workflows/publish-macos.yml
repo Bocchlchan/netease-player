@@ -93,7 +93,7 @@ jobs:
           else
             notes=$'<!-- windows-download:start -->\n> Windows 版暂未更新。\n<!-- windows-download:end -->'
             gh release create "$RELEASE_TAG" release/*.dmg --verify-tag \
-              --title "cTunes $RELEASE_TAG" --generate-notes --notes "$notes" --latest=false
+              --title "cTunes $RELEASE_TAG" --notes "$notes" --latest=false
           fi
       - name: Remove transfer draft
         continue-on-error: true
