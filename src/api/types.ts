@@ -458,6 +458,7 @@ export interface AudioStreamInfo {
   size: number
   sr: number
   bitDepth?: number
+  isPreview?: boolean
 }
 
 export interface RecentPlayItem {

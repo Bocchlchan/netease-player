@@ -18,7 +18,7 @@ import {
   Users,
   X,
 } from 'lucide-react'
-import { getSongArtistList, getSongChorus, getSongCover, QUALITY_OPTIONS, type Song } from '../api/netease'
+import { getSongArtistList, getSongChorus, getSongCover, QUALITY_OPTIONS, type AudioQualityLevel, type Song } from '../api/netease'
 import { AUDIO_FX_OPTIONS, getAudioFxBadge } from '../core/audioFx'
 import { formatAudioInfo } from '../core/audioInfo'
 import { notifyAudioClockSeek } from '../core/audioReactive'
@@ -34,6 +34,7 @@ import { showToastMessage } from '../store/toastStore'
 import { MarqueeText } from './MarqueeText'
 import { SearchBox } from './SearchBox'
 import { SmoothImage } from './SmoothImage'
+import { TrackSpectrogram } from './TrackSpectrogram'
 
 function formatTime(sec: number): string {
   if (!Number.isFinite(sec) || sec < 0) return '0:00'
@@ -162,6 +163,11 @@ export function PlayerBar({
   onToggleLike,
 }: TopPlayerBarProps) {
   const [showQualityMenu, setShowQualityMenu] = useState(false)
+  const [spectrogramTrack, setSpectrogramTrack] = useState<{
+    epoch: number
+    qualities: AudioQualityLevel[]
+    playback: { url: string; level: string } | null
+  } | null>(null)
   const qualityMenu = useAnimatedPresence(showQualityMenu, 160)
   const [isMaximized, setIsMaximized] = useState(false)
   const qualityRef = useRef<HTMLDivElement>(null)
@@ -194,6 +200,8 @@ export function PlayerBar({
   const quality = usePlayerStore((s) => s.quality)
   const actualLevel = usePlayerStore((s) => s.actualLevel)
   const audioInfo = usePlayerStore((s) => s.audioInfo)
+  const localAudioUrl = usePlayerStore((s) => (s.currentSong?.id ?? 0) < 0 ? s.audioUrl : null)
+  const trackEpoch = usePlayerStore((s) => s.trackEpoch)
   const availableQualities = usePlayerStore((s) => s.availableQualities)
   const songChorus = usePlayerStore((s) => s.songChorus)
   const activeHifi = useHifiOutput()
@@ -437,6 +445,25 @@ export function PlayerBar({
                   {audioMetaLine}
                 </div>
               )}
+              {currentSong && '__TAURI_INTERNALS__' in window && (
+                <button
+                  type="button"
+                  className="w-full cursor-pointer px-3 py-1.5 text-left text-xs text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)]"
+                  onClick={() => {
+                    setShowQualityMenu(false)
+                    const { audioUrl, actualLevel, audioInfo } = usePlayerStore.getState()
+                    setSpectrogramTrack({
+                      epoch: trackEpoch,
+                      qualities: isLoadingUrl ? [] : availableQualities,
+                      playback: audioUrl && actualLevel && audioInfo?.isPreview === false
+                        ? { url: audioUrl, level: actualLevel }
+                        : null,
+                    })
+                  }}
+                >
+                  查看声谱图
+                </button>
+              )}
               {activeHifi && (
                 <div className="mx-2 mb-1.5 px-2.5 py-2 rounded-md bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)] space-y-1 text-[10px]">
                   <div className="flex items-center justify-between gap-2">
@@ -523,6 +550,18 @@ export function PlayerBar({
           )}
         </div>
       </div>
+
+      {currentSong && spectrogramTrack?.epoch === trackEpoch && (
+        <TrackSpectrogram
+          epoch={trackEpoch}
+          songId={currentSong.id}
+          songName={formatDisplaySongName(currentSong.name, autoUncensorLyricEnabled)}
+          localUrl={localAudioUrl}
+          qualities={spectrogramTrack.qualities}
+          playback={spectrogramTrack.playback}
+          onClose={() => setSpectrogramTrack(null)}
+        />
+      )}
 
       <div
         onClick={() => {

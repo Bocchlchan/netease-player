@@ -9,7 +9,7 @@ use std::fs::File;
 use std::io;
 use std::path::Path;
 use symphonia::core::audio::{Channels, Layout, SampleBuffer, SignalSpec};
-use symphonia::core::codecs::{Decoder, DecoderOptions, CODEC_TYPE_NULL};
+use symphonia::core::codecs::{CodecType, Decoder, DecoderOptions, CODEC_TYPE_NULL};
 use symphonia::core::errors::Error as SymphoniaError;
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo};
 use symphonia::core::io::MediaSourceStream;
@@ -37,6 +37,7 @@ pub(super) struct DecodedTrack {
     pub sample_rate: u32,
     pub channels: usize,
     pub bit_depth: u16,
+    pub codec: CodecType,
     lossless_pcm: bool,
     pub duration_sec: f64,
     mf_samples: Vec<f64>,
@@ -48,11 +49,12 @@ pub(super) struct DecodedTrack {
 }
 
 impl DecodedTrack {
-    fn open_symphonia(
+    pub(super) fn open_symphonia(
         client: reqwest::Client,
         source: &str,
         is_local: bool,
         track_id_str: String,
+        prefetch: u64,
     ) -> Result<Self, String> {
         let mut hint = Hint::new();
         let (mss, stream_handle): (MediaSourceStream, Option<StreamHandle>) = if is_local {
@@ -76,7 +78,7 @@ impl DecodedTrack {
             {
                 hint.with_extension(ext);
             }
-            let (grow, handle) = start_http_stream(client, source.to_string())?;
+            let (grow, handle) = start_http_stream(client, source.to_string(), prefetch)?;
             (
                 MediaSourceStream::new(Box::new(grow), Default::default()),
                 Some(handle),
@@ -130,6 +132,7 @@ impl DecodedTrack {
             sample_rate,
             channels,
             bit_depth,
+            codec: cp.codec,
             lossless_pcm: is_integer_lossless(&cp),
             duration_sec,
             mf_samples: Vec::new(),
@@ -147,10 +150,11 @@ impl DecodedTrack {
         is_local: bool,
         track_id_str: String,
     ) -> Result<Self, String> {
-        let sym_err = match Self::open_symphonia(client, source, is_local, track_id_str.clone()) {
-            Ok(track) => return Ok(track),
-            Err(err) => err,
-        };
+        let sym_err =
+            match Self::open_symphonia(client, source, is_local, track_id_str.clone(), 96 * 1024) {
+                Ok(track) => return Ok(track),
+                Err(err) => err,
+            };
 
         // Fallback: Windows Media Foundation (supports OEM Dolby Digital Plus / Atmos JOC).
         let mf_err = match MfTrack::open(source) {
@@ -167,6 +171,7 @@ impl DecodedTrack {
                     sample_rate,
                     channels,
                     bit_depth,
+                    codec: CODEC_TYPE_NULL,
                     lossless_pcm: false,
                     duration_sec,
                     mf_samples: Vec::new(),
@@ -190,11 +195,15 @@ impl DecodedTrack {
         }
     }
 
-    fn samples_slice(&self) -> &[f64] {
+    pub fn samples_slice(&self) -> &[f64] {
         match &self.backend {
             TrackBackend::Symphonia(s) => s.samples.samples(),
             TrackBackend::MediaFoundation(_) => &self.mf_samples,
         }
+    }
+
+    pub fn decoded_channels(&self) -> usize {
+        self.layout.count()
     }
 
     pub fn decode_info(&self) -> (&'static str, String) {
@@ -430,8 +439,7 @@ impl Renderer {
             .fx_reverb
             .unwrap_or(fx_mode == AudioFxMode::SlowedReverb);
         let fx_active = fx_mode.is_active() || fx_reverb;
-        let use_bit_perfect =
-            track.bit_perfect(out, prefs.bit_perfect, prefs.volume) && !fx_active;
+        let use_bit_perfect = track.bit_perfect(out, prefs.bit_perfect, prefs.volume) && !fx_active;
         let frame_tmp = &mut [0.0; 2][..out.channels];
         raw_out.reserve(frames_needed * out.block_align);
         for written in 0..frames_needed {
@@ -564,7 +572,11 @@ mod pcm_tests {
         assert!((fl - 0.5).abs() < 1e-9 && fr == 0.0);
         let [l, r] = downmix(layout, &[0., 0., 1., 0., 0., 0.]);
         assert!((l - std::f64::consts::FRAC_1_SQRT_2).abs() < 1e-9 && l == r);
-        assert!(downmix(layout, &[1.; 6]).iter().all(|&s| s > 0.92 && s <= 1.0));
-        assert!(downmix(layout, &[-1.; 6]).iter().all(|&s| s < -0.92 && s >= -1.0));
+        assert!(downmix(layout, &[1.; 6])
+            .iter()
+            .all(|&s| s > 0.92 && s <= 1.0));
+        assert!(downmix(layout, &[-1.; 6])
+            .iter()
+            .all(|&s| s < -0.92 && s >= -1.0));
     }
 }

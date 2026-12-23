@@ -28,7 +28,7 @@ function inferActualLevel(
   br = 0,
 ): string {
   const fmt = (type ?? '').toLowerCase()
-  if (fmt === 'mp3' || (br > 0 && br <= 320000 && fmt !== 'mp4' && fmt !== 'm4a')) {
+  if (fmt === 'mp3' || (br > 0 && br <= 320000 && !['flac', 'alac', 'wav', 'mp4', 'm4a'].includes(fmt))) {
     if (br >= 256000) return 'exhigh'
     if (br >= 160000) return 'higher'
     return 'standard'
@@ -52,6 +52,7 @@ interface SongUrlRespItem {
   type?: string
   size?: number
   sr?: number
+  freeTrialInfo?: unknown
   code: number
 }
 
@@ -86,7 +87,7 @@ export function buildSongUrlParams(
 function normalizeSongUrlResult(
   requested: AudioQualityLevel,
   item: SongUrlRespItem | undefined,
-): { url: string | null; level: string } & AudioStreamInfo {
+) {
   const url = item?.url ? item.url.replace(/^http:\/\//, 'https://') : null
   const br = item?.br ?? 0
   const type = (item?.type ?? '').toUpperCase()
@@ -97,13 +98,14 @@ function normalizeSongUrlResult(
     type,
     size: item?.size ?? 0,
     sr: item?.sr ?? 0,
+    isPreview: Boolean(item?.freeTrialInfo),
   }
 }
 
 export async function getSongUrl(
   id: number,
   level: AudioQualityLevel = 'exhigh',
-): Promise<{ url: string | null; level: string } & AudioStreamInfo> {
+): Promise<{ url: string | null; level: string; isPreview: boolean } & AudioStreamInfo> {
   const params = buildSongUrlParams(id, level)
   const data = await weapiPost<SongUrlResp>(
     '/weapi/song/enhance/player/url/v1',
@@ -116,7 +118,7 @@ export async function getSongUrl(
   const shouldTryEapi =
     Boolean(window.electronAPI?.neteaseEapiPost) &&
     (level === 'sky' || level === 'jymaster' || level === 'jyeffect' || level === 'dolby') &&
-    (!best.url || best.level !== level)
+    (!best.url || best.isPreview || best.level !== level)
 
   if (shouldTryEapi && window.electronAPI?.neteaseEapiPost) {
     const profiles = [
@@ -132,9 +134,9 @@ export async function getSongUrl(
           profile,
         )) as SongUrlResp
         const candidate = normalizeSongUrlResult(level, eapiRes?.data?.[0])
-        if (candidate.url && (candidate.level === level || !best.url)) {
+        if (candidate.url && (!best.url || (!candidate.isPreview && (best.isPreview || candidate.level === level)))) {
           best = candidate
-          if (candidate.level === level) break
+          if (!candidate.isPreview && candidate.level === level) break
         }
       } catch {
       }

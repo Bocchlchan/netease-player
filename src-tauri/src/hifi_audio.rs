@@ -136,6 +136,8 @@ mod mf_decoder;
 mod output;
 #[cfg(windows)]
 mod stream;
+#[cfg(windows)]
+pub mod spectrogram;
 
 #[cfg(windows)]
 mod imp {

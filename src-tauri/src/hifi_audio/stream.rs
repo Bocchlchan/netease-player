@@ -1,12 +1,15 @@
 use futures_util::StreamExt;
+use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::PathBuf;
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, LazyLock, Mutex, Weak};
 use std::time::Duration;
 use symphonia::core::io::MediaSource;
 
 const STREAM_TIMEOUT: Duration = Duration::from_secs(12);
+static DOWNLOADS: LazyLock<Mutex<HashMap<String, Weak<StreamDownload>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 #[derive(Default)]
 struct StreamProgress {
@@ -89,13 +92,15 @@ impl StreamCache {
     }
 }
 
-pub(super) struct StreamHandle {
+pub(super) type StreamHandle = Arc<StreamDownload>;
+
+pub(super) struct StreamDownload {
     task: tauri::async_runtime::JoinHandle<()>,
     cache: Arc<StreamCache>,
 }
 
-impl StreamHandle {
-    fn cancel(&self) {
+impl Drop for StreamDownload {
+    fn drop(&mut self) {
         self.task.abort();
         self.cache.update(|state| {
             if !state.done {
@@ -103,12 +108,6 @@ impl StreamHandle {
                 state.done = true;
             }
         });
-    }
-}
-
-impl Drop for StreamHandle {
-    fn drop(&mut self) {
-        self.cancel();
     }
 }
 
@@ -163,36 +162,85 @@ impl MediaSource for GrowingMediaSource {
 pub(super) fn start_http_stream(
     client: reqwest::Client,
     url: String,
+    prefetch: u64,
 ) -> Result<(GrowingMediaSource, StreamHandle), String> {
-    let path =
-        std::env::temp_dir().join(format!("ctunes-hifi-{:032x}.audio", rand::random::<u128>()));
-    let writer = File::create_new(&path).map_err(|e| e.to_string())?;
-    let cache = Arc::new(StreamCache {
-        path,
-        progress: Mutex::default(),
-        ready: Condvar::new(),
-    });
-    let file = File::open(&cache.path).map_err(|e| e.to_string())?;
-    let source = GrowingMediaSource {
-        file,
-        pos: 0,
-        cache: cache.clone(),
-    };
-    let worker = cache.clone();
-    let task = tauri::async_runtime::spawn(async move {
-        let error = worker.download(client, url, writer).await.err();
-        worker.update(|state| {
-            state.done = true;
-            state.error = error;
+    let mut downloads = DOWNLOADS.lock().unwrap();
+    let handle = if let Some(existing) = downloads
+        .get(&url)
+        .and_then(Weak::upgrade)
+        .filter(|download| download.cache.progress.lock().unwrap().error.is_none())
+    {
+        existing
+    } else {
+        let path =
+            std::env::temp_dir().join(format!("ctunes-hifi-{:032x}.audio", rand::random::<u128>()));
+        let writer = File::create_new(&path).map_err(|e| e.to_string())?;
+        let cache = Arc::new(StreamCache {
+            path,
+            progress: Mutex::default(),
+            ready: Condvar::new(),
         });
-    });
-    let handle = StreamHandle { task, cache };
+        let worker = cache.clone();
+        let request_url = url.clone();
+        let task = tauri::async_runtime::spawn(async move {
+            let error = worker.download(client, request_url, writer).await.err();
+            worker.update(|state| {
+                state.done = true;
+                state.error = error;
+            });
+        });
+        let download = Arc::new(StreamDownload { task, cache });
+        downloads.retain(|_, current| current.strong_count() > 0);
+        downloads.insert(url, Arc::downgrade(&download));
+        download
+    };
+    drop(downloads);
+    let cache = handle.cache.clone();
+    let source = GrowingMediaSource {
+        file: File::open(&cache.path).map_err(|e| e.to_string())?,
+        pos: 0,
+        cache,
+    };
     let received = handle
         .cache
-        .wait_for(|s| s.written >= 96 * 1024)
+        .wait_for(|s| s.written >= prefetch)
         .map_err(|e| e.to_string())?;
     if received == 0 {
         return Err("未收到音频数据".into());
     }
     Ok((source, handle))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::TcpListener;
+
+    #[test]
+    fn readers_share_one_transfer_and_keep_independent_positions() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            let mut request = [0; 4096];
+            socket.read(&mut request).unwrap();
+            socket
+                .write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 8\r\nConnection: close\r\n\r\nabcdefgh",
+                )
+                .unwrap();
+        });
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let (mut first, first_handle) = start_http_stream(client.clone(), url.clone(), 1).unwrap();
+        let (mut second, second_handle) = start_http_stream(client, url, 8).unwrap();
+        assert!(Arc::ptr_eq(&first_handle, &second_handle));
+        drop(first_handle);
+        let mut bytes = [0; 2];
+        second.seek(SeekFrom::Start(4)).unwrap();
+        second.read_exact(&mut bytes).unwrap();
+        assert_eq!(&bytes, b"ef");
+        first.read_exact(&mut bytes).unwrap();
+        assert_eq!(&bytes, b"ab");
+        server.join().unwrap();
+    }
 }

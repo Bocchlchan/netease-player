@@ -175,8 +175,8 @@ jobs:
               !bullets(en, line => /[a-z]/i.test(line) && !han.test(line))) process.exit(1)
           JS
           {
-            printf '### Windows · 更新摘要\n\n- 版本号同步至 %s，Windows 功能没有变更。\n\n' "$version"
-            printf '### Windows · What\x27s changed\n\n- Bumped the Windows version to %s for the joint release. Windows behavior is unchanged.\n\n' "$version"
+            printf '### Windows · 更新摘要\n\n- 新增歌曲声谱图和最高音质分析，Windows 与 macOS 同步至 %s。\n\n' "$version"
+            printf '### Windows · What\x27s changed\n\n- Added track spectrograms and highest-quality analysis. Windows and macOS share version %s.\n\n' "$version"
             printf '### macOS · 同步日志\n\n- 双架构 DMG 在本机生成，由 [GitHub Actions](%s/%s/actions/runs/%s) 校验并与 Windows 安装包同时发布。\n' "$GITHUB_SERVER_URL" "$GH_REPO" "$GITHUB_RUN_ID"
             printf -- '- 来源：[`%s`](%s/%s/commit/%s)\n\n' "$source" "$GITHUB_SERVER_URL" "$GH_REPO" "$commit"
             cat release/macos-release-notes.md
