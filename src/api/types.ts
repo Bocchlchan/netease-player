@@ -85,7 +85,7 @@ export interface HifiSpectrumPayload {
   energy: number
 }
 
-export type ExternalLyricSourceId = 'amll' | 'qq' | 'kugou' | 'kuwo' | 'lrclib'
+export type ExternalLyricSourceId = 'amll' | 'qq' | 'kugou' | 'kuwo' | 'lrclib' | 'youtube'
 
 export interface ExternalLyricCandidatePayload {
   source: ExternalLyricSourceId

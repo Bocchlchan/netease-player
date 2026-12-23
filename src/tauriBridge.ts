@@ -295,7 +295,8 @@ function initTauriBridge(): void {
     hifiSetBitPerfect: (bitPerfect) => invoke<void>('hifi_set_bit_perfect', { bitPerfect }),
     hifiSetLoudnessNormalize: (enabled) =>
       invoke<void>('hifi_set_loudness_normalize', { enabled }),
-    hifiSetFx: (mode) => invoke<void>('hifi_set_fx', { mode }),
+    hifiSetFx: (mode, reverb) =>
+      invoke<void>('hifi_set_fx', { mode, reverb: typeof reverb === 'boolean' ? reverb : null }),
     getHotkeys: () => invoke<HotkeyStatus>('desktop_get_hotkeys'),
     setHotkeys: (config: HotkeyConfig) => invoke<HotkeyStatus>('desktop_set_hotkeys', { config }),
     onHifiState: (cb) => subscribe<HifiStatus>('hifi:state', cb),

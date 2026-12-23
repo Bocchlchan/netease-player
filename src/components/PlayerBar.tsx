@@ -19,7 +19,7 @@ import {
   X,
 } from 'lucide-react'
 import { getSongArtistList, getSongChorus, getSongCover, QUALITY_OPTIONS, type Song } from '../api/netease'
-import { AUDIO_FX_OPTIONS, getAudioFxOption } from '../core/audioFx'
+import { AUDIO_FX_OPTIONS, getAudioFxBadge } from '../core/audioFx'
 import { formatAudioInfo } from '../core/audioInfo'
 import { notifyAudioClockSeek } from '../core/audioReactive'
 import { formatDisplaySongName } from '../core/lyricUncensor'
@@ -28,6 +28,7 @@ import { useAnimatedPresence } from '../hooks/useAnimatedPresence'
 import { useAudioFxStore } from '../store/audioFxStore'
 import { useHifiOutput } from '../store/audioPrefsStore'
 import { openActionMenu, type ContextMenuEntry } from '../store/contextMenuStore'
+import { useListenTogetherStore } from '../store/listenTogetherStore'
 import { usePlayerStore } from '../store/playerStore'
 import { showToastMessage } from '../store/toastStore'
 import { MarqueeText } from './MarqueeText'
@@ -197,8 +198,11 @@ export function PlayerBar({
   const songChorus = usePlayerStore((s) => s.songChorus)
   const activeHifi = useHifiOutput()
   const fxMode = useAudioFxStore((s) => s.mode)
+  const reverbEnabled = useAudioFxStore((s) => s.reverbEnabled)
   const setFxMode = useAudioFxStore((s) => s.setMode)
-  const fxOption = getAudioFxOption(fxMode)
+  const setReverbEnabled = useAudioFxStore((s) => s.setReverbEnabled)
+  const inRoom = useListenTogetherStore((s) => s.inRoom)
+  const fxBadge = getAudioFxBadge(fxMode, reverbEnabled)
   const {
     togglePlay,
     nextSong,
@@ -361,9 +365,9 @@ export function PlayerBar({
                 {kbpsText}
               </span>
             )}
-            {fxOption.shortLabel && (
+            {fxBadge && (
               <span className="px-1 rounded text-[9px] font-bold bg-[rgba(var(--am-accent-rgb),0.18)] text-[var(--am-accent)]">
-                {fxOption.shortLabel}
+                {fxBadge}
               </span>
             )}
           </button>
@@ -375,26 +379,33 @@ export function PlayerBar({
               } am-quality-menu origin-top-left absolute left-0 top-9 w-64 overflow-y-auto rounded-xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] py-1.5 z-50`}
             >
               <div className="px-3 pt-1 pb-1.5 border-b border-[var(--am-border-subtle)] mb-1">
-                <div className="text-[10.5px] font-medium text-[var(--am-text-muted)] mb-1.5">
-                  音效模式
+                <div className="text-[10.5px] font-medium text-[var(--am-text-muted)] mb-1.5 flex items-center justify-between">
+                  <span>音效</span>
+                  {inRoom && <span className="text-[9.5px] text-[var(--am-text-faint)]">一起听中</span>}
                 </div>
                 <div className="grid grid-cols-3 gap-1">
                   {AUDIO_FX_OPTIONS.map((opt) => {
                     const active = fxMode === opt.id
-                    const compact = opt.id === 'slowed_reverb' ? 'S+R' : opt.id === 'nightcore' ? 'NC' : '原声'
+                    const compact = opt.id === 'slowed_reverb' ? 'Slowed' : opt.id === 'nightcore' ? 'NC' : '原声'
+                    const blocked = inRoom && opt.id !== 'off'
                     return (
                       <button
                         key={opt.id}
                         type="button"
-                        title={opt.label}
+                        title={blocked ? '一起听中暂不可用' : opt.label}
                         onClick={() => {
-                          setFxMode(opt.id)
+                          if (!setFxMode(opt.id)) {
+                            showToastMessage('一起听中暂不可用')
+                            return
+                          }
                           showToastMessage(`已切换音效：${opt.label}`)
                         }}
                         className={`h-6 rounded-md text-[10.5px] font-medium border cursor-pointer transition ${
                           active
                             ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)] border-transparent'
-                            : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] border-[var(--am-border-subtle)] hover:bg-[var(--am-bg-surface-hover)]'
+                            : blocked
+                              ? 'bg-[var(--am-bg-surface)] text-[var(--am-text-faint)] border-[var(--am-border-subtle)] opacity-55'
+                              : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] border-[var(--am-border-subtle)] hover:bg-[var(--am-bg-surface-hover)]'
                         }`}
                       >
                         {compact}
@@ -402,6 +413,21 @@ export function PlayerBar({
                     )
                   })}
                 </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !reverbEnabled
+                    setReverbEnabled(next)
+                    showToastMessage(next ? '已开启混响' : '已关闭混响')
+                  }}
+                  className={`mt-1.5 w-full h-6 px-2 rounded-md text-[10.5px] font-medium border cursor-pointer transition flex items-center justify-center ${
+                    reverbEnabled
+                      ? 'bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)] border-[rgba(var(--am-accent-rgb),0.35)]'
+                      : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] border-[var(--am-border-subtle)] hover:bg-[var(--am-bg-surface-hover)]'
+                  }`}
+                >
+                  混响 Reverb
+                </button>
               </div>
               <div className="px-3 py-1 text-[11px] font-medium text-[var(--am-text-muted)]">
                 {isLocal ? '本地音频信息' : '音频质量'}

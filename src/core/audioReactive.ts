@@ -18,7 +18,7 @@ let compWetGain: GainNode | null = null
 let fxDryGain: GainNode | null = null
 let fxWetGain: GainNode | null = null
 let fxConvolver: ConvolverNode | null = null
-let fxMode: AudioFxMode = 'off'
+let fxReverbEnabled = false
 let eqEnabled = false
 let eqGains: number[] = EQ_BANDS.map(() => 0)
 let loudnessNormalizeEnabled = false
@@ -251,20 +251,48 @@ export function setLoudnessNormalize(enabled: boolean): void {
   applyCompressorNodes(false)
 }
 
+export const REVERB_DRY_GAIN = 0.8
+export const REVERB_WET_GAIN = 0.33
+
+export function generateReverbImpulseChannel(
+  sampleRate: number,
+  random: () => number = Math.random,
+): Float32Array {
+  const sr = Math.max(8000, sampleRate || 48000)
+  const length = Math.floor(sr * 2.4)
+  const data = new Float32Array(length)
+  // Band-limit the tail (140 Hz–3.2 kHz) independently of sample rate so bass stays tight
+  // and high frequencies decay warmly like the Rust Schroeder reverb.
+  const lpAlpha = 1 - Math.exp((-2 * Math.PI * 3200) / sr)
+  const hpAlpha = 1 - Math.exp((-2 * Math.PI * 140) / sr)
+  let lp = 0
+  let hpState = 0
+  let sumSq = 0
+  for (let i = 0; i < length; i++) {
+    const t = i / length
+    const env = Math.pow(1 - t, 2.4)
+    const white = random() * 2 - 1
+    lp += (white - lp) * lpAlpha
+    hpState += (lp - hpState) * hpAlpha
+    const v = (lp - hpState) * env
+    data[i] = v
+    sumSq += v * v
+  }
+  // Normalize to predictable music-band loudness across 44.1 / 48 / 96 / 192 kHz instead of
+  // relying on ConvolverNode's default -58 dB GainCalibration scaling.
+  const norm = sumSq > 0 ? Math.sqrt(44100 / sr) / Math.sqrt(sumSq) : 1
+  for (let i = 0; i < length; i++) {
+    data[i] *= norm
+  }
+  return data
+}
+
 function buildReverbImpulse(ctx: AudioContext): AudioBuffer {
   const sr = ctx.sampleRate || 48000
   const length = Math.floor(sr * 2.4)
   const buf = ctx.createBuffer(2, length, sr)
   for (let ch = 0; ch < 2; ch++) {
-    const data = buf.getChannelData(ch)
-    let lp = 0
-    for (let i = 0; i < length; i++) {
-      const t = i / length
-      const env = Math.pow(1 - t, 2.4)
-      const white = Math.random() * 2 - 1
-      lp = lp * 0.72 + white * 0.28
-      data[i] = lp * env * 0.9
-    }
+    buf.getChannelData(ch).set(generateReverbImpulseChannel(sr))
   }
   return buf
 }
@@ -272,9 +300,9 @@ function buildReverbImpulse(ctx: AudioContext): AudioBuffer {
 function applyFxNodes(immediate = false): void {
   if (!audioCtx || !fxDryGain || !fxWetGain) return
   const now = audioCtx.currentTime
-  const reverb = fxMode === 'slowed_reverb'
-  const dry = reverb ? 0.86 : 1
-  const wet = reverb ? 0.28 : 0
+  const reverb = fxReverbEnabled
+  const dry = reverb ? REVERB_DRY_GAIN : 1
+  const wet = reverb ? REVERB_WET_GAIN : 0
   if (immediate) {
     fxDryGain.gain.setValueAtTime(dry, now)
     fxWetGain.gain.setValueAtTime(wet, now)
@@ -286,8 +314,8 @@ function applyFxNodes(immediate = false): void {
   }
 }
 
-export function setWebAudioFxMode(mode: AudioFxMode): void {
-  fxMode = mode
+export function setWebAudioFxMode(mode: AudioFxMode, reverbEnabled?: boolean): void {
+  fxReverbEnabled = reverbEnabled ?? mode === 'slowed_reverb'
   applyFxNodes(false)
   const rate = getAudioFxRate(mode)
   for (const el of registeredDecks) {
@@ -373,6 +401,8 @@ function ensureMixerContext(): boolean {
       fxDryGain = audioCtx.createGain()
       fxWetGain = audioCtx.createGain()
       fxConvolver = audioCtx.createConvolver()
+      // Disable built-in W3C GainCalibration normalization so wet energy matches WASAPI reverb.
+      fxConvolver.normalize = false
       fxConvolver.buffer = buildReverbImpulse(audioCtx)
       const fxMerge = audioCtx.createGain()
       tail.connect(fxDryGain)

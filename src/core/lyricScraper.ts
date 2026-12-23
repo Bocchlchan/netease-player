@@ -21,7 +21,7 @@ import {
 } from './lyricScript'
 import { restoreMaskedText } from './lyricUncensor'
 
-export type LyricScrapeSourceId = 'local' | 'amll' | 'netease' | 'qq' | 'kugou' | 'kuwo' | 'lrclib'
+export type LyricScrapeSourceId = 'local' | 'amll' | 'netease' | 'qq' | 'kugou' | 'kuwo' | 'lrclib' | 'youtube'
 export type LyricScrapeNotifyMode = 'smart' | 'app' | 'system'
 
 export type LyricScrapeSources = Record<LyricScrapeSourceId, boolean>
@@ -34,6 +34,7 @@ export const LYRIC_SOURCE_OPTIONS: ReadonlyArray<{ id: LyricScrapeSourceId; labe
   { id: 'kugou', label: '酷狗音乐', wordSync: true },
   { id: 'kuwo', label: '酷我音乐', wordSync: true },
   { id: 'lrclib', label: 'LRCLIB' },
+  { id: 'youtube', label: 'YouTube' },
 ]
 
 export interface LyricScrapeResult {
@@ -392,14 +393,22 @@ export function hasScrapableSources(sources: LyricScrapeSources): boolean {
     sources.qq ||
     sources.kugou ||
     sources.kuwo ||
-    sources.lrclib
+    sources.lrclib ||
+    sources.youtube
   )
 }
 
 function hasExternalSources(
   sources: Pick<LyricScrapeSources, ExternalLyricSourceId>,
 ): boolean {
-  return sources.amll || sources.qq || sources.kugou || sources.kuwo || sources.lrclib
+  return (
+    sources.amll ||
+    sources.qq ||
+    sources.kugou ||
+    sources.kuwo ||
+    sources.lrclib ||
+    sources.youtube
+  )
 }
 
 async function scrapeFromNetease(
@@ -657,6 +666,7 @@ export async function fetchExternalUncensorData(
             kugou: sources.kugou,
             kuwo: sources.kuwo,
             lrclib: sources.lrclib,
+            youtube: sources.youtube,
           },
         })
         .catch(() => ({ ok: false, candidates: [] as ExternalLyricCandidatePayload[] })),
@@ -669,7 +679,7 @@ export async function fetchExternalUncensorData(
             artist: tradArtist,
             durationSec: effectiveDurSec,
             includePlain: true,
-            sources: { amll: false, qq: false, kugou: false, kuwo: false, lrclib: true },
+            sources: { amll: false, qq: false, kugou: false, kuwo: false, lrclib: true, youtube: false },
           })
           .catch(() => ({ ok: false, candidates: [] as ExternalLyricCandidatePayload[] })),
       )
@@ -729,6 +739,7 @@ async function fetchExternalMatchesByPlan(
     kugou: sources.kugou,
     kuwo: sources.kuwo,
     lrclib: sources.lrclib,
+    youtube: sources.youtube,
   }
   const { toSimplified, tradTitle, tradArtist } = await loadScriptHelpers(
     queryPlan.searchTitle,
@@ -762,7 +773,7 @@ async function fetchExternalMatchesByPlan(
           title: tradTitle,
           artist: tradArtist,
           durationSec,
-          sources: { amll: false, qq: false, kugou: false, kuwo: false, lrclib: true },
+          sources: { amll: false, qq: false, kugou: false, kuwo: false, lrclib: true, youtube: false },
         })
         .catch(() => ({ ok: false, candidates: [] as ExternalLyricCandidatePayload[] }))
       extras.push(
@@ -867,7 +878,7 @@ export async function scrapeLyricsForSong(
       : Math.round(durationSec)
   const neteaseId = song.id > 0 ? song.id : song.neteaseId && song.neteaseId > 0 ? song.neteaseId : 0
 
-  const sourceMask = `${Number(sources.local)}${Number(sources.amll)}${Number(sources.netease)}${Number(sources.qq)}${Number(sources.kugou)}${Number(sources.kuwo)}${Number(sources.lrclib)}${Number(preferWordSync)}`
+  const sourceMask = `${Number(sources.local)}${Number(sources.amll)}${Number(sources.netease)}${Number(sources.qq)}${Number(sources.kugou)}${Number(sources.kuwo)}${Number(sources.lrclib)}${Number(sources.youtube)}${Number(preferWordSync)}`
   const cacheKey = `${song.id > 0 ? song.id : filePath || song.name}::${neteaseId}::${queryPlan.searchTitle}::${queryPlan.searchArtist}::${sourceMask}`
 
   if (!force && scrapeResultCache.has(cacheKey)) {

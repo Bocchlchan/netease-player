@@ -699,6 +699,7 @@ fn catmull_rom(y0: f64, y1: f64, y2: f64, y3: f64, t: f64) -> f64 {
 /// Real-time 4-point Catmull-Rom varispeed resampler + stereo reverb processor.
 pub struct FxProcessor {
     mode: AudioFxMode,
+    reverb_enabled: bool,
     hist: [[f64; 2]; 4],
     primed: bool,
     phase: f64,
@@ -710,6 +711,7 @@ impl FxProcessor {
     pub fn new(sample_rate: f64, channels: usize) -> Self {
         Self {
             mode: AudioFxMode::Off,
+            reverb_enabled: false,
             hist: [[0.0; 2]; 4],
             primed: false,
             phase: 0.0,
@@ -723,17 +725,18 @@ impl FxProcessor {
         self.reverb.reconfigure(sample_rate);
     }
 
-    pub fn set_mode(&mut self, next: AudioFxMode) {
-        if self.mode == next {
+    pub fn set_params(&mut self, next: AudioFxMode, reverb_enabled: bool) {
+        if self.mode == next && self.reverb_enabled == reverb_enabled {
             return;
         }
-        let was_reverb = self.mode == AudioFxMode::SlowedReverb;
+        let was_reverb = self.reverb_enabled;
         self.mode = next;
+        self.reverb_enabled = reverb_enabled;
         if next == AudioFxMode::Off {
             self.primed = false;
             self.phase = 0.0;
         }
-        if !was_reverb && next == AudioFxMode::SlowedReverb {
+        if !was_reverb && reverb_enabled {
             self.reverb.reset();
         }
     }
@@ -751,7 +754,12 @@ impl FxProcessor {
         F: FnMut() -> Option<[f64; 2]>,
     {
         if self.mode == AudioFxMode::Off {
-            return pull();
+            let dry = pull()?;
+            return Some(if self.reverb_enabled {
+                self.reverb.process_stereo(dry)
+            } else {
+                dry
+            });
         }
         if !self.primed {
             let first = pull()?;
@@ -792,7 +800,7 @@ impl FxProcessor {
         };
         self.phase += self.mode.rate();
         let dry = [out_l, out_r];
-        if self.mode == AudioFxMode::SlowedReverb {
+        if self.reverb_enabled {
             Some(self.reverb.process_stereo(dry))
         } else {
             Some(dry)
@@ -875,7 +883,7 @@ mod tests {
         assert!((AudioFxMode::Nightcore.rate() - 1.22).abs() < 1e-9);
 
         let mut fx_slow = FxProcessor::new(48000.0, 2);
-        fx_slow.set_mode(AudioFxMode::SlowedReverb);
+        fx_slow.set_params(AudioFxMode::SlowedReverb, true);
         let mut consumed = 0usize;
         let mut energy_tail = 0.0_f64;
         for out_i in 0..12000 {
@@ -898,8 +906,27 @@ mod tests {
         assert!(consumed > 10000 && consumed < 10400, "consumed={consumed}");
         assert!(energy_tail > 2.0, "energy_tail={energy_tail}");
 
+        // Independent reverb works at normal 1.0x speed too.
+        let mut fx_orig_rev = FxProcessor::new(48000.0, 2);
+        fx_orig_rev.set_params(AudioFxMode::Off, true);
+        let mut orig_consumed = 0usize;
+        let mut orig_tail = 0.0_f64;
+        for out_i in 0..6000 {
+            let frame = fx_orig_rev.next_frame(|| {
+                orig_consumed += 1;
+                Some(if orig_consumed <= 128 { [0.6, 0.6] } else { [0.0, 0.0] })
+            });
+            if out_i > 2000 {
+                if let Some([l, r]) = frame {
+                    orig_tail += l.abs() + r.abs();
+                }
+            }
+        }
+        assert_eq!(orig_consumed, 6000);
+        assert!(orig_tail > 1.0, "orig_tail={orig_tail}");
+
         let mut fx_nc = FxProcessor::new(48000.0, 2);
-        fx_nc.set_mode(AudioFxMode::Nightcore);
+        fx_nc.set_params(AudioFxMode::Nightcore, false);
         let mut nc_consumed = 0usize;
         for _ in 0..1000 {
             let _ = fx_nc.next_frame(|| {
@@ -909,5 +936,23 @@ mod tests {
         }
         // Nightcore consumes ~1.22 * 1000 ~= 1220 frames.
         assert!(nc_consumed > 1200 && nc_consumed < 1250, "nc_consumed={nc_consumed}");
+
+        // Slowed without reverb has zero lingering tail after the burst finishes.
+        let mut fx_slow_dry = FxProcessor::new(48000.0, 2);
+        fx_slow_dry.set_params(AudioFxMode::SlowedReverb, false);
+        let mut dry_consumed = 0usize;
+        let mut dry_tail = 0.0_f64;
+        for out_i in 0..6000 {
+            let frame = fx_slow_dry.next_frame(|| {
+                dry_consumed += 1;
+                Some(if dry_consumed <= 128 { [0.6, 0.6] } else { [0.0, 0.0] })
+            });
+            if out_i > 2000 {
+                if let Some([l, r]) = frame {
+                    dry_tail += l.abs() + r.abs();
+                }
+            }
+        }
+        assert_eq!(dry_tail, 0.0);
     }
 }

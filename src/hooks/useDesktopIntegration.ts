@@ -162,7 +162,11 @@ export function useDesktopIntegration(onToggleLikeCurrent?: () => void) {
         toggleLikeRef.current?.()
       } else if (cmd === 'cycleFx') {
         const next = useAudioFxStore.getState().cycleMode()
-        showToastMessage(`音效模式：${getAudioFxOption(next).label}`)
+        if (!next) {
+          showToastMessage('一起听中暂不可用')
+        } else {
+          showToastMessage(`音效模式：${getAudioFxOption(next).label}`)
+        }
       }
     })
     const offLyric = window.electronAPI?.onDesktopLyricStateChange?.((visible) => {

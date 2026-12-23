@@ -13,14 +13,14 @@ export const AUDIO_FX_OPTIONS: readonly AudioFxOption[] = [
     id: 'off',
     label: '原声',
     shortLabel: '',
-    desc: '原速原调直通',
+    desc: '1.0× 原速原调',
     rate: 1,
   },
   {
     id: 'slowed_reverb',
-    label: 'Slowed + Reverb',
-    shortLabel: 'S+R',
-    desc: '0.85× 慢放降调 + 立体声混响',
+    label: 'Slowed',
+    shortLabel: 'Slowed',
+    desc: '0.85× 慢放降调',
     rate: 0.85,
   },
   {
@@ -31,6 +31,12 @@ export const AUDIO_FX_OPTIONS: readonly AudioFxOption[] = [
     rate: 1.22,
   },
 ]
+
+export function getAudioFxBadge(mode: AudioFxMode, reverbEnabled: boolean): string {
+  if (mode === 'slowed_reverb') return reverbEnabled ? 'S+R' : 'Slowed'
+  if (mode === 'nightcore') return reverbEnabled ? 'NC+R' : 'NC'
+  return reverbEnabled ? 'Rev' : ''
+}
 
 export function normalizeAudioFxMode(raw: unknown): AudioFxMode {
   return raw === 'slowed_reverb' || raw === 'nightcore' ? raw : 'off'

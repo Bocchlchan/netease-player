@@ -24,7 +24,7 @@ const HOTKEY_ROWS: Array<{ field: HotkeyField; label: string; desc: string }> = 
   { field: 'nextTrack', label: '下一首', desc: '切换至播放队列下一曲' },
   { field: 'toggleLyric', label: '显示 / 隐藏桌面歌词', desc: '快速呼出或收起悬浮歌词' },
   { field: 'toggleLike', label: '喜欢 / 取消喜欢当前歌曲', desc: '游戏或全屏时顺手加红心' },
-  { field: 'cycleFx', label: '切换音效模式', desc: '原声 → Slowed + Reverb → Nightcore' },
+  { field: 'cycleFx', label: '切换音效模式', desc: '原声 → Slowed → Nightcore' },
   { field: 'volUp', label: '提高音量', desc: '每次增加 8%' },
   { field: 'volDown', label: '降低音量', desc: '每次降低 8%' },
 ]

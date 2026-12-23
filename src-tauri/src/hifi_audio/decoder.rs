@@ -426,12 +426,16 @@ impl Renderer {
         raw_out: &mut Vec<u8>,
     ) -> usize {
         let fx_mode = AudioFxMode::parse(&prefs.fx_mode);
+        let fx_reverb = prefs
+            .fx_reverb
+            .unwrap_or(fx_mode == AudioFxMode::SlowedReverb);
+        let fx_active = fx_mode.is_active() || fx_reverb;
         let use_bit_perfect =
-            track.bit_perfect(out, prefs.bit_perfect, prefs.volume) && !fx_mode.is_active();
+            track.bit_perfect(out, prefs.bit_perfect, prefs.volume) && !fx_active;
         let frame_tmp = &mut [0.0; 2][..out.channels];
         raw_out.reserve(frames_needed * out.block_align);
         for written in 0..frames_needed {
-            let stereo_opt = if !use_bit_perfect && fx_mode.is_active() {
+            let stereo_opt = if !use_bit_perfect && fx_active {
                 self.fx.next_frame(|| pull_stereo_frame(track))
             } else {
                 pull_stereo_frame(track)

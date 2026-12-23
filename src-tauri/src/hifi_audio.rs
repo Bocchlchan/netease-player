@@ -61,6 +61,12 @@ pub struct HifiPlayRequest {
     pub loudness_normalize: bool,
     #[serde(default)]
     pub fx_mode: String,
+    #[serde(default)]
+    pub fx_reverb: Option<bool>,
+}
+
+fn effective_fx_reverb(mode: AudioFxMode, reverb: Option<bool>) -> bool {
+    reverb.unwrap_or(mode == AudioFxMode::SlowedReverb)
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -103,7 +109,10 @@ enum EngineCmd {
     },
     SetBitPerfect(bool),
     SetLoudness(bool),
-    SetFx(AudioFxMode),
+    SetFx {
+        mode: AudioFxMode,
+        reverb: bool,
+    },
 }
 
 fn audio_client(
@@ -268,7 +277,10 @@ mod imp {
                         &o.format,
                         self.prefs.bit_perfect,
                         self.prefs.volume,
-                    ) && !AudioFxMode::parse(&self.prefs.fx_mode).is_active(),
+                    ) && {
+                        let m = AudioFxMode::parse(&self.prefs.fx_mode);
+                        !m.is_active() && !effective_fx_reverb(m, self.prefs.fx_reverb)
+                    },
                     is_playing: self.playing,
                     position_sec: t.position_sec(),
                     duration_sec: t.duration_sec,
@@ -363,14 +375,15 @@ mod imp {
                     self.prefs.loudness_normalize = enabled;
                     return Ok(());
                 }
-                EngineCmd::SetFx(mode) => {
+                EngineCmd::SetFx { mode, reverb } => {
                     self.prefs.fx_mode = match mode {
                         AudioFxMode::Off => "off",
                         AudioFxMode::SlowedReverb => "slowed_reverb",
                         AudioFxMode::Nightcore => "nightcore",
                     }
                     .into();
-                    self.renderer.fx.set_mode(mode);
+                    self.prefs.fx_reverb = Some(reverb);
+                    self.renderer.fx.set_params(mode, reverb);
                 }
             }
             self.notify(None);
@@ -395,12 +408,12 @@ mod imp {
             self.renderer
                 .peq
                 .set_params(p.eq_enabled, gains_to_array(&p.eq_gains));
+            let fx_mode = AudioFxMode::parse(&p.fx_mode);
+            let fx_reverb = effective_fx_reverb(fx_mode, p.fx_reverb);
             self.renderer
                 .fx
                 .reconfigure(out.format.sample_rate as f64, out.format.channels);
-            self.renderer
-                .fx
-                .set_mode(AudioFxMode::parse(&p.fx_mode));
+            self.renderer.fx.set_params(fx_mode, fx_reverb);
             self.renderer.reset();
             self.track = Some(track);
             self.output = Some(out);
@@ -743,6 +756,8 @@ pub fn hifi_set_loudness_normalize(app: AppHandle, enabled: bool) -> Result<(), 
 }
 
 #[tauri::command]
-pub fn hifi_set_fx(app: AppHandle, mode: String) -> Result<(), String> {
-    imp::send(&app, EngineCmd::SetFx(AudioFxMode::parse(&mode)))
+pub fn hifi_set_fx(app: AppHandle, mode: String, reverb: Option<bool>) -> Result<(), String> {
+    let parsed = AudioFxMode::parse(&mode);
+    let rev = effective_fx_reverb(parsed, reverb);
+    imp::send(&app, EngineCmd::SetFx { mode: parsed, reverb: rev })
 }

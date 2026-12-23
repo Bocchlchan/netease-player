@@ -53,7 +53,7 @@ export function createHifiSession(reports: ReturnType<typeof createPlayReports>)
     if (!api?.hifiPlay) return
     const { outputEngine, wasapiDeviceId, bitPerfect, loudnessNormalize, setHifiStatus } = prefs()
     const eq = useEqualizerStore.getState()
-    const fxMode = useAudioFxStore.getState().mode
+    const { mode: fxMode, reverbEnabled: fxReverb } = useAudioFxStore.getState()
     const trackId = crypto.randomUUID()
     current = trackId
     next = null
@@ -66,7 +66,7 @@ export function createHifiSession(reports: ReturnType<typeof createPlayReports>)
       mode: outputEngine === 'wasapi-exclusive' ? 'exclusive' : 'shared',
       deviceId: wasapiDeviceId, bitPerfect, loudnessNormalize,
       volume: player().volume, eqEnabled: eq.enabled, eqGains: eq.gains,
-      fxMode,
+      fxMode, fxReverb,
     }).catch((err) => fail(trackId, err))
   }
 

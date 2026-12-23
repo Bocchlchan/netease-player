@@ -291,6 +291,7 @@ export function createLyricSession(set: PlayerSet, get: PlayerGet) {
               kugou: st.lyricScrapeSources.kugou,
               kuwo: st.lyricScrapeSources.kuwo,
               lrclib: st.lyricScrapeSources.lrclib,
+              youtube: st.lyricScrapeSources.youtube,
             }),
             needsCjkScriptNorm ? loadSimplifiedConverter() : Promise.resolve(null),
           ])

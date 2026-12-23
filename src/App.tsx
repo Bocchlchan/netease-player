@@ -1383,8 +1383,10 @@ export default function App() {
         />
       </DeferredOverlay>
 
-      <ToastBanner />
-      <UpdateBanner />
+      <div className="fixed bottom-5 right-6 z-50 flex flex-col items-end gap-2.5 pointer-events-none max-w-[calc(100vw-2rem)]">
+        <ToastBanner />
+        <UpdateBanner />
+      </div>
       <MvMiniPlayer onReturnToMv={handleOpenMv} />
       {localVideoFile && (
         <LocalVideoModal file={localVideoFile} onClose={() => setLocalVideoFile(null)} />
