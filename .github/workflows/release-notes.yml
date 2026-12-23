@@ -19,51 +19,27 @@ permissions:
   contents: read
 
 jobs:
-  summarize:
+  publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
-    outputs:
-      release_tag: ${{ steps.target.outputs.release_tag }}
-      platform: ${{ steps.target.outputs.platform }}
-      generated: ${{ steps.generate.outcome == 'success' }}
+    timeout-minutes: 8
+    concurrency:
+      group: ctunes-release
+      queue: max
+    permissions:
+      contents: write
     env:
       SOURCE_TAG: ${{ inputs.source_tag }}
       RELEASE_OVERRIDE: ${{ inputs.release_tag }}
+      GH_REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Check published installers
-        id: target
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          [[ "$SOURCE_TAG" =~ ^(sync-|win-sync-|mac-sync-|mac-)?v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          release_tag="${SOURCE_TAG#mac-sync-}"
-          release_tag="${release_tag#win-sync-}"
-          release_tag="${release_tag#sync-}"
-          if [[ -n "$RELEASE_OVERRIDE" ]]; then
-            release_tag="$RELEASE_OVERRIDE"
-          elif [[ "$SOURCE_TAG" == mac-v* ]] && gh release view "$SOURCE_TAG" --json tagName >/dev/null 2>&1; then
-            release_tag="$SOURCE_TAG"
-          fi
-          assets=$(gh release view "$release_tag" --json assets --jq '.assets[] | select(.state == "uploaded") | .name')
-          if [[ "$SOURCE_TAG" == mac-* ]]; then
-            version="${SOURCE_TAG##*v}"
-            grep -Fx "cTunes_${version}_aarch64.dmg" <<< "$assets"
-            grep -Fx "cTunes_${version}_x64.dmg" <<< "$assets"
-            echo 'platform=macos' >> "$GITHUB_OUTPUT"
-          else
-            grep -E '\.exe$' <<< "$assets"
-            echo 'platform=windows' >> "$GITHUB_OUTPUT"
-          fi
-          echo "release_tag=$release_tag" >> "$GITHUB_OUTPUT"
-      - name: Generate bilingual notes
-        id: generate
-        timeout-minutes: 5
+      - name: Start local summary service
+        id: service
         continue-on-error: true
+        timeout-minutes: 3
         shell: bash
         run: |
           archive=llama-b13614-bin-ubuntu-x64.tar.gz
@@ -78,58 +54,16 @@ jobs:
           tar -xzf "$archive" -C "$RUNNER_TEMP/llama"
           server=$(find "$RUNNER_TEMP/llama" -name llama-server -type f -print -quit)
           "$server" --model "$model" --host 127.0.0.1 --port 8315 --ctx-size 4096 --threads 4 > "$RUNNER_TEMP/llama.log" 2>&1 &
-          server_pid=$!
-          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
-          python3 .github/scripts/release-notes.py || {
-            echo '::warning::Bilingual notes unavailable; keeping the current release notes.'
-            tail -25 "$RUNNER_TEMP/llama.log"
-            exit 1
-          }
-      - uses: actions/upload-artifact@v4
-        if: steps.generate.outcome == 'success'
-        with:
-          name: release-notes
-          path: release-notes.md
-          if-no-files-found: error
-          retention-days: 1
-
-  publish:
-    needs: summarize
-    if: needs.summarize.outputs.generated == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    concurrency:
-      group: ctunes-release
-      queue: max
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: release-notes
-      - name: Append bilingual notes
+          for ((i=0; i<30; i++)); do
+            if curl --fail --silent http://127.0.0.1:8315/health >/dev/null; then
+              echo 'RELEASE_NOTES_SERVER=http://127.0.0.1:8315' >> "$GITHUB_ENV"
+              exit 0
+            fi
+            sleep 1
+          done
+          tail -25 "$RUNNER_TEMP/llama.log"
+          exit 1
+      - name: Generate and publish all platform notes
         env:
-          GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ needs.summarize.outputs.release_tag }}
-          PLATFORM: ${{ needs.summarize.outputs.platform }}
-        run: |
-          python3 - <<'PY'
-          import json
-          import os
-          import re
-          import subprocess
-          from pathlib import Path
-
-          tag = os.environ["RELEASE_TAG"]
-          platform = os.environ["PLATFORM"]
-          release = subprocess.check_output(["gh", "release", "view", tag, "--json", "body"], text=True)
-          body = json.loads(release)["body"]
-          start = f"<!-- release-summary:{platform}:start -->"
-          end = f"<!-- release-summary:{platform}:end -->"
-          block = f"{start}\n{Path('release-notes.md').read_text().strip()}\n{end}"
-          pattern = re.escape(start) + r".*?" + re.escape(end)
-          updated = re.sub(pattern, lambda _: block, body, flags=re.S) if start in body else "\n\n".join(filter(None, [body.rstrip(), block]))
-          if updated != body:
-              subprocess.run(["gh", "release", "edit", tag, "--notes-file", "-"], input=updated + "\n", text=True, check=True)
-          PY
+        run: python3 .github/scripts/release-notes.py

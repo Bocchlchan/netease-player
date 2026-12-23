@@ -27,7 +27,6 @@ jobs:
       contents: write
     outputs:
       release_tag: ${{ steps.transfer.outputs.release_tag }}
-      supplied_notes: ${{ steps.transfer.outputs.supplied_notes }}
     env:
       GH_REPO: ${{ github.repository }}
       GH_TOKEN: ${{ github.token }}
@@ -51,17 +50,13 @@ jobs:
           jq -e --arg tag "$SOURCE_TAG" --arg commit "$commit" '
             .draft == true and (.tag_name | startswith("mac-transfer-")) and
             .body == $tag and .target_commitish == $commit and
-            ((.assets | length) == 2 or ((.assets | length) == 3 and any(.assets[]; .name == "macos-release-notes.md")))
+            (.assets | length) == 2
           ' <<< "$draft" >/dev/null
 
           mkdir release
           version="${SOURCE_TAG##*v}"
           echo "release_tag=v$version" >> "$GITHUB_OUTPUT"
           files=("cTunes_${version}_aarch64.dmg" "cTunes_${version}_x64.dmg")
-          if jq -e 'any(.assets[]; .name == "macos-release-notes.md")' <<< "$draft" >/dev/null; then
-            files+=(macos-release-notes.md)
-            echo 'supplied_notes=true' >> "$GITHUB_OUTPUT"
-          fi
           for name in "${files[@]}"; do
             asset=$(jq -ce --arg name "$name" '
               .assets[] | select(.name == $name and .state == "uploaded" and .size > 0)
@@ -71,7 +66,6 @@ jobs:
             gh api -H 'Accept: application/octet-stream' "repos/$GH_REPO/releases/assets/$id" > "release/$name"
             printf '%s  %s\n' "$digest" "release/$name" | shasum -a 256 -c
           done
-          node .github/scripts/macos-release-log.mjs prepare
       - name: Attach macOS installers and clear pending notice
         if: startsWith(inputs.source_tag, 'mac-sync-v')
         run: node .github/scripts/sync-macos-release.mjs
@@ -101,15 +95,12 @@ jobs:
             gh release create "$RELEASE_TAG" release/*.dmg --verify-tag \
               --title "cTunes $RELEASE_TAG" --generate-notes --notes "$notes" --latest=false
           fi
-      - name: Record Actions synchronization and changelog
-        run: node .github/scripts/macos-release-log.mjs publish
       - name: Remove transfer draft
         continue-on-error: true
         run: gh api --method DELETE "repos/$GH_REPO/releases/$TRANSFER_ID"
 
   release-notes:
     needs: publish
-    if: needs.publish.outputs.supplied_notes != 'true'
     permissions:
       contents: write
     uses: ./.github/workflows/release-notes.yml

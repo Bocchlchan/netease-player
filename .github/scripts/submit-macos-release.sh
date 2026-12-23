@@ -1,8 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 
-if [[ $# -lt 2 || $# -gt 3 || ! "$1" =~ ^(mac-(sync-)?|sync-)v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "Usage: bash $0 mac-vX.Y.Z|mac-sync-vX.Y.Z|sync-vX.Y.Z /path/to/dmgs [macos-release-notes.md]" >&2
+if [[ $# != 2 || ! "$1" =~ ^(mac-(sync-)?|sync-)v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "Usage: bash $0 mac-vX.Y.Z|mac-sync-vX.Y.Z|sync-vX.Y.Z /path/to/dmgs" >&2
   exit 2
 fi
 
@@ -11,19 +11,19 @@ source_tag="$1"
 version="${source_tag##*v}"
 root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 if [[ "$source_tag" == sync-v* ]]; then
-  [[ $# == 2 ]]
   git -C "$root" fetch origin main mac
 else
   git -C "$root" fetch origin mac "refs/tags/$source_tag:refs/tags/$source_tag"
 fi
 commit=$(git -C "$root" rev-parse "refs/tags/$source_tag^{commit}")
-git -C "$root" merge-base --is-ancestor "$commit" refs/remotes/origin/mac
+mac_commit="$commit"
+if [[ "$source_tag" == sync-v* ]] && git -C "$root" show-ref --verify --quiet "refs/tags/mac-$source_tag"; then
+  mac_commit=$(git -C "$root" rev-parse "refs/tags/mac-$source_tag^{commit}")
+fi
+git -C "$root" merge-base --is-ancestor "$mac_commit" refs/remotes/origin/mac
 arm="$2/cTunes_${version}_aarch64.dmg"
 intel="$2/cTunes_${version}_x64.dmg"
 [[ -s "$arm" && -s "$intel" ]]
-if [[ $# == 3 ]]; then
-  [[ -s "$3" ]]
-fi
 
 if [[ "$source_tag" == sync-v* ]]; then
   git -C "$root" merge-base --is-ancestor "$commit" refs/remotes/origin/main
@@ -57,9 +57,4 @@ for dmg in "$arm" "$intel"; do
   gh api --method POST "https://uploads.github.com/repos/$repo/releases/$transfer_id/assets?name=${dmg##*/}" \
     -H 'Content-Type: application/x-apple-diskimage' --input "$dmg" --jq .name
 done
-if [[ $# == 3 ]]; then
-  gh api --method POST "https://uploads.github.com/repos/$repo/releases/$transfer_id/assets?name=macos-release-notes.md" \
-    -H 'Content-Type: text/markdown' --input "$3" --jq .name
-fi
-
 gh workflow run publish-macos.yml --repo "$repo" --ref mac -f source_tag="$source_tag" -f transfer_id="$transfer_id"
