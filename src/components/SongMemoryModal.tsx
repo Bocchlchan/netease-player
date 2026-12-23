@@ -13,7 +13,7 @@ import {
   RefreshCw,
   Tag,
   X,
-} from 'lucide-react'
+} from '../icons'
 import {
   getCachedSongListenMemory,
   getSongArtists,

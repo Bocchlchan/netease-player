@@ -1,4 +1,4 @@
-import { History, Play, Radio, Shuffle, Sparkles, Upload } from 'lucide-react'
+import { History, Play, Radio, Shuffle, Sparkles, Upload } from '../icons'
 import {
   FM_MODES,
   type Album,

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { FolderOpen, FolderPlus, X } from 'lucide-react'
+import { FolderOpen, FolderPlus, X } from '../icons'
 import { LocalFileList, type LocalFileListProps } from '../components/LocalFileList'
 
 export function LocalMusicView({

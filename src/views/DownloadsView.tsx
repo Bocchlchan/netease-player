@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { FolderOpen, X } from 'lucide-react'
+import { FolderOpen, X } from '../icons'
 import {
   QUALITY_OPTIONS,
   type AudioQualityLevel,

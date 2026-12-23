@@ -83,6 +83,19 @@
         cursor: pointer;
         transition: background 140ms ease, color 140ms ease;
       }
+      .btn[style*="--symbol"] {
+        width: 24px;
+        padding-inline: 0;
+        font-size: 0;
+      }
+      .btn[style*="--symbol"]::before {
+        content: '';
+        width: 14px;
+        height: 14px;
+        background: currentColor;
+        -webkit-mask: var(--symbol) center / contain no-repeat;
+        mask: var(--symbol) center / contain no-repeat;
+      }
       .btn:hover {
         background: rgba(255, 255, 255, 0.2);
       }
@@ -255,15 +268,15 @@
         <button id="unlockBtn" class="unlock-pill app-no-drag" type="button">解锁歌词</button>
       </div>
       <div class="toolbar app-no-drag">
-        <button id="prevBtn" class="btn" type="button" title="上一首">◀</button>
-        <button id="toggleBtn" class="btn" type="button" title="播放 / 暂停">▶</button>
-        <button id="nextBtn" class="btn" type="button" title="下一首">▶|</button>
-        <button id="sizeDownBtn" class="btn" type="button" title="减小字号">A-</button>
-        <button id="sizeUpBtn" class="btn" type="button" title="增大字号">A+</button>
+        <button id="prevBtn" class="btn" type="button" title="上一首" aria-label="上一首" data-symbol="backward.end.fill">◀</button>
+        <button id="toggleBtn" class="btn" type="button" title="播放 / 暂停" aria-label="播放 / 暂停" data-symbol="play.fill">▶</button>
+        <button id="nextBtn" class="btn" type="button" title="下一首" aria-label="下一首" data-symbol="forward.end.fill">▶|</button>
+        <button id="sizeDownBtn" class="btn" type="button" title="减小字号" aria-label="减小字号" data-symbol="textformat.size.smaller">A-</button>
+        <button id="sizeUpBtn" class="btn" type="button" title="增大字号" aria-label="增大字号" data-symbol="textformat.size.larger">A+</button>
         <button id="colorBtn" class="btn" type="button" title="切换配色">配色</button>
         <button id="transBtn" class="btn" type="button" title="显示翻译">译</button>
         <button id="lockBtn" class="btn" type="button" title="锁定穿透">锁定</button>
-        <button id="closeBtn" class="btn" type="button" title="关闭桌面歌词">✕</button>
+        <button id="closeBtn" class="btn" type="button" title="关闭桌面歌词" aria-label="关闭桌面歌词" data-symbol="xmark">✕</button>
       </div>
       <div id="lyricStage" class="lyric-stage">
         <div id="lyricStageInner" class="lyric-stage-inner"></div>
@@ -272,6 +285,7 @@
     <script type="module">
       import './src/tauriBridge.ts'
       import './src/store/fontStore.ts'
+      import { loadSymbolImages } from './src/symbolImages.ts'
 
       const COLORS = ['#ffffff', '#ffd166', '#ff758f', '#72efdd', '#8ecae6', '#a7f3d0']
       const state = {
@@ -298,6 +312,21 @@
       const toggleBtn = document.getElementById('toggleBtn')
       const transBtn = document.getElementById('transBtn')
       const unlockBtn = document.getElementById('unlockBtn')
+
+      const symbolButtons = [...document.querySelectorAll('[data-symbol]')]
+      let symbols = {}
+
+      function updateSymbol(button, name) {
+        const image = symbols[name]
+        button.style.setProperty('--symbol', image ? `url("data:image/png;base64,${image}")` : '')
+      }
+
+      void loadSymbolImages([...symbolButtons.map((button) => button.dataset.symbol), 'pause.fill']).then((images) => {
+        symbols = images
+        for (const button of symbolButtons) {
+          updateSymbol(button, button === toggleBtn && state.isPlaying ? 'pause.fill' : button.dataset.symbol)
+        }
+      })
 
       let lastReportedHeight = 0
 
@@ -740,6 +769,7 @@
         const rawTranslation = state.translation || ''
         const subText = state.showTranslation ? rawTranslation : ''
         toggleBtn.textContent = state.isPlaying ? '⏸' : '▶'
+        updateSymbol(toggleBtn, state.isPlaying ? 'pause.fill' : 'play.fill')
         transBtn.classList.toggle('active', state.showTranslation)
 
         const effectiveLineKey = state.lineKey || `${mainText}|${rawTranslation}`

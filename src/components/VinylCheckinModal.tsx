@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ExternalLink, Heart, Loader2, Play, Quote, X } from 'lucide-react'
+import { ExternalLink, Heart, Loader2, Play, Quote, X } from '../icons'
 import QRCode from 'qrcode'
 import {
   getSongArtists,

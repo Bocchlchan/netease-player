@@ -1,5 +1,5 @@
 use crate::config::AppState;
-use crate::hifi_dsp::{AudioFxMode, EQ_BAND_COUNT};
+use crate::hifi_dsp::{AudioFxMode, EqBand};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 
@@ -52,7 +52,8 @@ pub struct HifiPlayRequest {
     pub volume: f64,
     pub start_sec: f64,
     pub eq_enabled: bool,
-    pub eq_gains: Vec<f64>,
+    pub eq_bands: Vec<EqBand>,
+    pub eq_gain: f64,
     pub loudness_normalize: bool,
     #[serde(default)]
     pub fx_mode: String,
@@ -73,16 +74,6 @@ pub struct HifiPreloadRequest {
     pub track_id: String,
 }
 
-fn gains_to_array(raw: &[f64]) -> [f64; EQ_BAND_COUNT] {
-    let mut out = [0.0; EQ_BAND_COUNT];
-    for (dst, src) in out.iter_mut().zip(raw.iter()) {
-        if src.is_finite() {
-            *dst = src.clamp(-12.0, 12.0);
-        }
-    }
-    out
-}
-
 enum EngineCmd {
     Play {
         req: HifiPlayRequest,
@@ -100,7 +91,8 @@ enum EngineCmd {
     SetVolume(f64),
     SetEq {
         enabled: bool,
-        gains: [f64; EQ_BAND_COUNT],
+        bands: Vec<EqBand>,
+        gain: f64,
     },
     SetLoudness(bool),
     SetFx {
@@ -293,10 +285,11 @@ mod imp {
                     }
                 }
                 EngineCmd::SetVolume(v) => self.prefs.volume = v.clamp(0., 1.),
-                EngineCmd::SetEq { enabled, gains } => {
+                EngineCmd::SetEq { enabled, bands, gain } => {
                     self.prefs.eq_enabled = enabled;
-                    self.prefs.eq_gains = gains.to_vec();
-                    self.renderer.peq.set_params(enabled, gains);
+                    self.prefs.eq_gain = gain;
+                    self.renderer.peq.set_params(enabled, &bands, gain);
+                    self.prefs.eq_bands = bands;
                     return Ok(());
                 }
                 EngineCmd::SetLoudness(enabled) => {
@@ -334,7 +327,7 @@ mod imp {
                 .reconfigure(out.format.sample_rate as f64, out.format.channels);
             self.renderer
                 .peq
-                .set_params(p.eq_enabled, gains_to_array(&p.eq_gains));
+                .set_params(p.eq_enabled, &p.eq_bands, p.eq_gain);
             let fx_mode = AudioFxMode::parse(&p.fx_mode);
             let fx_reverb = effective_fx_reverb(fx_mode, p.fx_reverb);
             self.renderer
@@ -587,12 +580,13 @@ pub fn hifi_set_volume(app: AppHandle, volume: f64) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn hifi_set_eq(app: AppHandle, enabled: bool, gains: Vec<f64>) -> Result<(), String> {
+pub fn hifi_set_eq(app: AppHandle, enabled: bool, bands: Vec<EqBand>, gain: f64) -> Result<(), String> {
     imp::send(
         &app,
         EngineCmd::SetEq {
             enabled,
-            gains: gains_to_array(&gains),
+            bands,
+            gain,
         },
     )
 }

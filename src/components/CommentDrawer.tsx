@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ChevronDown, Loader2, MessageSquare, Reply, Send, ThumbsUp, Trash2, X } from 'lucide-react'
+import { ChevronDown, Loader2, MessageSquare, Reply, Send, ThumbsUp, Trash2, X } from '../icons'
 import {
   deleteComment,
   getFloorComments,

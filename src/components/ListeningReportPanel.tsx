@@ -11,7 +11,7 @@ import {
   RefreshCw,
   Sparkles,
   User as UserIcon,
-} from 'lucide-react'
+} from '../icons'
 import {
   getListeningReport,
   getSongArtists,

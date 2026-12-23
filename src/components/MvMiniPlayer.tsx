@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import { Maximize2, Pause, Play, X } from 'lucide-react'
+import { Maximize2, Pause, Play, X } from '../icons'
 import { resolveMvVolume, useMvStore } from '../store/mvStore'
 import { usePlayerStore } from '../store/playerStore'
 

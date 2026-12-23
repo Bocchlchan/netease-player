@@ -218,7 +218,8 @@ declare global {
         volume: number
         startSec: number
         eqEnabled: boolean
-        eqGains: number[]
+        eqBands: import('../core/equalizer').EqBand[]
+        eqGain: number
         loudnessNormalize: boolean
         fxMode?: 'off' | 'slowed_reverb' | 'nightcore'
         fxReverb?: boolean
@@ -235,7 +236,7 @@ declare global {
       hifiStop?: () => Promise<void>
       hifiSeek?: (positionSec: number) => Promise<void>
       hifiSetVolume?: (volume: number) => Promise<void>
-      hifiSetEq?: (enabled: boolean, gains: number[]) => Promise<void>
+      hifiSetEq?: (enabled: boolean, bands: import('../core/equalizer').EqBand[], gain: number) => Promise<void>
       hifiSetLoudnessNormalize?: (enabled: boolean) => Promise<void>
       hifiSetFx?: (mode: 'off' | 'slowed_reverb' | 'nightcore', reverb?: boolean) => Promise<void>
       getHotkeys?: () => Promise<import('../api/types').HotkeyStatus>

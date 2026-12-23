@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Check, FileText, Loader2, Lock, Plus, UserCheck, UserMinus, UserPlus, Users } from 'lucide-react'
+import { Check, FileText, Loader2, Lock, Plus, UserCheck, UserMinus, UserPlus, Users } from '../icons'
 import {
   getRelationPage,
   getUserEvents,

@@ -6,6 +6,7 @@ import {
 import { getAudioFxRate } from '../../core/audioFx'
 import { useAudioFxStore } from '../audioFxStore'
 import { useAudioPrefsStore } from '../audioPrefsStore'
+import { outputGain } from '../../core/equalizer'
 import { useEqualizerStore } from '../equalizerStore'
 import { useListenTogetherStore } from '../listenTogetherStore'
 import { usePlayerStore, type PreparedSongPayload } from '../playerStore'
@@ -52,7 +53,7 @@ export function createHifiSession(reports: ReturnType<typeof createPlayReports>)
     const api = window.electronAPI
     if (!api?.hifiPlay) return
     const { nativeDeviceId, loudnessNormalize, setHifiStatus } = prefs()
-    const eq = useEqualizerStore.getState()
+    const eq = useEqualizerStore.getState().config
     const { mode: fxMode, reverbEnabled: fxReverb } = useAudioFxStore.getState()
     const trackId = crypto.randomUUID()
     current = trackId
@@ -64,7 +65,7 @@ export function createHifiSession(reports: ReturnType<typeof createPlayReports>)
     void api.hifiPlay({
       ...resolveSource(url), trackId, startSec,
       deviceId: nativeDeviceId, loudnessNormalize,
-      volume: player().volume, eqEnabled: eq.enabled, eqGains: eq.gains,
+      volume: player().volume, eqEnabled: eq.enabled, eqBands: eq.bands, eqGain: outputGain(eq),
       fxMode, fxReverb,
     }).catch((err) => fail(trackId, err))
   }

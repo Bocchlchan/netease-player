@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { FolderOpen, X } from 'lucide-react'
+import { FolderOpen, X } from '../icons'
 import type { DownloadedFileInfo } from '../api/types'
 import { resolveMvVolume, useMvStore } from '../store/mvStore'
 import { usePlayerStore } from '../store/playerStore'

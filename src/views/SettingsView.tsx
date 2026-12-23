@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import {
   AlignLeft,
   Check,
+  Sparkles,
   ChevronDown,
   Copy,
   Download,
@@ -15,7 +16,7 @@ import {
   RotateCw,
   SlidersHorizontal,
   Trash2,
-} from 'lucide-react'
+} from '../icons'
 import appIcon from '../assets/app-icon.png'
 import authorAvatar from '../assets/author-avatar.png'
 import pkg from '../../package.json'
@@ -29,7 +30,7 @@ import {
 } from '../api/netease'
 import { SegmentedTabs } from '../components/SegmentedTabs'
 import { FontSettings } from '../components/FontSettings'
-import { EqualizerSettings } from '../components/EqualizerSettings'
+import { AudioFxSettings } from '../components/AudioFxSettings'
 import { GlobalHotkeySettings } from '../components/GlobalHotkeySettings'
 import { useAppearanceStore } from '../store/appearanceStore'
 import { useAnimatedPresence } from '../hooks/useAnimatedPresence'
@@ -1068,9 +1069,7 @@ export function SettingsView({
                                     />
                                   </div>
                                   <div className="flex flex-col items-center gap-1 shrink-0 pb-0.5">
-                                    <svg width="7" height="7" viewBox="0 0 10 10" fill="#e3bf7c" aria-hidden="true">
-                                      <path d="M5 0L6.1 3.9L10 5L6.1 6.1L5 10L3.9 6.1L0 5L3.9 3.9Z" />
-                                    </svg>
+                                    <Sparkles size={7} color="#e3bf7c" aria-hidden="true" />
                                     <span
                                       className="w-2.5 h-2.5 rounded-full"
                                       style={{
@@ -1778,7 +1777,7 @@ export function SettingsView({
                 />
               </SettingGroup>
 
-              <EqualizerSettings />
+              <AudioFxSettings />
 
               {hasDesktopBridge && desktopConfig && (
                 <SettingGroup label="视频解码">

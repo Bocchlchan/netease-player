@@ -1,7 +1,7 @@
 import { isMac } from '../core/platform'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from 'zustand'
-import { FileUp } from 'lucide-react'
+import { FileUp } from '../icons'
 import {
   chooseFont, fontStore, importFont, loadCloudFonts, resetFonts, type FontTarget,
 } from '../store/fontStore'

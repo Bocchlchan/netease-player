@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { RotateCcw, X } from 'lucide-react'
+import { RotateCcw, X } from '../icons'
 import type { HotkeyConfig, HotkeyStatus } from '../api/types'
 import { formatHotkeyEvent } from '../core/audioFx'
 import { showToastMessage } from '../store/toastStore'

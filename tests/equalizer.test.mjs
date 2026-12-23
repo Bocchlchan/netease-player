@@ -10,34 +10,34 @@ const server = await createServer({
 after(() => server.close())
 
 const {
-  EQ_BANDS,
-  EQ_PRESETS,
-  clampBandDb,
-  computePreampGain,
-  detectPresetId,
-  formatDb,
-  normalizeGains,
+  FILTER_TYPES, flatConfig, responseAt, automaticPreGain, parseConfig, parseResponse, exportConfig,
+  autoEqualize, autoEqDefaults, eqResponse,
 } = await server.ssrLoadModule('/src/core/equalizer.ts')
 
-test('EQ presets all match band count and round-trip through detectPresetId', () => {
-  assert.equal(EQ_BANDS.length, 10)
-  for (const preset of EQ_PRESETS) {
-    assert.equal(preset.gains.length, EQ_BANDS.length)
-    assert.equal(detectPresetId(preset.gains), preset.id)
-  }
-  assert.equal(detectPresetId([1, 0, 0, 0, 0, 0, 0, 0, 0, 0]), 'custom')
+test('all five filter types have the selected response', () => {
+  const band = { enabled: true, frequency: 1000, q: 0.71, gain: 6 }
+  const at = (type, frequency) => responseAt({ ...band, type }, frequency)
+  assert.ok(Math.abs(at('peaking', 1000) - 6) < 0.01)
+  assert.ok(at('lowpass', 10000) < -35)
+  assert.ok(at('highpass', 100) < -35)
+  assert.ok(at('lowshelf', 100) > 5.9)
+  assert.ok(at('highshelf', 10000) > 5.9)
+  assert.equal(responseAt({ ...band, type: 'lowpass', enabled: false }, 10000), 0)
+  assert.equal(automaticPreGain([{ ...band, type: 'peaking' }]), -6)
 })
 
-test('clampBandDb, normalizeGains, computePreampGain, and formatDb handle edge cases', () => {
-  assert.equal(clampBandDb(19), 12)
-  assert.equal(clampBandDb(-18), -12)
-  assert.equal(clampBandDb(2.3), 2.5)
-  assert.equal(clampBandDb(Number.NaN), 0)
-  assert.deepEqual(normalizeGains([1, 2]), Array(10).fill(0))
-  assert.equal(computePreampGain(false, [6, 6, 0, 0, 0, 0, 0, 0, 0, 0]), 1)
-  assert.equal(computePreampGain(true, [-6, -2, 0, 0, 0, 0, 0, 0, 0, 0]), 1)
-  assert.ok(computePreampGain(true, [6, 0, 0, 0, 0, 0, 0, 0, 0, 0]) < 1)
-  assert.equal(formatDb(0), '0')
-  assert.equal(formatDb(3), '+3')
-  assert.equal(formatDb(-2.5), '-2.5')
+test('MOONDROP text and local JSON round trip', () => {
+  const bands = FILTER_TYPES.map(({ value }, i) => ({ enabled: i !== 2, type: value, frequency: 1000 + i * 100, q: 0.71, gain: 2 }))
+  const config = { ...flatConfig(), enabled: true, bands, preGain: -5 }
+  assert.deepEqual(parseConfig(exportConfig(config)), config)
+  assert.deepEqual(parseConfig(JSON.stringify(config)), config)
+  assert.equal(parseConfig('[{"filter":3,"frequency":"100","gain":"2","q":"0.71"}]').bands[0].type, 'lowshelf')
+})
+
+test('automatic EQ fits target from imported frequency response', () => {
+  const original = parseResponse('* REW Measurement\n20 60\n100 60\n500 60\n1000 66\n2000 60\n6000 60\n20000 60')
+  const target = [[20, 60], [20000, 60]]
+  const result = autoEqualize(original, target, 500, { ...autoEqDefaults, filterCount: 4 })
+  assert.equal(result.length, 4)
+  assert.ok(Math.abs(6 + eqResponse(result, 1000)) < 2)
 })

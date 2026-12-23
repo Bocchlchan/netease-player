@@ -198,3 +198,169 @@
   .am-song-cover { display: none; }
   .am-song-row { grid-template-columns: 28px minmax(0, 1fr) var(--song-actions) var(--song-times); }
 }
+
+.tuning-workspace {
+  height: 100%;
+  min-height: 0;
+  position: relative;
+  display: grid;
+  grid-template: 44px minmax(0, 1fr) / clamp(182px, 19.5cqw, 250px) minmax(0, 1fr);
+  color: var(--am-text-primary);
+  font-size: 12px;
+}
+.tuning-header {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  background: var(--am-bg-subbar);
+  border-bottom: 1px solid var(--am-border-subtle);
+}
+.tuning-quiet, .tuning-icon, .tuning-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 120ms;
+}
+.tuning-quiet { color: var(--am-text-muted); padding: 5px 7px; border-radius: 7px; }
+.tuning-icon { width: 25px; height: 25px; color: var(--am-text-muted); border-radius: 6px; flex-shrink: 0; }
+.tuning-button { height: 32px; padding: 0 12px; border: 1px solid var(--am-border); border-radius: 8px; font-size: 12px; font-weight: 500; color: var(--am-text-secondary); background: var(--am-bg-surface); }
+.tuning-quiet:hover, .tuning-icon:hover, .tuning-button:hover { background: var(--am-bg-surface-hover); color: var(--am-text-primary); }
+.tuning-button:disabled, .tuning-icon:disabled, .tuning-stepper button:disabled { opacity: .35; cursor: default; }
+.tuning-button.tuning-primary { background: var(--am-accent); color: var(--am-accent-fg); border-color: transparent; }
+.tuning-input { min-width: 0; height: 32px; border: 1px solid var(--am-border-subtle); border-radius: 8px; padding: 0 9px; color: var(--am-text-primary); background: var(--am-bg-surface); outline: none; font-variant-numeric: tabular-nums; }
+.tuning-input:focus { border-color: var(--am-accent); }
+.tuning-input:disabled { opacity: .55; }
+.tuning-input[type=number] { appearance: textfield; text-align: center; }
+.tuning-input::-webkit-inner-spin-button, .tuning-input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.tuning-workspace input[type=checkbox] { accent-color: var(--am-accent); }
+.tuning-sidebar { min-height: 0; display: flex; flex-direction: column; border-right: 1px solid var(--am-border-subtle); background: var(--am-bg-subbar); overflow: hidden; }
+.tuning-library { flex: 1; display: flex; min-height: 220px; flex-direction: column; gap: 12px; padding: 12px; }
+.tuning-search { display: flex; align-items: center; gap: 8px; padding: 0 10px; height: 32px; flex-shrink: 0; border: 1px solid var(--am-border); border-radius: 8px; background: var(--am-bg-surface); color: var(--am-text-muted); }
+.tuning-search input { min-width: 0; width: 100%; outline: none; color: var(--am-text-primary); }
+.tuning-tree { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; }
+.tuning-folder { flex-shrink: 0; overflow: hidden; }
+.tuning-folder-heading { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 9px; min-height: 30px; border-radius: 6px; cursor: pointer; font-weight: 500; color: var(--am-text-secondary); }
+.tuning-folder-heading:hover, .tuning-item:hover { background: var(--am-bg-surface-hover); }
+.tuning-folder-heading[aria-expanded=true] { background: var(--am-bg-surface); color: var(--am-accent); }
+.tuning-folder-items { display: flex; flex-direction: column; padding: 0 5px 6px; }
+.tuning-item { min-height: 28px; display: flex; align-items: center; gap: 3px; width: 100%; padding: 4px 8px; cursor: pointer; border-radius: 6px; color: var(--am-text-secondary); text-align: left; overflow-wrap: anywhere; }
+.tuning-item svg { flex-shrink: 0; }
+.tuning-curves { flex: 0 0 382px; max-height: 46%; min-height: 140px; border-top: 1px solid var(--am-border-subtle); overflow-y: auto; }
+.tuning-curve { display: flex; align-items: center; gap: 6px; padding: 3px 6px; border-radius: 6px; color: var(--am-text-secondary); }
+.tuning-curve:hover { background: var(--am-bg-surface); }
+.tuning-curve-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; margin-right: 2px; }
+.tuning-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow-y: auto; }
+.tuning-chart-area { flex: 1; min-height: 270px; display: flex; flex-direction: column; }
+.tuning-chart-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; min-height: 48px; flex-shrink: 0; padding: 7px 16px; border-bottom: 1px solid var(--am-border-subtle); color: var(--am-text-muted); }
+.tuning-unit { display: flex; align-items: center; background: var(--am-bg-surface); border: 1px solid var(--am-border-subtle); border-radius: 8px; padding-right: 7px; color: var(--am-text-muted); height: 30px; width: 76px; }
+.tuning-unit .tuning-input { flex: 1; width: 100%; height: 28px; padding: 0 3px; border: none; background: transparent; }
+.tuning-chart { position: relative; flex: 1; min-height: 220px; }
+.tuning-chart canvas { display: block; width: 100%; height: 100%; position: absolute; inset: 0; }
+.tuning-legend { position: absolute; bottom: 37px; left: 68px; max-width: 230px; border: 1px solid var(--am-border-subtle); background: var(--am-bg-popover); border-radius: 10px; padding: 10px; font-size: 11px; color: var(--am-text-muted); }
+.tuning-legend button { cursor: pointer; }
+.tuning-frequency-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 17px; height: 40px; flex-shrink: 0; background: var(--am-bg-subbar); border-block: 1px solid var(--am-border-subtle); color: var(--am-text-muted); font-size: 11px; white-space: nowrap; overflow: hidden; }
+.tuning-mixer { display: flex; flex-shrink: 0; height: 342px; padding: 11px 12px 7px 17px; gap: 13px; min-width: 0; }
+.tuning-row-labels { display: grid; grid-template-rows: 36px 1fr 34px 34px; gap: 11px; width: 56px; flex-shrink: 0; color: var(--am-text-muted); align-items: center; padding-bottom: 12px; }
+.tuning-bands { display: flex; flex: 1; min-width: 0; overflow-x: auto; gap: 20px; padding-bottom: 10px; }
+.tuning-band { display: grid; grid-template-rows: 36px 1fr 34px 34px; gap: 11px; flex: 0 0 185px; min-width: 0; }
+.tuning-gain { display: flex; flex-direction: column; align-items: stretch; min-height: 0; }
+.tuning-gain .tuning-stepper { border-color: transparent; background: transparent; }
+.tuning-slider-wrap { position: relative; display: flex; justify-content: center; align-items: center; flex: 1; min-height: 85px; }
+.tuning-slider { width: 108px; transform: rotate(-90deg); cursor: pointer; }
+.tuning-slider:disabled { opacity: .35; cursor: default; }
+.tuning-stepper { background: var(--am-bg-surface); border: 1px solid var(--am-border-subtle); border-radius: 8px; display: flex; align-items: center; gap: 1px; min-width: 0; height: 33px; }
+.tuning-stepper .tuning-input { flex: 1; width: 0; height: 29px; min-width: 0; border: none; padding: 0; background: transparent; }
+.tuning-stepper button { width: 30px; height: 30px; color: var(--am-text-muted); cursor: pointer; border-radius: 8px; }
+.tuning-stepper button:hover { background: var(--am-bg-surface); }
+.tuning-stepper span { color: var(--am-text-muted); margin-right: 2px; }
+.tuning-add-band { height: 36px; display: flex; align-items: center; justify-content: center; gap: 5px; padding: 0 12px; flex-shrink: 0; border: 1px solid var(--am-border); background: var(--am-bg-surface); border-radius: 8px; color: var(--am-text-secondary); cursor: pointer; }
+.tuning-add-band:disabled { opacity: .4; }
+.tuning-global { flex: 0 0 94px; display: flex; flex-direction: column; align-items: center; gap: 9px; text-align: center; color: var(--am-text-muted); padding: 24px 0 18px; }
+.tuning-global .tuning-unit { max-width: 100%; }
+.tuning-global .tuning-slider { width: 129px; }
+.tuning-actions { flex-shrink: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 5px; width: 85px; }
+.tuning-actions .tuning-button { font-size: 11px; height: 32px; padding: 0 5px; }
+.tuning-dialog-backdrop { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; padding: 12px; background: #0005; }
+.tuning-dialog { background: var(--am-bg-modal); color: var(--am-text-primary); border: 1px solid var(--am-border); box-shadow: var(--am-shadow-popover); border-radius: 16px; width: min(440px, 100%); max-height: 100%; overflow: auto; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+.tuning-dialog-heading { display: flex; justify-content: space-between; align-items: center; font-size: 15px; font-weight: 600; }
+@container app-window (width < 1050px) {
+  .tuning-workspace { grid-template-columns: 180px minmax(0, 1fr); }
+  .tuning-band { flex-basis: 155px; }
+  .tuning-mixer { gap: 8px; padding-inline: 8px; }
+  .tuning-row-labels { width: 40px; }
+  .tuning-global { flex-basis: 76px; }
+  .tuning-frequency-bar { padding-inline: 10px; font-size: 10px; }
+  .tuning-chart-toolbar { gap: 7px; padding-inline: 8px; }
+}
+
+.tuning-workspace [data-fade-axis] {
+  --fade-start: 0px;
+  --fade-end: 0px;
+  --fade-direction: to bottom;
+  -webkit-mask-image: linear-gradient(var(--fade-direction), transparent, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent);
+  mask-image: linear-gradient(var(--fade-direction), transparent, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent);
+}
+.tuning-workspace [data-fade-axis="x"] {
+  --feather: linear-gradient(to right,
+    transparent,
+    rgba(0, 0, 0, .08) calc(var(--fade-start) * .18),
+    rgba(0, 0, 0, .32) calc(var(--fade-start) * .38),
+    rgba(0, 0, 0, .68) calc(var(--fade-start) * .62),
+    rgba(0, 0, 0, .92) calc(var(--fade-start) * .82),
+    #000 var(--fade-start),
+    #000 calc(100% - var(--fade-end)),
+    rgba(0, 0, 0, .92) calc(100% - var(--fade-end) * .82),
+    rgba(0, 0, 0, .68) calc(100% - var(--fade-end) * .62),
+    rgba(0, 0, 0, .32) calc(100% - var(--fade-end) * .38),
+    rgba(0, 0, 0, .08) calc(100% - var(--fade-end) * .18),
+    transparent);
+  -webkit-mask-image: var(--feather);
+  mask-image: var(--feather);
+}
+.tuning-bands { padding-inline: 8px 14px; scroll-padding-inline: 76px 112px; }
+.tuning-global { padding-inline: 4px; }
+.tuning-tree { scroll-padding-block: 14px 20px; }
+.tuning-curves { scroll-padding-block: 14px 20px; }
+.tuning-disclosure {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 220ms cubic-bezier(.22,1,.36,1), opacity 180ms ease;
+}
+.tuning-disclosure[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.tuning-disclosure-inner { min-height: 0; overflow: hidden; }
+.tuning-folder-heading > svg:first-child,
+.tuning-item > svg:first-child,
+.tuning-legend > button > svg { transition: transform 200ms cubic-bezier(.22,1,.36,1); }
+.tuning-quiet, .tuning-icon, .tuning-button,
+.tuning-item, .tuning-folder-heading, .tuning-stepper button, .tuning-add-band {
+  transition: background-color 150ms ease, color 150ms ease, opacity 180ms ease, transform 150ms cubic-bezier(.22,1,.36,1);
+}
+.tuning-icon:enabled:active, .tuning-quiet:enabled:active, .tuning-stepper button:enabled:active { transform: scale(.9); }
+.tuning-icon:focus-visible, .tuning-item:focus-visible, .tuning-folder-heading:focus-visible, .tuning-stepper button:focus-visible, .tuning-button:focus-visible {
+  outline: 2px solid rgba(var(--am-accent-rgb), .55);
+  outline-offset: -2px;
+}
+.tuning-icon[aria-pressed="true"] { color: var(--am-accent); background: rgba(var(--am-accent-rgb), .12); }
+.tuning-curve-dot, .tuning-curve > div { transition: opacity 180ms ease; }
+.tuning-curve[data-visible="false"] .tuning-curve-dot, .tuning-curve[data-visible="false"] > div { opacity: .38; }
+.tuning-band .tuning-gain, .tuning-band .tuning-stepper { transition: opacity 180ms ease; }
+.tuning-band[data-enabled="false"] .tuning-slider-wrap, .tuning-band[data-enabled="false"] .tuning-stepper { opacity: .55; }
+.tuning-actions { width: 94px; }
+.tuning-actions .tuning-button { justify-content: flex-start; padding-inline: 8px; gap: 6px; }
+.tuning-actions .tuning-button svg { flex-shrink: 0; }
+.tuning-add-band:hover { background: var(--am-bg-surface-hover); }
+.tuning-stepper button { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.tuning-legend > .tuning-disclosure button { transition: opacity 180ms ease, color 150ms ease; }
+@media (prefers-reduced-motion: reduce) {
+  .tuning-workspace .tuning-disclosure, .tuning-workspace button, .tuning-workspace svg,
+  .tuning-workspace .tuning-curve-dot, .tuning-workspace .tuning-gain, .tuning-workspace .tuning-stepper { transition-duration: 0ms; animation-duration: 0ms; }
+}

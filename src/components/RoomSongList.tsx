@@ -1,4 +1,4 @@
-import { ArrowUp, Music2, Trash2 } from 'lucide-react'
+import { ArrowUp, Music2, Trash2 } from '../icons'
 import { normalizeImgUrl, type MultiWaitSongItem } from '../api/netease'
 import { SmoothImage } from './SmoothImage'
 

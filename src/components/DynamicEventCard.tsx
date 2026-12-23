@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { MessageSquare, Play, ThumbsUp } from 'lucide-react'
+import { MessageSquare, Play, ThumbsUp } from '../icons'
 import {
   getSongArtists,
   normalizeImgUrl,

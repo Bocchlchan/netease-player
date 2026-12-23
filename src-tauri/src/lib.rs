@@ -11,6 +11,7 @@ mod library;
 mod lyrics;
 mod lyrics_crypto;
 mod netease;
+mod symbols;
 mod updater;
 
 use config::{
@@ -102,6 +103,7 @@ pub fn run() {
 
             let win = win_builder.build()?;
             desktop::align_window_buttons(&win);
+            desktop::enable_native_antialiasing(&win);
             let app_handle = app.handle().clone();
             let win_for_ev = win.clone();
             let last_display = Mutex::new(display);
@@ -157,6 +159,7 @@ pub fn run() {
             config::desktop_get_cache_size,
             config::desktop_clear_cache,
             fonts::fonts_prepare,
+            symbols::desktop_symbols,
             netease::netease_clear_cookies,
             netease::netease_list_saved_accounts,
             netease::netease_save_current_account,

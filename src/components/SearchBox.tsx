@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Clock, Disc3, Download, Flame, ListMusic, Music2, Search, Trash2, User, X } from 'lucide-react'
+import { Clock, Disc3, Download, Flame, ListMusic, Music2, Search, Trash2, User, X } from '../icons'
 import {
   DESKTOP_DOWNLOAD_URL,
   getSearchHotDetail,

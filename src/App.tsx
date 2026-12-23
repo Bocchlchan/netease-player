@@ -17,13 +17,14 @@ import {
   type Song,
   type UserProfile,
 } from './api/netease'
-import { X } from 'lucide-react'
+import { X } from './icons'
 import type { CommentTarget } from './components/CommentDrawer'
 import type { ShareTarget } from './components/ShareModal'
 import { DeferredOverlay } from './components/DeferredOverlay'
 import { uploadCloudAudioFiles } from './core/cloudUpload'
 import { formatDisplaySongName } from './core/lyricUncensor'
 import {
+  AdvancedTuning,
   AddToPlaylistModal,
   AlbumDetailView,
   ArtistDetailView,
@@ -919,6 +920,8 @@ export default function App() {
             onRefresh={refreshDownloads}
           />
         )
+      case 'tuning':
+        return <AdvancedTuning onClose={handleNavBack} />
       case 'settings':
         return (
           <SettingsView
@@ -1120,6 +1123,13 @@ export default function App() {
     <div className="am-app-shell h-full flex flex-col bg-[var(--am-bg-main)] text-[var(--am-text-primary)] select-none transition-colors duration-300">
       <PlayerBar
         showQueue={showQueue}
+        showTuning={view === 'tuning'}
+        onToggleTuning={() => {
+          setShowLyrics(false)
+          closeDrawer()
+          if (view === 'tuning') goBack()
+          else setView('tuning')
+        }}
         showListenTogether={showListenTogether}
         inListenTogetherRoom={listenTogether.inRoom}
         desktopLyricOpen={desktopLyricOpen}
@@ -1141,7 +1151,7 @@ export default function App() {
         onToggleLike={currentSong ? () => void handleToggleLike(currentSong) : undefined}
       />
 
-      <TopNavBar
+      {view !== 'tuning' && <TopNavBar
         view={view}
         canGoBack={canGoBack}
         canGoForward={canGoForward}
@@ -1165,7 +1175,7 @@ export default function App() {
         onOpenLogin={openLogin}
         onSwitchAccount={handleSwitchAccount}
         onLogout={handleLogout}
-      />
+      />}
 
       <div
         className="flex-1 flex relative overflow-hidden bg-[var(--am-bg-main)] transition-colors duration-700"
@@ -1178,7 +1188,7 @@ export default function App() {
         <main
           ref={mainRef}
           className={
-            view === 'library'
+            view === 'library' || view === 'tuning'
               ? 'flex-1 h-full overflow-hidden relative z-10'
               : view === 'inbox'
                 ? 'flex-1 h-full overflow-hidden px-4 sm:px-7 lg:px-10 pt-5 sm:pt-7 pb-4 flex flex-col relative z-10'
@@ -1192,7 +1202,7 @@ export default function App() {
                 : `${view}-${activePlaylist?.id ?? ''}-${activeAlbum?.album?.id ?? ''}-${activeArtist?.artist?.id ?? ''}-${activePodcast?.radio.id ?? ''}-${activeMvId ?? ''}`
             }
             className={
-              view === 'library'
+              view === 'library' || view === 'tuning'
                 ? 'h-full am-view-enter'
                 : view === 'inbox'
                   ? 'h-full flex flex-col min-h-0 am-view-enter'

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Channel, invoke } from '@tauri-apps/api/core'
-import { X } from 'lucide-react'
+import { X } from '../icons'
 import { getSongAvailableQualities, getSongUrl, QUALITY_OPTIONS, type AudioQualityLevel } from '../api/netease'
 
 const qualityOrder: AudioQualityLevel[] = [

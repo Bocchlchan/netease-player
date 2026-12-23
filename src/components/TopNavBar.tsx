@@ -5,7 +5,7 @@ import {
   ChevronRight,
   LogIn,
   Music2,
-} from 'lucide-react'
+} from '../icons'
 import { normalizeImgUrl, type UserDetailInfo, type UserProfile } from '../api/netease'
 import { useAnimatedPresence } from '../hooks/useAnimatedPresence'
 import type { ViewMode } from '../types/view'

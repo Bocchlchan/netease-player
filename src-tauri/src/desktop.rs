@@ -78,6 +78,35 @@ pub fn align_window_buttons(win: &tauri::WebviewWindow) {
     }
 }
 
+pub fn enable_native_antialiasing(win: &tauri::WebviewWindow) {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2::{msg_send, runtime::AnyObject};
+
+        let Ok(window) = win.ns_window() else {
+            return;
+        };
+        unsafe {
+            let window = &*window.cast::<AnyObject>();
+            let Some(content_view): Option<objc2::rc::Retained<AnyObject>> =
+                msg_send![window, contentView]
+            else {
+                return;
+            };
+            let _: () = msg_send![&*content_view, setWantsLayer: true];
+            let Some(layer): Option<objc2::rc::Retained<AnyObject>> =
+                msg_send![&*content_view, layer]
+            else {
+                return;
+            };
+            let scale: f64 = msg_send![window, backingScaleFactor];
+            let _: () = msg_send![&*layer, setContentsScale: scale];
+            let _: () = msg_send![&*layer, setAllowsEdgeAntialiasing: true];
+            let _: () = msg_send![&*layer, setEdgeAntialiasingMask: 15u64];
+        }
+    }
+}
+
 pub fn show_main_window(app: &AppHandle) {
     if let Some(win) = app.get_webview_window(MAIN_WINDOW_LABEL) {
         let _ = win.unminimize();
@@ -326,6 +355,7 @@ pub fn toggle_desktop_lyric_impl(
         eprintln!("[desktop-lyric] failed to create window: {err}");
         format!("无法打开桌面歌词：{err}")
     })?;
+    enable_native_antialiasing(&win);
 
     if style.locked {
         let _ = win.set_ignore_cursor_events(true);

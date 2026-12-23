@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Check, Copy, Link2, Send, Share2, X } from 'lucide-react'
+import { Check, Copy, Link2, Send, Share2, X } from '../icons'
 import { normalizeImgUrl, shareResourceToDynamic, type UserProfile } from '../api/netease'
 import { copyTextWithToast } from '../store/contextMenuStore'
 import { showToastMessage } from '../store/toastStore'
