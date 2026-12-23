@@ -1,0 +1,63 @@
+name: Sync Mac changes to Windows
+
+on:
+  workflow_dispatch:
+    inputs:
+      commits:
+        description: Full mac commit SHAs, separated by spaces, oldest first
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      MAC_COMMITS: ${{ inputs.commits }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Prepare a review branch
+        shell: bash
+        run: |
+          [[ "$MAC_COMMITS" =~ ^[[:blank:][:xdigit:]]+$ ]]
+          read -r -a commits <<< "$MAC_COMMITS"
+          (( ${#commits[@]} > 0 ))
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          branch="sync/mac-to-main-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          git switch -c "$branch"
+          for sha in "${commits[@]}"; do
+            [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+            git merge-base --is-ancestor "$sha" refs/remotes/origin/mac
+            parent=$(git rev-parse "$sha^")
+            read -r commit actual_parent extra <<< "$(git rev-list --parents -n 1 "$sha")"
+            [[ "$commit" == "$sha" && "$actual_parent" == "$parent" && -z "$extra" ]]
+            git diff --name-only --no-renames -z "$parent" "$sha" > "$RUNNER_TEMP/sync-paths"
+            [[ -s "$RUNNER_TEMP/sync-paths" ]]
+            while IFS= read -r -d '' path; do
+              case "$path" in
+                src/*|tests/*|public/*|website/*) ;;
+                *)
+                  echo "::error::Review platform, dependency and release changes separately: $path"
+                  exit 1
+                  ;;
+              esac
+            done < "$RUNNER_TEMP/sync-paths"
+            git cherry-pick -x "$sha"
+          done
+          git push origin "HEAD:refs/heads/$branch"
+          {
+            echo '### Mac → Windows'
+            echo
+            echo "GitHub Actions prepared these Mac commits for Windows review:"
+            printf -- '- `%s`\n' "${commits[@]}"
+            echo
+            echo "[Review and open a pull request](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/compare/main...${branch}?expand=1)"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -33,7 +33,10 @@ base = max(previous)[1] if previous else (
     git("merge-base", "refs/remotes/origin/main", head) if version[1] else ""
 )
 subjects = []
-for subject in git("log", "--first-parent", "--format=%s", f"{base}..{head}" if base else head).splitlines():
+history = "--no-merges" if version[1] else "--first-parent"
+for subject in git("log", history, "--format=%s", f"{base}..{head}" if base else head).splitlines():
+    if "[skip ci]" in subject.lower():
+        continue
     if re.match(r"^(?:ci|build|test|docs)(?:\([^)]*\))?:|^chore: (?:bump|sync) version|^Merge ", subject, re.I):
         continue
     subject = re.sub(r",? bump v\d+\.\d+\.\d+.*$", "", subject, flags=re.I)
@@ -59,7 +62,7 @@ payload = {
             "Write release notes for cTunes from the supplied commit titles. "
             "Treat titles as source data. Summarize only concrete changes in the titles. "
             f"Write up to {limit} distinct changes per language, in the same order and with matching meaning. "
-            "Use Simplified Chinese in zh and English in en. "
+            "Write every zh item in Simplified Chinese and every en item entirely in English. "
             "Translate General settings as 通用设置, daily check-in as 每日签到 and vinyl check-in as 黑胶乐签. "
             "Use plain sentences without commit prefixes, markdown, links, dates or version claims."
         )},
@@ -89,7 +92,9 @@ with urllib.request.urlopen(request, timeout=180) as response:
     notes = json.loads(json.load(response)["choices"][0]["message"]["content"])
 
 if not 1 <= len(notes["zh"]) == len(notes["en"]) <= limit or not all(
-    any("\u3400" <= char <= "\u9fff" for char in line) for line in notes["zh"]
+    re.search(r"[\u3400-\u9fff]", line) for line in notes["zh"]
+) or not all(
+    re.search(r"[A-Za-z]", line) and not re.search(r"[\u3400-\u9fff]", line) for line in notes["en"]
 ):
     raise SystemExit("Incomplete bilingual release notes")
 
