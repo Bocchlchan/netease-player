@@ -1,17 +1,7 @@
 function formatSize(bytes) {
-  if (!Number.isFinite(bytes) || bytes <= 0) return '约 3.4 MB'
+  if (!Number.isFinite(bytes) || bytes <= 0) return '3.4 MB'
   const mb = bytes / (1024 * 1024)
   return mb >= 1 ? `${mb.toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`
-}
-
-let toastTimer = null
-function showToast(msg) {
-  const el = document.getElementById('toast')
-  if (!el) return
-  el.textContent = msg
-  el.classList.add('show')
-  if (toastTimer) clearTimeout(toastTimer)
-  toastTimer = setTimeout(() => el.classList.remove('show'), 2200)
 }
 
 const reqToggle = document.getElementById('req-toggle')
@@ -23,24 +13,6 @@ if (reqToggle && reqPanel) {
     reqPanel.hidden = expanded
   })
 }
-
-const macToggle = document.getElementById('mac-toggle')
-const macPanel = document.getElementById('mac-panel')
-if (macToggle && macPanel) {
-  macToggle.addEventListener('click', () => {
-    const expanded = macToggle.getAttribute('aria-expanded') === 'true'
-    macToggle.setAttribute('aria-expanded', String(!expanded))
-    macPanel.hidden = expanded
-  })
-}
-
-document.querySelectorAll('[data-stub]').forEach((node) => {
-  node.addEventListener('click', (e) => {
-    e.preventDefault()
-    const label = node.getAttribute('data-stub') || '该栏目'
-    showToast(`「${label}」仅作导航演示，点击下载按钮即可获取 cTunes`)
-  })
-})
 
 function setHref(id, url) {
   const el = document.getElementById(id)
@@ -65,17 +37,8 @@ fetch('/api/release', { headers: { Accept: 'application/json' } })
     if (reqSize) reqSize.textContent = sizeText
 
     setHref('download-btn', data.downloadUrl)
-    setHref('nav-download-icon', data.downloadUrl)
     setHref('win-link', data.downloadUrl)
-    setHref('ft-win-dl', data.downloadUrl)
-
-    if (data.macArmUrl) {
-      setHref('mac-arm-link', data.macArmUrl)
-      setHref('ft-mac-arm', data.macArmUrl)
-    }
-    if (data.macX64Url) {
-      setHref('mac-x64-link', data.macX64Url)
-      setHref('ft-mac-x64', data.macX64Url)
-    }
+    if (data.macArmUrl) setHref('mac-arm-link', data.macArmUrl)
+    if (data.macX64Url) setHref('mac-x64-link', data.macX64Url)
   })
   .catch(() => {})

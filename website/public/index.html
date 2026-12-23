@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>cTunes - 网易云音乐桌面播放器下载</title>
+    <title>cTunes — 网易云音乐桌面播放器</title>
     <meta
       name="description"
       content="cTunes 是一款参考 iTunes 风格打造的开源网易云音乐桌面播放器，支持 Windows 与 macOS、WASAPI 无损独占输出、多源逐字歌词与自动静默热更新。"
@@ -16,49 +16,23 @@
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
-    <!-- Global Nav -->
     <header class="global-nav">
       <div class="nav-inner">
-        <a class="nav-brand" href="#top" aria-label="cTunes 首页">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6Z" />
-          </svg>
+        <a class="nav-brand" href="#top" aria-label="cTunes">
+          <img src="/icon.png" alt="cTunes" width="20" height="20" />
+          <span>cTunes</span>
         </a>
 
-        <nav class="nav-links" aria-label="站点导航">
-          <a href="#top" data-stub="商店">商店</a>
+        <nav class="nav-links" aria-label="导航">
+          <a href="#download">下载</a>
           <a href="#other-versions">macOS</a>
-          <a href="#download">Windows</a>
-          <a href="#top" data-stub="发现">发现</a>
-          <a href="#top" data-stub="歌单">歌单</a>
-          <a href="#top" data-stub="逐字歌词">逐字歌词</a>
-          <a href="#top" data-stub="Hi-Fi">Hi-Fi</a>
-          <a href="#top" data-stub="桌面歌词">桌面歌词</a>
-          <a href="#top" data-stub="智能歌单">智能歌单</a>
-          <a href="#top" data-stub="插件">插件</a>
-          <a href="#support">技术支持</a>
+          <a href="https://github.com/Bocchlchan/netease-player/releases" target="_blank" rel="noopener noreferrer">全部版本</a>
+          <a href="https://github.com/Bocchlchan/netease-player" target="_blank" rel="noopener noreferrer">GitHub</a>
         </nav>
-
-        <div class="nav-icons">
-          <button type="button" class="nav-icon-btn" data-stub="搜索" aria-label="搜索">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-              <circle cx="11" cy="11" r="7" />
-              <path d="m20 20-3.5-3.5" />
-            </svg>
-          </button>
-          <a href="/download/latest" class="nav-icon-btn" id="nav-download-icon" aria-label="下载 cTunes">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 3v12" />
-              <path d="m7 10 5 5 5-5" />
-              <path d="M5 20h14" />
-            </svg>
-          </a>
-        </div>
       </div>
     </header>
 
     <main id="top">
-      <!-- Hero Section -->
       <section class="hero" id="download">
         <div class="hero-icon-wrap">
           <img class="hero-icon" src="/icon.png" alt="cTunes" width="92" height="92" />
@@ -66,49 +40,49 @@
         <div class="hero-eyebrow">cTunes</div>
         <h1 class="hero-title">从 GitHub 下载最新版本。</h1>
         <p class="hero-copy">
-          开源免费的 iTunes 风格网易云音乐桌面播放器，现已支持 Windows 与 macOS。扫码直连即可尽享你钟爱的歌单和云盘，无论是无损独占播放、多源逐字歌词还是离线下载都可以，且无需担心广告打扰。
+          参考 iTunes 风格打造的开源网易云音乐桌面播放器，支持 Windows 与 macOS。<br />
+          WASAPI 无损独占输出、多源逐字歌词与桌面悬浮词，打开即用。
         </p>
 
         <div class="hero-download">
           <div class="hero-download-label">
-            适用于 Windows 的 cTunes <span class="ver-meta" id="version-meta">· v2.0.35</span>
+            适用于 Windows 的 cTunes <span class="ver-meta" id="version-meta">· v2.0.35 · 3.4 MB</span>
           </div>
-          <a class="store-badge" id="download-btn" href="/download/latest">
-            <svg class="store-badge-icon" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
-              <rect x="2" y="2" width="9.2" height="9.2" fill="#f25022" />
-              <rect x="12.8" y="2" width="9.2" height="9.2" fill="#7fba00" />
-              <rect x="2" y="12.8" width="9.2" height="9.2" fill="#00a4ef" />
-              <rect x="12.8" y="12.8" width="9.2" height="9.2" fill="#ffb900" />
+          <a
+            class="gh-badge"
+            id="download-btn"
+            href="https://github.com/Bocchlchan/netease-player/releases/download/v2.0.35/cTunes_2.0.35_x64-setup.exe"
+          >
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
             </svg>
-            <span class="store-badge-text">
-              <small>Get it from GitHub</small>
-              <strong>Windows 版下载</strong>
+            <span class="gh-badge-text">
+              <small>下载自 GitHub</small>
+              <strong>Windows x64 安装包</strong>
             </span>
           </a>
         </div>
 
-        <!-- Centered Laptop Mockup -->
-        <div class="laptop-stage" aria-label="cTunes 桌面端界面预览">
+        <div class="laptop-stage" aria-label="cTunes 界面预览">
           <div class="laptop">
             <div class="laptop-lid">
               <div class="laptop-cam" aria-hidden="true"></div>
               <div class="laptop-screen">
-                <!-- App window chrome -->
                 <div class="app-bar">
                   <div class="app-controls">
-                    <span class="ctrl-tri">◀◀</span>
+                    <span>◀◀</span>
                     <span class="ctrl-play">❚❚</span>
-                    <span class="ctrl-tri">▶▶</span>
+                    <span>▶▶</span>
                     <span class="ctrl-vol"><i class="ctrl-vol-fill"></i></span>
                   </div>
                   <div class="app-lcd">
                     <div class="lcd-cover"></div>
                     <div class="lcd-info">
-                      <div class="lcd-title">晴天 (Live)</div>
+                      <div class="lcd-title">cTunes</div>
                       <div class="lcd-sub">Hi-Res · WASAPI 独占</div>
                     </div>
                   </div>
-                  <div class="app-search">搜索音乐</div>
+                  <div class="app-search">搜索</div>
                 </div>
 
                 <div class="app-subnav">
@@ -116,37 +90,34 @@
                   <span class="active">为你推荐</span>
                   <span>浏览</span>
                   <span>广播</span>
+                  <span>漫游</span>
+                  <span>关注</span>
                 </div>
 
                 <div class="app-body">
                   <div class="app-heading">为你推荐</div>
-                  <div class="app-date">每日更新 · 2026</div>
-
                   <div class="app-cards">
                     <div class="mix-card card-red">
                       <div class="mix-tag">♫ cTunes</div>
-                      <div class="mix-name">最爱精选</div>
+                      <div class="mix-name">每日推荐</div>
                     </div>
                     <div class="mix-card card-blue">
                       <div class="mix-tag">♫ cTunes</div>
-                      <div class="mix-name">放松歌单</div>
+                      <div class="mix-name">私人漫游</div>
                     </div>
                     <div class="mix-card card-gold">
                       <div class="mix-tag">♫ cTunes</div>
-                      <div class="mix-name">音乐新发现</div>
+                      <div class="mix-name">智能歌单</div>
                     </div>
                   </div>
 
-                  <div class="app-recent-head">
-                    <span>最近播放</span>
-                    <span class="app-link">显示全部</span>
-                  </div>
+                  <div class="app-recent-head">最近播放</div>
                   <div class="app-recent-row">
-                    <div class="recent-tile r1"><span>MIDNIGHT</span></div>
-                    <div class="recent-tile r2"><span>ECHOES</span></div>
-                    <div class="recent-tile r3"><span>PULSE</span></div>
-                    <div class="recent-tile r4"><span>DRIFT</span></div>
-                    <div class="recent-tile r5"><span>HORIZON</span></div>
+                    <div class="recent-tile r1"></div>
+                    <div class="recent-tile r2"></div>
+                    <div class="recent-tile r3"></div>
+                    <div class="recent-tile r4"></div>
+                    <div class="recent-tile r5"></div>
                   </div>
                 </div>
               </div>
@@ -158,7 +129,6 @@
           </div>
         </div>
 
-        <!-- System Requirements toggle -->
         <div class="req-wrap">
           <button type="button" class="req-toggle" id="req-toggle" aria-expanded="false" aria-controls="req-panel">
             <span>Windows 系统要求</span>
@@ -166,170 +136,80 @@
           </button>
           <div class="req-panel" id="req-panel" hidden>
             <ul>
-              <li><strong>操作系统：</strong>Windows 10 (1809 或更新版本) / Windows 11，64 位</li>
-              <li><strong>音频输出：</strong>兼容标准声卡，支持 WASAPI 共享与独占直通</li>
-              <li><strong>安装包：</strong><span id="req-file">cTunes_2.0.35_x64-setup.exe</span>（<span id="req-size">3.4 MB</span>），内置静默热更新</li>
-              <li><strong>网络环境：</strong>本机直连网易云接口，无需第三方代理</li>
+              <li><strong>系统：</strong>Windows 10 (1809+) / Windows 11，64 位</li>
+              <li><strong>音频：</strong>兼容标准声卡，支持 WASAPI 共享与独占模式</li>
+              <li><strong>安装包：</strong><span id="req-file">cTunes_2.0.35_x64-setup.exe</span>（<span id="req-size">3.4 MB</span>），支持自动静默更新</li>
+              <li><strong>网络：</strong>本机直连网易云接口，无需代理</li>
             </ul>
           </div>
         </div>
 
-        <!-- Other Versions Row -->
         <div class="other-versions" id="other-versions">
-          <span class="other-label">需要其他版本？</span>
-          <button type="button" class="blue-link" id="mac-toggle" aria-expanded="false" aria-controls="mac-panel">
-            macOS <span aria-hidden="true">›</span>
-          </button>
-          <a class="blue-link" id="win-link" href="/download/latest">
-            Windows <span aria-hidden="true">›</span>
+          <span class="other-label">其他版本：</span>
+          <a
+            class="blue-link"
+            id="mac-arm-link"
+            href="https://github.com/Bocchlchan/netease-player/releases/download/v2.0.35/cTunes_2.0.35_aarch64.dmg"
+          >
+            macOS (Apple 芯片) <span aria-hidden="true">›</span>
           </a>
-        </div>
-
-        <div class="mac-panel" id="mac-panel" hidden>
-          <a class="mac-chip" id="mac-arm-link" href="/download/macos-arm64">
-            Apple 芯片 (aarch64.dmg) ›
+          <a
+            class="blue-link"
+            id="mac-x64-link"
+            href="https://github.com/Bocchlchan/netease-player/releases/download/v2.0.35/cTunes_2.0.35_x64.dmg"
+          >
+            macOS (Intel) <span aria-hidden="true">›</span>
           </a>
-          <a class="mac-chip" id="mac-x64-link" href="/download/macos-x64">
-            Intel 芯片 (x64.dmg) ›
+          <a
+            class="blue-link"
+            id="win-link"
+            href="https://github.com/Bocchlchan/netease-player/releases/download/v2.0.35/cTunes_2.0.35_x64-setup.exe"
+          >
+            Windows x64 <span aria-hidden="true">›</span>
           </a>
         </div>
       </section>
 
-      <!-- Support & Older Versions Two-column section -->
-      <section class="support-grid" id="support">
+      <section class="support-grid">
         <div class="support-col">
-          <h2>cTunes 支持会为你<br />答疑解惑</h2>
-          <p>
-            获取登录同步、自动更新、WASAPI<br />
-            独占输出或逐字歌词等方面的帮助。
-          </p>
+          <h2>问题与反馈</h2>
+          <p>遇到登录、自动更新、WASAPI 输出或歌词问题，<br />欢迎前往 GitHub 提交反馈。</p>
           <a
             class="blue-link"
             href="https://github.com/Bocchlchan/netease-player/issues"
             target="_blank"
             rel="noopener noreferrer"
           >
-            进一步了解 <span aria-hidden="true">›</span>
+            前往 GitHub Issues <span aria-hidden="true">›</span>
           </a>
         </div>
 
         <div class="support-col">
-          <h2>需要较早版本的<br />cTunes？</h2>
-          <p>
-            下载较早版本的 cTunes，<br />
-            以便与兼容的操作系统和环境搭配使用。
-          </p>
+          <h2>需要较早版本？</h2>
+          <p>所有历史安装包与更新日志<br />均在 GitHub Releases 公开存档。</p>
           <a
             class="blue-link"
             href="https://github.com/Bocchlchan/netease-player/releases"
             target="_blank"
             rel="noopener noreferrer"
           >
-            查找较早版本的 cTunes <span aria-hidden="true">›</span>
+            查看全部版本 <span aria-hidden="true">›</span>
           </a>
         </div>
       </section>
     </main>
 
-    <!-- Apple-style Footer -->
     <footer class="site-footer">
       <div class="footer-inner">
-        <p class="footer-note">
-          1. cTunes 为个人开源免费软件，与 Apple Inc. 无关；音频流与歌单数据由网易云音乐提供。
-        </p>
-
-        <div class="footer-breadcrumb">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6Z" />
-          </svg>
-          <span>›</span>
-          <span>Music</span>
-          <span>›</span>
-          <span>cTunes</span>
-        </div>
-
-        <div class="footer-cols">
-          <div>
-            <h3>下载与获取</h3>
-            <a href="/download/latest" id="ft-win-dl">Windows 安装包</a>
-            <a href="/download/macos-arm64" id="ft-mac-arm">macOS Apple 芯片</a>
-            <a href="/download/macos-x64" id="ft-mac-x64">macOS Intel 芯片</a>
-            <a href="https://github.com/Bocchlchan/netease-player/releases" target="_blank" rel="noopener noreferrer">历史版本</a>
-            <a href="#top" data-stub="更新日志">更新日志</a>
-
-            <h3 class="mt">音频引擎</h3>
-            <a href="#top" data-stub="WASAPI 独占">WASAPI 独占</a>
-            <a href="#top" data-stub="10 段均衡器">10 段均衡器</a>
-          </div>
-
-          <div>
-            <h3>账户与数据</h3>
-            <a href="#top" data-stub="扫码登录">扫码登录</a>
-            <a href="#top" data-stub="音乐云盘">音乐云盘</a>
-            <a href="#top" data-stub="每日自动签到">每日自动签到</a>
-
-            <h3 class="mt">播放器</h3>
-            <a href="#top" data-stub="逐字歌词">逐字歌词</a>
-            <a href="#top" data-stub="桌面悬浮词">桌面悬浮词</a>
-            <a href="#top" data-stub="智能歌单">智能歌单</a>
-            <a href="#top" data-stub="一起听">一起听</a>
-          </div>
-
-          <div>
-            <h3>核心特性</h3>
-            <a href="#top" data-stub="多源歌词刮削">多源歌词刮削</a>
-            <a href="#top" data-stub="敏感词还原">敏感词还原</a>
-            <a href="#top" data-stub="本地无损曲库">本地无损曲库</a>
-            <a href="#top" data-stub="动态背景">动态背景</a>
-            <a href="#top" data-stub="AutoMix 混音">AutoMix 混音</a>
-            <a href="#top" data-stub="静默热更新">静默热更新</a>
-            <a href="#top" data-stub="系统托盘">系统托盘</a>
-          </div>
-
-          <div>
-            <h3>开源与协作</h3>
-            <a href="https://github.com/Bocchlchan/netease-player" target="_blank" rel="noopener noreferrer">GitHub 仓库</a>
-            <a href="https://github.com/Bocchlchan/netease-player/issues" target="_blank" rel="noopener noreferrer">问题反馈</a>
-            <a href="https://github.com/Bocchlchan/netease-player/actions" target="_blank" rel="noopener noreferrer">自动构建</a>
-
-            <h3 class="mt">开发者文档</h3>
-            <a href="https://github.com/Bocchlchan/netease-player#readme" target="_blank" rel="noopener noreferrer">项目说明</a>
-            <a href="https://github.com/Bocchlchan/netease-player/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT 开源协议</a>
-          </div>
-
-          <div>
-            <h3>项目理念</h3>
-            <a href="#top" data-stub="简洁克制">简洁克制</a>
-            <a href="#top" data-stub="本地直连">本地直连</a>
-            <a href="#top" data-stub="隐私保护">隐私保护</a>
-            <a href="#top" data-stub="零广告打扰">零广告打扰</a>
-
-            <h3 class="mt">关于 cTunes</h3>
-            <a href="#top" data-stub="设计灵感">设计灵感</a>
-            <a href="#top" data-stub="致谢">致谢</a>
-            <a href="https://github.com/Bocchlchan" target="_blank" rel="noopener noreferrer">作者主页</a>
-          </div>
-        </div>
-
-        <p class="footer-contact">
-          更多获取方式：访问 <a href="https://github.com/Bocchlchan/netease-player/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a> 获取最新安装包与更新说明。
-        </p>
-
-        <div class="footer-legal">
-          <span>Copyright © 2026 cTunes · Bocchichan. 保留所有权利。</span>
-          <div class="legal-links">
-            <a href="#top" data-stub="隐私说明">隐私说明</a>
-            <a href="#top" data-stub="使用条款">使用条款</a>
-            <a href="https://github.com/Bocchlchan/netease-player/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">开源协议</a>
-            <a href="https://github.com/Bocchlchan/netease-player" target="_blank" rel="noopener noreferrer">源代码</a>
-            <a href="#top" data-stub="网站地图">网站地图</a>
-          </div>
+        <span>Copyright © 2026 cTunes · Bocchichan</span>
+        <div class="footer-links">
+          <a href="https://github.com/Bocchlchan/netease-player" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="https://github.com/Bocchlchan/netease-player/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+          <a href="https://github.com/Bocchlchan/netease-player/issues" target="_blank" rel="noopener noreferrer">Issues</a>
+          <a href="https://github.com/Bocchlchan/netease-player/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT 协议</a>
         </div>
       </div>
     </footer>
-
-    <!-- Subtle demo toast -->
-    <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
     <script src="/app.js" defer></script>
   </body>
