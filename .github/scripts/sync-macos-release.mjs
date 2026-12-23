@@ -3,7 +3,8 @@ import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const { GH_REPO: repo, GITHUB_REF_NAME: syncTag } = process.env
+const { GH_REPO: repo, SOURCE_TAG, GITHUB_REF_NAME } = process.env
+const syncTag = SOURCE_TAG ?? GITHUB_REF_NAME
 const version = /^mac-sync-v(\d+\.\d+\.\d+)$/.exec(syncTag)?.[1]
 if (!version) throw new Error('Invalid macOS sync tag')
 const tag = `v${version}`

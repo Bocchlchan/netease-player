@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-if [[ "$(uname -sm)" != 'Darwin arm64' || $# != 2 || ! "$1" =~ ^mac-sync-v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+if [[ "$(uname -sm)" != 'Darwin arm64' || $# != 2 || ! "$1" =~ ^mac-(sync-)?v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   echo "Usage on Apple Silicon: bash $0 mac-sync-vX.Y.Z /path/to/output" >&2
   exit 2
 fi
@@ -10,7 +10,7 @@ root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 export GITHUB_REF_NAME="$1"
 ref="refs/tags/$GITHUB_REF_NAME"
 git -C "$root" merge-base --is-ancestor "$ref" refs/remotes/origin/mac
-version="${GITHUB_REF_NAME#mac-sync-v}"
+version="${GITHUB_REF_NAME##*v}"
 mkdir -p "$2"
 output=$(cd "$2" && pwd)
 if [[ -e "$output/cTunes_${version}_aarch64.dmg" || -e "$output/cTunes_${version}_x64.dmg" ]]; then

@@ -1,0 +1,31 @@
+#!/bin/bash
+set -euo pipefail
+
+if [[ $# != 2 || ! "$1" =~ ^mac-(sync-)?v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "Usage: bash $0 mac-sync-vX.Y.Z /path/to/dmgs" >&2
+  exit 2
+fi
+
+repo=Bocchlchan/netease-player
+source_tag="$1"
+version="${source_tag##*v}"
+root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
+git -C "$root" fetch origin mac "refs/tags/$source_tag:refs/tags/$source_tag"
+commit=$(git -C "$root" rev-parse "refs/tags/$source_tag^{commit}")
+git -C "$root" merge-base --is-ancestor "$commit" refs/remotes/origin/mac
+arm="$2/cTunes_${version}_aarch64.dmg"
+intel="$2/cTunes_${version}_x64.dmg"
+[[ -s "$arm" && -s "$intel" ]]
+
+transfer_tag="mac-transfer-$(uuidgen | tr '[:upper:]' '[:lower:]')"
+transfer_id=$(gh api --method POST "repos/$repo/releases" \
+  -f tag_name="$transfer_tag" -f target_commitish="$commit" \
+  -f name="macOS transfer for $source_tag" -f body="$source_tag" -F draft=true --jq .id)
+echo "Transfer draft: $transfer_id"
+
+for dmg in "$arm" "$intel"; do
+  gh api --method POST "https://uploads.github.com/repos/$repo/releases/$transfer_id/assets?name=${dmg##*/}" \
+    -H 'Content-Type: application/x-apple-diskimage' --input "$dmg" --jq .name
+done
+
+gh workflow run build.yml --repo "$repo" --ref mac -f source_tag="$source_tag" -f transfer_id="$transfer_id"
