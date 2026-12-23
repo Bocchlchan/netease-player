@@ -243,68 +243,6 @@ jobs:
           }
           git push origin HEAD:main
 
-  sync-web-version:
-    name: Sync Web Version with Desktop Release
-    needs: build-windows
-    if: needs.build-windows.outputs.should_release == 'true' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout web branch
-        uses: actions/checkout@v4
-        with:
-          ref: web
-          fetch-depth: 0
-
-      - name: Update web package.json version
-        id: ver
-        env:
-          TARGET_VER: ${{ needs.build-windows.outputs.version }}
-        run: |
-          node -e '
-            const fs = require("node:fs");
-            const target = String(process.env.TARGET_VER || "").trim();
-            if (!/^\d+\.\d+\.\d+$/.test(target)) {
-              throw new Error(`Invalid target desktop version: ${target}`);
-            }
-            const path = "package.json";
-            const raw = fs.readFileSync(path, "utf8");
-            const pkg = JSON.parse(raw);
-            if (pkg.version === target) {
-              console.log(`Web version already matches desktop: ${target}`);
-              fs.appendFileSync(process.env.GITHUB_OUTPUT, "changed=false\n");
-              process.exit(0);
-            }
-            const updated = raw.replace(/("version"\s*:\s*")[^"]+(")/, (_, prefix, suffix) => `${prefix}${target}${suffix}`);
-            if (updated === raw) {
-              throw new Error("Failed to update version field in package.json");
-            }
-            fs.writeFileSync(path, updated, "utf8");
-            fs.appendFileSync(process.env.GITHUB_OUTPUT, "changed=true\n");
-            console.log(`Synced web version with desktop: ${pkg.version} -> ${target}`);
-          '
-
-      - name: Commit synced version back to web
-        if: steps.ver.outputs.changed == 'true'
-        env:
-          TARGET_VER: ${{ needs.build-windows.outputs.version }}
-        run: |
-          git config user.name 'bocchichan'
-          git config user.email '364663827+Bocchlchan@users.noreply.github.com'
-          git add package.json
-          if git diff --cached --quiet; then
-            echo 'No version file changes to commit.'
-            exit 0
-          fi
-          git commit -m "chore: sync web version to v${TARGET_VER} [skip ci]"
-          git fetch origin web
-          if ! git rebase origin/web; then
-            git rebase --abort
-            echo 'Rebase conflict while syncing web version; skipping writeback.'
-            exit 0
-          fi
-          git push origin HEAD:web
-
   release-notes:
     needs: build-windows
     if: needs.build-windows.outputs.should_release == 'true'

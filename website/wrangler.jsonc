@@ -1,0 +1,19 @@
+{
+  "$schema": "https://unpkg.com/wrangler@4/config-schema.json",
+  "name": "ctunes-angelic",
+  "main": "api/worker.ts",
+  "compatibility_date": "2026-01-15",
+  "compatibility_flags": ["nodejs_compat", "fetch_redirect_error"],
+  "routes": [
+    { "pattern": "angelic.today", "custom_domain": true }
+  ],
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/download/*", "/healthz"]
+  },
+  "observability": {
+    "enabled": true
+  }
+}
