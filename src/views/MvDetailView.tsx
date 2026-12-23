@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Download, MessageSquare, Play, Share2 } from 'lucide-react'
+import { Download, MessageSquare, Play, Share2 } from '../icons'
 import {
   getMvDetail,
   getMvSource,

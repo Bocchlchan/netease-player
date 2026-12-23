@@ -14,7 +14,7 @@ import {
   SkipForward,
   Users,
   X,
-} from 'lucide-react'
+} from '../icons'
 import {
   getSongArtistList,
   getSongCover,

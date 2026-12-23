@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Loader2, X } from 'lucide-react'
+import { Loader2, X } from '../icons'
 import {
   getSongArtists,
   getSongCover,

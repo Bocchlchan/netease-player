@@ -8,7 +8,7 @@ import {
   Play,
   RefreshCw,
   Send,
-} from 'lucide-react'
+} from '../icons'
 import {
   getAtMeNotices,
   getPrivateMsgConversations,

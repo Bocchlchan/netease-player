@@ -11,7 +11,7 @@ import {
   Square,
   ThumbsDown,
   Trash2,
-} from 'lucide-react'
+} from '../icons'
 import {
   getSongArtistList,
   getSongCover,

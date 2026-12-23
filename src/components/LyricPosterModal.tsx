@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Check, Copy, Download, Image as ImageIcon, Languages, Sparkles, X } from 'lucide-react'
+import { Check, Copy, Download, Image as ImageIcon, Languages, Sparkles, X } from '../icons'
 import { getSongArtists, getSongCover, type Song } from '../api/netease'
 import {
   dataUrlToPngBlob,

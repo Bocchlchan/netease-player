@@ -1,0 +1,14 @@
+@font-face {
+  font-family: 'cTunes Symbols';
+  src: url('./assets/fonts/CTunesSymbols-Medium.woff') format('woff');
+  font-style: normal;
+  font-weight: 500;
+  font-display: block;
+}
+
+.am-symbol {
+  font-family: 'cTunes Symbols';
+  font-style: normal;
+  font-weight: 500;
+  font-synthesis: none;
+}

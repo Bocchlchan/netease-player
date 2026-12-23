@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, Check, ChevronRight, Download, Eye, EyeOff, Folder, FolderOpen, Info, Minus, Plus, Redo2, RotateCcw, Save, Search, Sparkles, Undo2, Upload, X } from 'lucide-react'
+import { ArrowLeft, Check, ChevronRight, Download, Eye, EyeOff, Folder, FolderOpen, Info, Minus, Plus, Redo2, RotateCcw, Save, Search, Sparkles, Undo2, Upload, X } from '../icons'
 import { automaticPreGain, autoEqualize, autoEqDefaults, clamp, eqResponse, exportConfig, fetchCurveLibrary, fetchHuiCurves, fetchHuiProducts, fetchRemoteCurve, fetchSharedConfig, type HuiItem, FILTER_TYPES, flatBands, flatConfig, frequencies, interpolate, MAX_BANDS, normalizeBand, outputGain, parseConfig, parseResponse, type EqBand, type EqConfig, type ResponsePoint } from '../core/equalizer'
 import { useEqualizerStore } from '../store/equalizerStore'
 import { showToastMessage } from '../store/toastStore'

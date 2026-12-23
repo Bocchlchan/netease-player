@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Download, Link2, Loader2, Search, X } from 'lucide-react'
+import { Download, Link2, Loader2, Search, X } from '../icons'
 import {
   DESKTOP_DOWNLOAD_URL,
   getSongArtists,

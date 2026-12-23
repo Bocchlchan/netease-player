@@ -18,7 +18,7 @@ import {
   SkipForward,
   Users,
   X,
-} from 'lucide-react'
+} from '../icons'
 import { getSongArtistList, getSongChorus, getSongCover, QUALITY_OPTIONS, type AudioQualityLevel, type Song } from '../api/netease'
 import { AUDIO_FX_OPTIONS, getAudioFxBadge } from '../core/audioFx'
 import { formatAudioInfo } from '../core/audioInfo'

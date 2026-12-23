@@ -17,7 +17,7 @@ import {
   type Song,
   type UserProfile,
 } from './api/netease'
-import { X } from 'lucide-react'
+import { X } from './icons'
 import type { CommentTarget } from './components/CommentDrawer'
 import type { ShareTarget } from './components/ShareModal'
 import { DeferredOverlay } from './components/DeferredOverlay'

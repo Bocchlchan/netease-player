@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ExternalLink, Link2, Loader2, X } from 'lucide-react'
+import { ExternalLink, Link2, Loader2, X } from '../icons'
 import {
   getAccountBindings,
   getUserDetail,

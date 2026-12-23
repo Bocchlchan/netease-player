@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { FolderPlus, ListPlus, Lock, Pencil, Plus, X } from 'lucide-react'
+import { FolderPlus, ListPlus, Lock, Pencil, Plus, X } from '../icons'
 import {
   createPlaylist,
   manipulatePlaylistTracks,

@@ -8,7 +8,7 @@ import {
   ListMusic,
   Trash2,
   X,
-} from 'lucide-react'
+} from '../icons'
 import {
   createPlaylist,
   getSongArtistList,

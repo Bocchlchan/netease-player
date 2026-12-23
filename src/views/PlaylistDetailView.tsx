@@ -14,7 +14,7 @@ import {
   Share2,
   Shuffle,
   Trash2,
-} from 'lucide-react'
+} from '../icons'
 import {
   getSongArtists,
   getSongDurationMs,

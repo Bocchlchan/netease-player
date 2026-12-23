@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import QRCode from 'qrcode'
-import { Globe, Loader2, RefreshCw, Smartphone, X } from 'lucide-react'
+import { Globe, Loader2, RefreshCw, Smartphone, X } from '../icons'
 import {
   checkLoginQr,
   getAccountInfo,

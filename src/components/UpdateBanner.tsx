@@ -1,4 +1,4 @@
-import { Download, RefreshCw, Sparkles, X } from 'lucide-react'
+import { Download, RefreshCw, Sparkles, X } from '../icons'
 import { formatBytesMb, normalizeVersionString } from '../core/updateHelpers'
 import { useUpdateStore } from '../store/updateStore'
 

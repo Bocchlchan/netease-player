@@ -1,4 +1,4 @@
-import { Play, Share2, Shuffle, UserCheck, UserPlus } from 'lucide-react'
+import { Play, Share2, Shuffle, UserCheck, UserPlus } from '../icons'
 import { normalizeImgUrl, type Artist, type Song } from '../api/netease'
 import { ExpandableDescription } from '../components/ExpandableDescription'
 import { AlbumGrid, ArtistGrid, MvGrid } from '../components/MediaGrids'

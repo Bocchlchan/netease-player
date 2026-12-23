@@ -1,4 +1,4 @@
-import { FolderOpen, Tags, Trash2 } from 'lucide-react'
+import { FolderOpen, Tags, Trash2 } from '../icons'
 import { isLocalVideo, normalizeImgUrl, type DownloadedFileInfo } from '../api/types'
 import type { PlayerState } from '../store/player/types'
 import { toLocalCoverUrl } from '../tauriBridge'

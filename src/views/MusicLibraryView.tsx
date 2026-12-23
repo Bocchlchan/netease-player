@@ -16,7 +16,7 @@ import {
   Shuffle,
   SlidersHorizontal,
   X,
-} from 'lucide-react'
+} from '../icons'
 import {
   getCloudLibrary,
   getPlaylistDetail,

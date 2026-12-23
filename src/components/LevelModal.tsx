@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Award, CalendarDays, Headphones, Loader2, X } from 'lucide-react'
+import { Award, CalendarDays, Headphones, Loader2, X } from '../icons'
 import { getUserLevel, type UserLevelInfo, type UserProfile } from '../api/netease'
 import { useAnimatedPresence } from '../hooks/useAnimatedPresence'
 import { AnimatedNumber } from './AnimatedNumber'

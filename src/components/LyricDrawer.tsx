@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Flame, History, Image as ImageIcon, Languages, MessageSquare, Minus, Plus, Search, Sparkles } from 'lucide-react'
+import { Flame, History, Image as ImageIcon, Languages, MessageSquare, Minus, Plus, Search, Sparkles } from '../icons'
 import {
   getCachedSongListenMemory,
   getSongArtistList,

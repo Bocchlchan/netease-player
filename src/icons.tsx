@@ -1,0 +1,131 @@
+import type { SVGProps } from 'react'
+import { symbolGlyphs } from './symbolGlyphs'
+import type { SymbolName } from './symbolGlyphs'
+import './symbols.css'
+
+type IconProps = SVGProps<SVGSVGElement> & { size?: string | number }
+
+function icon(name: SymbolName, filled = name) {
+  return function SymbolIcon({ size = 24, className, fill, ...attributes }: IconProps) {
+    const isFilled = fill === 'currentColor' || className?.split(/\s+/).includes('fill-current')
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 24 24"
+        aria-hidden={attributes['aria-label'] || attributes['aria-labelledby'] ? undefined : true}
+        {...attributes}
+        className={className}
+      >
+        <text className="am-symbol" y="19.2" fontSize="24" fill={fill && fill !== 'none' ? fill : 'currentColor'} stroke="none">
+          {symbolGlyphs[isFilled ? filled : name]}
+        </text>
+      </svg>
+    )
+  }
+}
+
+export const AlignLeft = icon('text.alignleft')
+export const ArrowLeft = icon('arrow.left')
+export const ArrowLeftRight = icon('arrow.left.arrow.right')
+export const ArrowUp = icon('arrow.up')
+export const AtSign = icon('at')
+export const AudioLines = icon('waveform')
+export const Award = icon('rosette')
+export const Bell = icon('bell')
+export const BookmarkPlus = icon('bookmark')
+export const Calendar = icon('calendar')
+export const CalendarCheck = icon('calendar.badge.clock')
+export const CalendarDays = icon('calendar')
+export const CalendarHeart = icon('calendar.circle')
+export const Check = icon('checkmark')
+export const CheckCheck = icon('checkmark.seal')
+export const CheckSquare = icon('checkmark.square')
+export const ChevronDown = icon('chevron.down')
+export const ChevronLeft = icon('chevron.left')
+export const ChevronRight = icon('chevron.right')
+export const Clock = icon('clock')
+export const Copy = icon('doc.on.doc')
+export const Crown = icon('crown')
+export const Disc3 = icon('opticaldisc')
+export const Download = icon('arrow.down.to.line')
+export const ExternalLink = icon('arrow.up.right.square')
+export const Eye = icon('eye')
+export const EyeOff = icon('eye.slash')
+export const FileDown = icon('arrow.down.doc')
+export const FileText = icon('doc.text')
+export const FileUp = icon('doc.badge.arrow.up')
+export const Film = icon('film')
+export const Flame = icon('flame')
+export const Folder = icon('folder')
+export const FolderOpen = icon('folder.fill')
+export const FolderPlus = icon('folder.badge.plus')
+export const Globe = icon('globe')
+export const GripVertical = icon('line.3.horizontal')
+export const Headphones = icon('headphones')
+export const Heart = icon('heart', 'heart.fill')
+export const HeartPulse = icon('heart.text.square')
+export const History = icon('clock.arrow.circlepath')
+export const Image = icon('photo')
+export const Info = icon('info.circle')
+export const Languages = icon('character.bubble')
+export const LayoutGrid = icon('square.grid.2x2')
+export const Link2 = icon('link')
+export const ListFilter = icon('line.3.horizontal.decrease')
+export const ListMusic = icon('music.note.list')
+export const ListPlus = icon('text.badge.plus')
+export const Loader2 = icon('arrow.triangle.2.circlepath')
+export const LocateFixed = icon('location.circle')
+export const Lock = icon('lock')
+export const LogIn = icon('arrow.right.square')
+export const LogOut = icon('rectangle.portrait.and.arrow.right')
+export const Mail = icon('envelope')
+export const Maximize2 = icon('arrow.up.left.and.arrow.down.right')
+export const MessageSquare = icon('bubble.left')
+export const Mic2 = icon('mic')
+export const Minimize2 = icon('arrow.down.right.and.arrow.up.left')
+export const Minus = icon('minus')
+export const Music = icon('music.note.list')
+export const Music2 = icon('music.note')
+export const Palette = icon('paintpalette')
+export const Pause = icon('pause', 'pause.fill')
+export const Pencil = icon('pencil')
+export const Play = icon('play', 'play.fill')
+export const PlayCircle = icon('play.circle')
+export const Plus = icon('plus')
+export const Quote = icon('quote.opening')
+export const Radio = icon('dot.radiowaves.left.and.right')
+export const Redo2 = icon('arrow.uturn.right')
+export const RefreshCw = icon('arrow.clockwise')
+export const Repeat = icon('repeat')
+export const Repeat1 = icon('repeat.1')
+export const Reply = icon('arrowshape.turn.up.left')
+export const RotateCcw = icon('arrow.counterclockwise')
+export const RotateCw = icon('arrow.clockwise')
+export const Save = icon('square.and.arrow.down')
+export const Search = icon('magnifyingglass')
+export const SearchX = icon('magnifyingglass.circle')
+export const Send = icon('paperplane')
+export const Share2 = icon('square.and.arrow.up')
+export const ShieldAlert = icon('exclamationmark.shield')
+export const Shuffle = icon('shuffle')
+export const SkipBack = icon('backward.end', 'backward.end.fill')
+export const SkipForward = icon('forward.end', 'forward.end.fill')
+export const SlidersHorizontal = icon('slider.horizontal.3')
+export const Smartphone = icon('iphone')
+export const Sparkles = icon('sparkles')
+export const Square = icon('square')
+export const Tag = icon('tag')
+export const Tags = icon('tag.square')
+export const ThumbsDown = icon('hand.thumbsdown')
+export const ThumbsUp = icon('hand.thumbsup', 'hand.thumbsup.fill')
+export const Trash2 = icon('trash')
+export const Undo2 = icon('arrow.uturn.left')
+export const Upload = icon('arrow.up.to.line')
+export const User = icon('person')
+export const UserCheck = icon('person.badge.shield.checkmark')
+export const UserCog = icon('person.2.badge.gearshape')
+export const UserMinus = icon('person.badge.minus')
+export const UserPlus = icon('person.badge.plus')
+export const Users = icon('person.2')
+export const X = icon('xmark')

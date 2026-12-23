@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, ChevronDown } from 'lucide-react'
+import { Check, ChevronDown } from '../icons'
 import { useAnimatedPresence } from '../hooks/useAnimatedPresence'
 
 export interface CustomSelectOption<T extends string = string> {

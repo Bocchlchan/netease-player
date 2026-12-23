@@ -12,7 +12,7 @@ import {
   Trash2,
   User as UserIcon,
   UserCog,
-} from 'lucide-react'
+} from '../icons'
 import {
   formatVipExpiry,
   getCheckinOverview,

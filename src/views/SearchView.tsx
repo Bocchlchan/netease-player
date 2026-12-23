@@ -1,4 +1,4 @@
-import { Download, RotateCw, SearchX, ShieldAlert } from 'lucide-react'
+import { Download, RotateCw, SearchX, ShieldAlert } from '../icons'
 import {
   DESKTOP_DOWNLOAD_URL,
   isSearchRiskControlCode,

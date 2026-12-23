@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Disc3 } from 'lucide-react'
+import { Disc3 } from '../icons'
 import { getClampedDpr } from '../core/dpr'
 import {
   getCachedImageUrl,

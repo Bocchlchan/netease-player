@@ -1,4 +1,4 @@
-import { Download, Heart, MessageSquare, Play, Share2 } from 'lucide-react'
+import { Download, Heart, MessageSquare, Play, Share2 } from '../icons'
 import { normalizeImgUrl, type Album, type DjRadio, type Song } from '../api/netease'
 import type { CommentTarget } from '../components/CommentDrawer'
 import { ExpandableDescription } from '../components/ExpandableDescription'

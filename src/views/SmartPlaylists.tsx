@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Pencil, Play, Plus, RefreshCw, Trash2, X } from 'lucide-react'
+import { Pencil, Play, Plus, RefreshCw, Trash2, X } from '../icons'
 import type { Song } from '../api/types'
 import { CustomSelect } from '../components/CustomSelect'
 import { SegmentedTabs } from '../components/SegmentedTabs'

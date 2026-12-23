@@ -15,7 +15,7 @@ import {
   Sparkles,
   Trash2,
   User,
-} from 'lucide-react'
+} from '../icons'
 import { type ContextMenuIcon, useContextMenuStore } from '../store/contextMenuStore'
 import { useAnimatedPresence } from '../hooks/useAnimatedPresence'
 

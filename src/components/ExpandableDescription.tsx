@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Copy, X } from 'lucide-react'
+import { Copy, X } from '../icons'
 import { useAnimatedPresence } from '../hooks/useAnimatedPresence'
 import { showToastMessage } from '../store/toastStore'
 

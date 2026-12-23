@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Play, Sparkles, X } from 'lucide-react'
+import { Play, Sparkles, X } from '../icons'
 import {
   getSimilarPlaylists,
   getSimilarSongs,
