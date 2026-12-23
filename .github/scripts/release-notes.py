@@ -146,10 +146,15 @@ for platform in platforms:
         for subject in git("log", "--no-merges", "--format=%s", span).splitlines()
         if not re.match(r"^(?:ci|build|test|docs)(?:\([^)]*\))?:|^(?:feat|chore): (?:release|bump|sync)\b", subject, re.I)
     ]
-    files = sorted({
-        path for path in git("log", "--format=", "--name-only", span).splitlines()
-        if path.startswith(("src/", "src-tauri/src/"))
-    }, key=lambda path: (path.count("/"), path))
+    changes = (
+        git("diff", "--no-renames", "--numstat", base, head, "--", "src", "src-tauri/src")
+        if base else git("show", "--format=", "--no-renames", "--numstat", head, "--", "src", "src-tauri/src")
+    )
+    files = sorted(
+        (path for added, removed, path in (line.split("\t", 2) for line in changes.splitlines())
+         if added == "-" or int(added) + int(removed) > 2),
+        key=lambda path: (path.count("/"), path),
+    )
     history = f" · [查看改动]({repo}/compare/{base}...{tag})" if base else ""
     sync = (
         f"### {platform} · 同步日志\n\n"
