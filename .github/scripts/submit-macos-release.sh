@@ -46,14 +46,26 @@ fi
 
 git -C "$root" merge-base --is-ancestor "$mac_commit" refs/remotes/origin/mac
 
-transfer_tag="mac-transfer-$(uuidgen | tr '[:upper:]' '[:lower:]')"
-transfer_id=$(gh api --method POST "repos/$repo/releases" \
-  -f tag_name="$transfer_tag" -f target_commitish="$commit" \
-  -f name="macOS transfer for $source_tag" -f body="$source_tag" -F draft=true --jq .id)
-echo "Transfer draft: $transfer_id"
+transfer_ref="release-assets-v${version}-$(uuidgen | tr '[:upper:]' '[:lower:]' | tr -d '-')"
+transfer_root=$(mktemp -d)
+worktree="$transfer_root/source"
+cleanup() {
+  git -C "$root" worktree remove --force "$worktree" >/dev/null 2>&1 || true
+  rmdir "$transfer_root" 2>/dev/null || true
+}
+trap cleanup EXIT
 
-for dmg in "$arm" "$intel"; do
-  gh api --method POST "https://uploads.github.com/repos/$repo/releases/$transfer_id/assets?name=${dmg##*/}" \
-    -H 'Content-Type: application/x-apple-diskimage' --input "$dmg" --jq .name
-done
-gh workflow run release.yml --repo "$repo" --ref mac -f source_tag="$source_tag" -f transfer_id="$transfer_id"
+git -C "$root" worktree add --detach "$worktree" "$commit"
+git -C "$worktree" switch -c "$transfer_ref"
+mkdir "$worktree/release"
+cp "$arm" "$intel" "$worktree/release/"
+git -C "$worktree" add -f -- "release/${arm##*/}" "release/${intel##*/}"
+git -C "$worktree" -c user.name='cTunes release transfer' \
+  -c user.email='release@local.invalid' commit -m 'build: stage macOS release installers'
+git -C "$worktree" -c http.version=HTTP/1.1 push origin "$transfer_ref"
+
+if ! gh workflow run release.yml --repo "$repo" --ref mac \
+  -f source_tag="$source_tag" -f asset_ref="$transfer_ref"; then
+  gh api --method DELETE "repos/$repo/git/refs/heads/$transfer_ref" || true
+  exit 1
+fi

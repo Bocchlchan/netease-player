@@ -14,7 +14,11 @@ on:
         type: string
       transfer_id:
         description: Draft release ID with the two local DMGs
-        required: true
+        required: false
+        type: string
+      asset_ref:
+        description: Temporary branch containing the two local DMGs
+        required: false
         type: string
 
 permissions:
@@ -252,6 +256,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       SOURCE_TAG: ${{ inputs.source_tag }}
       TRANSFER_ID: ${{ inputs.transfer_id }}
+      ASSET_REF: ${{ inputs.asset_ref }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -264,22 +269,11 @@ jobs:
           echo "tag_check=failed" >> "$GITHUB_OUTPUT"
           [[ "$SOURCE_TAG" =~ ^mac-(sync-)?v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           echo "tag_check=success" >> "$GITHUB_OUTPUT"
-          echo "transfer_id_check=failed" >> "$GITHUB_OUTPUT"
-          [[ "$TRANSFER_ID" =~ ^[0-9]+$ ]]
-          echo "transfer_id_check=success" >> "$GITHUB_OUTPUT"
           ref="refs/tags/$SOURCE_TAG"
           commit=$(git rev-parse "$ref^{commit}")
           echo "source_commit_check=failed" >> "$GITHUB_OUTPUT"
           git merge-base --is-ancestor "$commit" HEAD
           echo "source_commit_check=success" >> "$GITHUB_OUTPUT"
-          echo "transfer_draft_check=failed" >> "$GITHUB_OUTPUT"
-          draft=$(gh api "repos/$GH_REPO/releases/$TRANSFER_ID")
-          jq -e --arg tag "$SOURCE_TAG" --arg commit "$commit" '
-            .draft == true and (.tag_name | startswith("mac-transfer-")) and
-            .body == $tag and .target_commitish == $commit and
-            (.assets | length) == 2
-          ' <<< "$draft" >/dev/null
-          echo "transfer_draft_check=success" >> "$GITHUB_OUTPUT"
 
           mkdir release
           version="${SOURCE_TAG##*v}"
@@ -287,14 +281,46 @@ jobs:
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
           echo "assets=cTunes_${version}_aarch64.dmg;cTunes_${version}_x64.dmg" >> "$GITHUB_OUTPUT"
           files=("cTunes_${version}_aarch64.dmg" "cTunes_${version}_x64.dmg")
+          echo "asset_branch_check=skipped" >> "$GITHUB_OUTPUT"
+          echo "transfer_id_check=skipped" >> "$GITHUB_OUTPUT"
+          echo "transfer_draft_check=skipped" >> "$GITHUB_OUTPUT"
+          if [[ -n "$ASSET_REF" ]]; then
+            echo "asset_branch_check=failed" >> "$GITHUB_OUTPUT"
+            [[ "$ASSET_REF" =~ ^release-assets-v[0-9]+\.[0-9]+\.[0-9]+-[0-9a-f]{32}$ ]]
+            git fetch origin "refs/heads/$ASSET_REF:refs/remotes/origin/$ASSET_REF"
+            asset_commit=$(git rev-parse "refs/remotes/origin/$ASSET_REF^{commit}")
+            [[ "$(git rev-parse "$asset_commit^")" == "$commit" ]]
+            expected_paths=$(printf 'release/%s\nrelease/%s\n' "${files[@]}" | LC_ALL=C sort)
+            actual_paths=$(git diff-tree --no-commit-id --name-only -r "$asset_commit" | LC_ALL=C sort)
+            [[ "$actual_paths" == "$expected_paths" ]]
+            for name in "${files[@]}"; do
+              git show "$asset_commit:release/$name" > "release/$name"
+              [[ -s "release/$name" ]]
+            done
+            echo "asset_branch_check=success" >> "$GITHUB_OUTPUT"
+          else
+            echo "transfer_id_check=failed" >> "$GITHUB_OUTPUT"
+            [[ "$TRANSFER_ID" =~ ^[0-9]+$ ]]
+            echo "transfer_id_check=success" >> "$GITHUB_OUTPUT"
+            echo "transfer_draft_check=failed" >> "$GITHUB_OUTPUT"
+            draft=$(gh api "repos/$GH_REPO/releases/$TRANSFER_ID")
+            jq -e --arg tag "$SOURCE_TAG" --arg commit "$commit" '
+              .draft == true and (.tag_name | startswith("mac-transfer-")) and
+              .body == $tag and .target_commitish == $commit and
+              (.assets | length) == 2
+            ' <<< "$draft" >/dev/null
+            echo "transfer_draft_check=success" >> "$GITHUB_OUTPUT"
+          fi
           for name in "${files[@]}"; do
-            asset=$(jq -ce --arg name "$name" '
-              .assets[] | select(.name == $name and .state == "uploaded" and .size > 0)
-            ' <<< "$draft")
-            id=$(jq -er '.id' <<< "$asset")
-            digest=$(jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$")) | ltrimstr("sha256:")' <<< "$asset")
-            gh api -H 'Accept: application/octet-stream' "repos/$GH_REPO/releases/assets/$id" > "release/$name"
-            printf '%s  %s\n' "$digest" "release/$name" | shasum -a 256 -c
+            if [[ -z "$ASSET_REF" ]]; then
+              asset=$(jq -ce --arg name "$name" '
+                .assets[] | select(.name == $name and .state == "uploaded" and .size > 0)
+              ' <<< "$draft")
+              id=$(jq -er '.id' <<< "$asset")
+              digest=$(jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$")) | ltrimstr("sha256:")' <<< "$asset")
+              gh api -H 'Accept: application/octet-stream' "repos/$GH_REPO/releases/assets/$id" > "release/$name"
+              printf '%s  %s\n' "$digest" "release/$name" | shasum -a 256 -c
+            fi
           done
           echo "installer_sha256_check=success" >> "$GITHUB_OUTPUT"
       - name: Attach macOS installers and clear pending notice
@@ -343,9 +369,14 @@ jobs:
           echo "installer_check=success" >> "$GITHUB_OUTPUT"
       - name: Remove transfer draft
         id: cleanup
-        if: always()
+        if: always() && inputs.transfer_id != ''
         continue-on-error: true
         run: gh api --method DELETE "repos/$GH_REPO/releases/$TRANSFER_ID"
+      - name: Remove asset transfer branch
+        id: branch_cleanup
+        if: success() && inputs.asset_ref != ''
+        continue-on-error: true
+        run: gh api --method DELETE "repos/$GH_REPO/git/refs/heads/$ASSET_REF"
       - name: Write fixed release log
         if: always()
         env:
@@ -354,7 +385,7 @@ jobs:
           SOURCE_COMMIT: ${{ steps.transfer.outputs.commit }}
           TRANSFER_ID: ${{ inputs.transfer_id }}
           PLATFORM: macOS
-          CHECKS: tag=${{ steps.transfer.outputs.tag_check }};transfer_id=${{ steps.transfer.outputs.transfer_id_check }};source_commit=${{ steps.transfer.outputs.source_commit_check }};transfer_draft=${{ steps.transfer.outputs.transfer_draft_check }};staged_installer_sha256=${{ steps.transfer.outputs.installer_sha256_check }};release=${{ steps.first.outputs.release_check }};release_installer_sha256=${{ steps.first.outputs.installer_check }};macos_append=${{ steps.sync.outcome }};macos_first=${{ steps.first.outcome }};transfer_cleanup=${{ steps.cleanup.outcome }}
+          CHECKS: tag=${{ steps.transfer.outputs.tag_check }};asset_branch=${{ steps.transfer.outputs.asset_branch_check }};transfer_id=${{ steps.transfer.outputs.transfer_id_check }};source_commit=${{ steps.transfer.outputs.source_commit_check }};transfer_draft=${{ steps.transfer.outputs.transfer_draft_check }};staged_installer_sha256=${{ steps.transfer.outputs.installer_sha256_check }};release=${{ steps.first.outputs.release_check }};release_installer_sha256=${{ steps.first.outputs.installer_check }};macos_append=${{ steps.sync.outcome }};macos_first=${{ steps.first.outcome }};transfer_cleanup=${{ steps.cleanup.outcome }};branch_cleanup=${{ steps.branch_cleanup.outcome }}
           ASSETS: ${{ steps.transfer.outputs.assets }}
           RESULT: ${{ job.status }}
         run: node .github/scripts/release-log.mjs
