@@ -3,9 +3,9 @@ name: Release cTunes
 on:
   push:
     tags:
-      - 'v[0-9]+.[0-9]+.[0-9]+'
-      - 'win-sync-v[0-9]+.[0-9]+.[0-9]+'
-      - 'sync-v[0-9]+.[0-9]+.[0-9]+'
+      - 'v*.*.*'
+      - 'win-sync-v*.*.*'
+      - 'sync-v*.*.*'
   workflow_dispatch:
     inputs:
       source_tag:
