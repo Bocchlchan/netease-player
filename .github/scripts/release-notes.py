@@ -17,11 +17,14 @@ def git(*args):
     return run("git", *args)
 
 
-def source_for(platform, version):
+def source_for(platform, version, trigger):
     prefixes, branch = {
         "Windows": (("win-sync-", "sync-", ""), "main"),
         "macOS": (("mac-sync-", "mac-", "sync-", ""), "mac"),
     }[platform]
+    trigger_prefix = trigger.removesuffix(version)
+    if trigger_prefix in prefixes:
+        prefixes = (trigger_prefix,)
     for prefix in prefixes:
         tag = prefix + version
         ref = f"refs/tags/{tag}"
@@ -99,6 +102,14 @@ def summarize(platform, subjects, files):
     return f"### {platform} · 更新摘要\n\n{bullets(zh)}\n\n### {platform} · {EN_TITLE}\n\n{bullets(en)}"
 
 
+def release_path(platform, tag):
+    if tag.startswith("sync-v"):
+        return "Windows 与 macOS 同发"
+    if platform == "Windows":
+        return "Windows 后补" if tag.startswith("win-sync-v") else "Windows 首发"
+    return "macOS 后补" if tag.startswith("mac-sync-v") else "macOS 首发"
+
+
 source = os.environ["SOURCE_TAG"]
 match = re.fullmatch(TAG, source)
 if not match:
@@ -113,10 +124,11 @@ if not override and source.startswith("mac-v") and subprocess.run(
 ).returncode == 0:
     target = source
 
-release = json.loads(run("gh", "release", "view", target, "--json", "body,assets,isDraft"))
-if release["isDraft"]:
-    raise SystemExit("Expected a published release")
-assets = {asset["name"] for asset in release["assets"] if asset["state"] == "uploaded"}
+release = json.loads(run("gh", "release", "view", target, "--json", "body,assets,isDraft,isPrerelease,tagName"))
+if release["tagName"] != target or release["isDraft"] or release["isPrerelease"]:
+    raise SystemExit("Expected the matching published release")
+release_assets = [asset for asset in release["assets"] if asset["state"] == "uploaded"]
+assets = {asset["name"] for asset in release_assets}
 platforms = []
 if any(name.endswith(".exe") for name in assets):
     platforms.append("Windows")
@@ -124,6 +136,14 @@ if all(f"cTunes_{version[1:]}_{arch}.dmg" in assets for arch in ("aarch64", "x64
     platforms.append("macOS")
 if not platforms:
     raise SystemExit("No published installers found")
+expected = [name for name in assets if name.endswith(".exe")] if "Windows" in platforms else []
+if "macOS" in platforms:
+    expected.extend(f"cTunes_{version[1:]}_{arch}.dmg" for arch in ("aarch64", "x64"))
+for name in expected:
+    asset = next(asset for asset in release_assets if asset["name"] == name)
+    if asset["size"] <= 0 or not re.fullmatch(r"sha256:[0-9a-f]{64}", asset.get("digest") or ""):
+        raise SystemExit(f"Invalid release asset: {name}")
+asset_digests = {asset["name"]: asset["digest"] for asset in release_assets}
 
 repo = f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GH_REPO']}"
 action = f"{repo}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
@@ -131,7 +151,7 @@ body = release["body"] or ""
 blocks = []
 current = tuple(map(int, version[1:].split(".")))
 for platform in platforms:
-    tag, head, prefixes = source_for(platform, version)
+    tag, head, prefixes = source_for(platform, version, source)
     previous = []
     for candidate in git("tag", "--merged", head).splitlines():
         prior = re.fullmatch(TAG, candidate)
@@ -156,10 +176,21 @@ for platform in platforms:
         key=lambda path: (path.count("/"), path),
     )
     history = f" · [查看改动]({repo}/compare/{base}...{tag})" if base else ""
+    platform_assets = sorted(
+        name for name in assets
+        if name.endswith(".exe")
+    ) if platform == "Windows" else [
+        f"cTunes_{version[1:]}_{arch}.dmg" for arch in ("aarch64", "x64")
+    ]
+    asset_log = "、".join(f"`{name}`（{asset_digests.get(name, 'SHA-256 未返回')}）" for name in platform_assets)
     sync = (
         f"### {platform} · 同步日志\n\n"
-        f"- 来源：[`{tag}`]({repo}/commit/{head}){history}\n"
-        f"- 日志由 [GitHub Actions]({action}) 生成。"
+        f"- 发布路径：{release_path(platform, tag)}\n"
+        f"- 来源标签：[`{tag}`]({repo}/commit/{head}){history}\n"
+        f"- 构建提交：`{head}`\n"
+        f"- 安装包与 SHA-256：{asset_log}\n"
+        f"- 校验项：标签与版本、来源提交与分支、安装包状态与 SHA-256、Release 状态\n"
+        f"- Actions：[查看本次运行]({action})。"
     )
     content = (("release-summary", summarize(platform, subjects, files)), ("release-sync", sync))
     for key, section in content:
@@ -171,3 +202,7 @@ for platform in platforms:
 body = re.sub(r"^Windows 和 macOS 同版本发布。构建来源为 `sync-v[\d.]+`（`[a-f0-9]+`）。\s*", "", body, count=1)
 updated = "\n\n".join(filter(None, [body.strip(), *blocks])) + "\n"
 subprocess.run(["gh", "release", "edit", target, "--notes-file", "-"], input=updated, text=True, check=True)
+with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+    output.write(f"release_tag={target}\n")
+    output.write(f"platforms={'/'.join(platforms)}\n")
+    output.write(f"assets={';'.join(sorted(assets))}\n")

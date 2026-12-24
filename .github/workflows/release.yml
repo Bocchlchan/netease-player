@@ -1,0 +1,520 @@
+name: Release cTunes
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+      - 'win-sync-v*.*.*'
+      - 'sync-v*.*.*'
+  workflow_dispatch:
+    inputs:
+      source_tag:
+        description: Pushed mac-v or mac-sync-v tag
+        required: true
+        type: string
+      transfer_id:
+        description: Draft release ID with the two local DMGs
+        required: false
+        type: string
+      asset_ref:
+        description: Temporary branch containing the two local DMGs
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    if: github.event_name == 'push'
+    name: Build & Test (Windows x64)
+    runs-on: windows-latest
+    outputs:
+      release_tag: ${{ steps.ver.outputs.tag }}
+      source_commit: ${{ steps.source.outputs.commit }}
+      source_check: ${{ steps.source.outcome }}
+      tag_format_check: ${{ steps.source.outputs.format_check }}
+      main_ancestry_check: ${{ steps.source.outputs.main_ancestry_check }}
+      mac_ancestry_check: ${{ steps.source.outputs.mac_ancestry_check }}
+      version_check: ${{ steps.ver.outputs.version_check }}
+      lint_check: ${{ steps.lint.outcome }}
+      frontend_check: ${{ steps.frontend.outcome }}
+      rust_check: ${{ steps.rust.outcome }}
+      installer_check: ${{ steps.installer.outcome }}
+      artifact_check: ${{ steps.artifact.outcome }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify Windows source tag
+        id: source
+        shell: bash
+        run: |
+          echo "format_check=failed" >> "$GITHUB_OUTPUT"
+          [[ "$GITHUB_REF_NAME" =~ ^((win-)?sync-)?v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "format_check=success" >> "$GITHUB_OUTPUT"
+          echo "main_ancestry_check=failed" >> "$GITHUB_OUTPUT"
+          git merge-base --is-ancestor HEAD refs/remotes/origin/main
+          echo "main_ancestry_check=success" >> "$GITHUB_OUTPUT"
+          echo "mac_ancestry_check=skipped" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF_NAME" == sync-v* ]]; then
+            echo "mac_ancestry_check=failed" >> "$GITHUB_OUTPUT"
+            git merge-base --is-ancestor HEAD refs/remotes/origin/mac
+            echo "mac_ancestry_check=success" >> "$GITHUB_OUTPUT"
+          fi
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+      - name: Cache Rust dependencies
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Install dependencies
+        run: npm ci
+      - name: Set version from tag
+        id: ver
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tagName = $env:GITHUB_REF_NAME -replace '^(win-)?sync-', ''
+          $version = $tagName.Substring(1)
+          "version_check=failed" >> $env:GITHUB_OUTPUT
+          $tauriConfPath = 'src-tauri/tauri.conf.json'
+          $pkgJsonPath = 'package.json'
+          $cargoTomlPath = 'src-tauri/Cargo.toml'
+          $cargoLockPath = 'src-tauri/Cargo.lock'
+
+          $pkgResolved = (Resolve-Path $pkgJsonPath).Path
+          $pkgRaw = Get-Content -Raw -Path $pkgResolved
+          $pkgRaw = ([regex]'("version"\s*:\s*")[^"]+(")').Replace($pkgRaw, "`${1}$version`${2}", 1)
+          [IO.File]::WriteAllText($pkgResolved, $pkgRaw, [Text.UTF8Encoding]::new($false))
+
+          $tauriResolved = (Resolve-Path $tauriConfPath).Path
+          $tauriRaw = Get-Content -Raw -Path $tauriResolved
+          $tauriRaw = ([regex]'("version"\s*:\s*")[^"]+(")').Replace($tauriRaw, "`${1}$version`${2}", 1)
+          [IO.File]::WriteAllText($tauriResolved, $tauriRaw, [Text.UTF8Encoding]::new($false))
+
+          $cargoResolved = (Resolve-Path $cargoTomlPath).Path
+          $cargoRaw = Get-Content -Raw -Path $cargoResolved
+          $cargoRaw = ([regex]'(?m)^(version\s*=\s*")[^"]+(")').Replace($cargoRaw, "`${1}$version`${2}", 1)
+          [IO.File]::WriteAllText($cargoResolved, $cargoRaw, [Text.UTF8Encoding]::new($false))
+
+          $lockResolved = (Resolve-Path $cargoLockPath).Path
+          $lockRaw = Get-Content -Raw -Path $lockResolved
+          $lockRaw = ([regex]'(?m)(name = "ctunes"\r?\nversion = ")[^"]+(")').Replace($lockRaw, "`${1}$version`${2}", 1)
+          [IO.File]::WriteAllText($lockResolved, $lockRaw, [Text.UTF8Encoding]::new($false))
+
+          "version_check=success" >> $env:GITHUB_OUTPUT
+          "tag=$tagName" >> $env:GITHUB_OUTPUT
+      - name: Run linter
+        id: lint
+        run: npm run lint
+      - name: Run frontend unit tests
+        id: frontend
+        run: npm test
+      - name: Run Rust unit tests
+        id: rust
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+      - name: Build Tauri Windows NSIS installer
+        id: installer
+        run: npx tauri build --bundles nsis
+      - name: List generated release artifacts
+        run: Get-ChildItem src-tauri/target/release/bundle/nsis
+      - name: Upload installer artifact
+        id: artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cTunes-win-x64-${{ steps.ver.outputs.tag }}-${{ github.run_number }}
+          path: src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  publish-windows:
+    needs: build-windows
+    if: needs.build-windows.result == 'success'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: ctunes-release
+      queue: max
+    permissions:
+      contents: write
+    outputs:
+      assets: ${{ steps.publish.outputs.assets }}
+      publish_check: ${{ steps.publish.outcome }}
+      file_check: ${{ steps.publish.outputs.file_check }}
+      route_check: ${{ steps.publish.outputs.route_check }}
+      asset_check: ${{ steps.publish.outputs.asset_check }}
+      mac_status_check: ${{ steps.mac_status.outcome }}
+      release_tag: ${{ needs.build-windows.outputs.release_tag }}
+      source_commit: ${{ needs.build-windows.outputs.source_commit }}
+      source_check: ${{ needs.build-windows.outputs.source_check }}
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ needs.build-windows.outputs.release_tag }}
+      SOURCE_COMMIT: ${{ needs.build-windows.outputs.source_commit }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: cTunes-win-x64-${{ needs.build-windows.outputs.release_tag }}-${{ github.run_number }}
+          path: release
+      - name: Publish Windows installer
+        id: publish
+        shell: bash
+        run: |
+          echo "file_check=failed" >> "$GITHUB_OUTPUT"
+          installer=(release/*.exe)
+          [[ ${#installer[@]} == 1 && -s "${installer[0]}" ]]
+          echo "file_check=success" >> "$GITHUB_OUTPUT"
+          echo "route_check=failed" >> "$GITHUB_OUTPUT"
+          version=${RELEASE_TAG#v}
+          uploaded=false
+          if [[ "$GITHUB_REF_NAME" == sync-v* ]]; then
+            release=$(gh release view "$RELEASE_TAG" --json body,isDraft,isPrerelease,targetCommitish,databaseId)
+            jq -e --arg sha "$SOURCE_COMMIT" '.isPrerelease == false and .targetCommitish == $sha' <<< "$release" > /dev/null
+            id=$(jq -r '.databaseId' <<< "$release")
+            if jq -e '.isDraft' <<< "$release" > /dev/null; then
+              jq -e --arg tag "$GITHUB_REF_NAME" '.body == $tag' <<< "$release" > /dev/null
+              gh release upload "$RELEASE_TAG" "${installer[@]}" --clobber
+              uploaded=true
+            fi
+            assets=$(gh api "repos/$GH_REPO/releases/$id/assets")
+            for name in "cTunes_${version}_aarch64.dmg" "cTunes_${version}_x64.dmg" "${installer[0]##*/}"; do
+              jq -e --arg name "$name" '
+                any(.[]; .name == $name and .state == "uploaded" and .size > 0 and
+                  (.digest | type == "string" and test("^sha256:[0-9a-f]{64}$")))
+              ' <<< "$assets" > /dev/null
+            done
+            if jq -e '.isDraft' <<< "$release" > /dev/null; then
+              digest=$(sha256sum "${installer[0]}" | cut -d' ' -f1)
+              jq -e --arg name "${installer[0]##*/}" --arg digest "sha256:$digest" '
+                any(.[]; .name == $name and .digest == $digest)
+              ' <<< "$assets" > /dev/null
+              ref="refs/tags/$RELEASE_TAG"
+              if sha=$(gh api "repos/$GH_REPO/commits/$RELEASE_TAG" --jq .sha 2>/dev/null); then
+                [[ "$sha" == "$SOURCE_COMMIT" ]]
+              else
+                gh api --method POST "repos/$GH_REPO/git/refs" -f ref="$ref" -f sha="$SOURCE_COMMIT" > /dev/null
+              fi
+              printf 'Windows 和 macOS 同版本发布。构建来源为 `%s`（`%s`）。\n' \
+                "$GITHUB_REF_NAME" "$SOURCE_COMMIT" |
+                gh release edit "$RELEASE_TAG" --verify-tag --draft=false --latest=false --notes-file -
+            fi
+          elif [[ "$GITHUB_REF_NAME" == win-sync-* ]]; then
+            release=$(gh release view "$RELEASE_TAG" --json body,isDraft,isPrerelease,assets)
+            jq -e --arg version "$version" '
+              .isDraft == false and .isPrerelease == false and
+              ([.assets[] | select(.state == "uploaded" and .size > 0 and
+                (.digest | type == "string" and test("^sha256:[0-9a-f]{64}$"))) | .name] |
+                index("cTunes_\($version)_aarch64.dmg") != null and
+                index("cTunes_\($version)_x64.dmg") != null)
+            ' <<< "$release" > /dev/null
+            if ! jq -e --arg name "${installer[0]##*/}" \
+              'any(.assets[]; .name == $name and .state == "uploaded" and .size > 0 and
+                (.digest | type == "string" and test("^sha256:[0-9a-f]{64}$")))' <<< "$release" > /dev/null; then
+              gh release upload "$RELEASE_TAG" "${installer[@]}" --clobber
+              uploaded=true
+            fi
+            jq -r '.body // ""' <<< "$release" |
+              sed '/<!-- windows-download:start -->/,/<!-- windows-download:end -->/d' |
+              gh release edit "$RELEASE_TAG" --notes-file -
+          elif release=$(gh release view "$RELEASE_TAG" --json isDraft,isPrerelease,assets 2>/dev/null); then
+            jq -e --arg name "${installer[0]##*/}" '
+              .isDraft == false and .isPrerelease == false and
+              any(.assets[]; .name == $name and .state == "uploaded" and .size > 0 and
+                (.digest | type == "string" and test("^sha256:[0-9a-f]{64}$")))
+            ' <<< "$release" > /dev/null
+          else
+            gh release create "$RELEASE_TAG" "${installer[@]}" --verify-tag \
+              --title "cTunes $RELEASE_TAG" --notes "" --latest=false
+            uploaded=true
+          fi
+          echo "route_check=success" >> "$GITHUB_OUTPUT"
+
+          echo "asset_check=failed" >> "$GITHUB_OUTPUT"
+          published=$(gh api "repos/$GH_REPO/releases/tags/$RELEASE_TAG")
+          if [[ "$GITHUB_REF_NAME" == v* || "$GITHUB_REF_NAME" == sync-v* ]]; then
+            release_commit=$(gh api "repos/$GH_REPO/commits/$RELEASE_TAG" --jq .sha)
+            [[ "$release_commit" == "$SOURCE_COMMIT" ]]
+          fi
+          asset_name=${installer[0]##*/}
+          asset=$(jq -ce --arg name "$asset_name" '
+            .assets[] | select(.name == $name and .state == "uploaded" and .size > 0 and
+              (.digest | type == "string" and test("^sha256:[0-9a-f]{64}$")))
+          ' <<< "$published")
+          if [[ "$uploaded" == true ]]; then
+            local_digest=$(sha256sum "${installer[0]}" | cut -d' ' -f1)
+            remote_digest=$(jq -er '.digest | ltrimstr("sha256:")' <<< "$asset")
+            [[ "$local_digest" == "$remote_digest" ]]
+          fi
+
+          logged_assets="$asset_name"
+          if [[ "$GITHUB_REF_NAME" == sync-v* || "$GITHUB_REF_NAME" == win-sync-* ]]; then
+            for arch in aarch64 x64; do
+              name="cTunes_${version}_${arch}.dmg"
+              jq -e --arg name "$name" '
+                any(.assets[]; .name == $name and .state == "uploaded" and .size > 0 and
+                  (.digest | type == "string" and test("^sha256:[0-9a-f]{64}$")))
+              ' <<< "$published" > /dev/null
+              logged_assets+=";$name"
+            done
+          fi
+          echo "asset_check=success" >> "$GITHUB_OUTPUT"
+          echo "assets=$logged_assets" >> "$GITHUB_OUTPUT"
+          latest=$(gh release view --json tagName --jq .tagName 2>/dev/null || true)
+          if [[ "$latest" != "$RELEASE_TAG" && "$(printf '%s\n' "$latest" "$RELEASE_TAG" | sort -V | tail -1)" == "$RELEASE_TAG" ]]; then
+            gh release edit "$RELEASE_TAG" --latest
+          fi
+      - name: Add macOS release status
+        id: mac_status
+        if: startsWith(github.ref_name, 'v')
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.build-windows.outputs.release_tag }}
+        run: node .github/scripts/macos-release-status.mjs
+
+  publish-macos:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/mac'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: ctunes-release
+      queue: max
+    permissions:
+      contents: write
+    outputs:
+      release_tag: ${{ steps.transfer.outputs.release_tag }}
+      source_commit: ${{ steps.transfer.outputs.commit }}
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_TAG: ${{ inputs.source_tag }}
+      TRANSFER_ID: ${{ inputs.transfer_id }}
+      ASSET_REF: ${{ inputs.asset_ref }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify staged installers
+        id: transfer
+        shell: bash
+        run: |
+          echo "tag_check=failed" >> "$GITHUB_OUTPUT"
+          [[ "$SOURCE_TAG" =~ ^mac-(sync-)?v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "tag_check=success" >> "$GITHUB_OUTPUT"
+          ref="refs/tags/$SOURCE_TAG"
+          commit=$(git rev-parse "$ref^{commit}")
+          echo "source_commit_check=failed" >> "$GITHUB_OUTPUT"
+          git merge-base --is-ancestor "$commit" HEAD
+          echo "source_commit_check=success" >> "$GITHUB_OUTPUT"
+
+          mkdir release
+          version="${SOURCE_TAG##*v}"
+          echo "release_tag=v$version" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "assets=cTunes_${version}_aarch64.dmg;cTunes_${version}_x64.dmg" >> "$GITHUB_OUTPUT"
+          files=("cTunes_${version}_aarch64.dmg" "cTunes_${version}_x64.dmg")
+          echo "asset_branch_check=skipped" >> "$GITHUB_OUTPUT"
+          echo "transfer_id_check=skipped" >> "$GITHUB_OUTPUT"
+          echo "transfer_draft_check=skipped" >> "$GITHUB_OUTPUT"
+          if [[ -n "$ASSET_REF" ]]; then
+            echo "asset_branch_check=failed" >> "$GITHUB_OUTPUT"
+            [[ "$ASSET_REF" =~ ^release-assets-v[0-9]+\.[0-9]+\.[0-9]+(-[0-9a-f]{32})?$ ]]
+            git fetch origin "refs/heads/$ASSET_REF:refs/remotes/origin/$ASSET_REF"
+            asset_commit=$(git rev-parse "refs/remotes/origin/$ASSET_REF^{commit}")
+            [[ "$(git rev-parse "$asset_commit^")" == "$commit" ]]
+            expected_paths=$(printf 'release/%s\nrelease/%s\n' "${files[@]}" | LC_ALL=C sort)
+            actual_paths=$(git diff-tree --no-commit-id --name-only -r "$asset_commit" | LC_ALL=C sort)
+            [[ "$actual_paths" == "$expected_paths" ]]
+            for name in "${files[@]}"; do
+              git show "$asset_commit:release/$name" > "release/$name"
+              [[ -s "release/$name" ]]
+            done
+            echo "asset_branch_check=success" >> "$GITHUB_OUTPUT"
+          else
+            echo "transfer_id_check=failed" >> "$GITHUB_OUTPUT"
+            [[ "$TRANSFER_ID" =~ ^[0-9]+$ ]]
+            echo "transfer_id_check=success" >> "$GITHUB_OUTPUT"
+            echo "transfer_draft_check=failed" >> "$GITHUB_OUTPUT"
+            draft=$(gh api "repos/$GH_REPO/releases/$TRANSFER_ID")
+            jq -e --arg tag "$SOURCE_TAG" --arg commit "$commit" '
+              .draft == true and (.tag_name | startswith("mac-transfer-")) and
+              .body == $tag and .target_commitish == $commit and
+              (.assets | length) == 2
+            ' <<< "$draft" >/dev/null
+            echo "transfer_draft_check=success" >> "$GITHUB_OUTPUT"
+          fi
+          for name in "${files[@]}"; do
+            if [[ -z "$ASSET_REF" ]]; then
+              asset=$(jq -ce --arg name "$name" '
+                .assets[] | select(.name == $name and .state == "uploaded" and .size > 0)
+              ' <<< "$draft")
+              id=$(jq -er '.id' <<< "$asset")
+              digest=$(jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$")) | ltrimstr("sha256:")' <<< "$asset")
+              gh api -H 'Accept: application/octet-stream' "repos/$GH_REPO/releases/assets/$id" > "release/$name"
+              printf '%s  %s\n' "$digest" "release/$name" | shasum -a 256 -c
+            fi
+          done
+          echo "installer_sha256_check=success" >> "$GITHUB_OUTPUT"
+      - name: Attach macOS installers and clear pending notice
+        id: sync
+        if: startsWith(inputs.source_tag, 'mac-sync-v')
+        run: node .github/scripts/sync-macos-release.mjs
+      - name: Publish macOS first
+        id: first
+        if: startsWith(inputs.source_tag, 'mac-v')
+        env:
+          RELEASE_TAG: ${{ steps.transfer.outputs.release_tag }}
+        shell: bash
+        run: |
+          echo "release_check=failed" >> "$GITHUB_OUTPUT"
+          commit=$(git rev-parse "refs/tags/$SOURCE_TAG^{commit}")
+          ref="refs/tags/$RELEASE_TAG"
+          if ! git show-ref --verify --quiet "$ref"; then
+            gh api --method POST "repos/$GH_REPO/git/refs" -f ref="$ref" -f sha="$commit" > /dev/null
+          fi
+          if release=$(gh release view "$RELEASE_TAG" --json isDraft,isPrerelease,assets 2>/dev/null); then
+            version=${RELEASE_TAG#v}
+            jq -e --arg version "$version" '
+              .isDraft == false and .isPrerelease == false and
+              ([.assets[] | select(.state == "uploaded") | .name] |
+                index("cTunes_\($version)_aarch64.dmg") != null and
+                index("cTunes_\($version)_x64.dmg") != null)
+            ' <<< "$release" >/dev/null
+          else
+            notes=$'<!-- windows-download:start -->\n> Windows 版暂未更新。\n<!-- windows-download:end -->'
+            gh release create "$RELEASE_TAG" release/*.dmg --verify-tag \
+              --title "cTunes $RELEASE_TAG" --notes "$notes" --latest=false
+          fi
+          gh release upload "$RELEASE_TAG" release/*.dmg --clobber
+          echo "release_check=success" >> "$GITHUB_OUTPUT"
+          echo "installer_check=failed" >> "$GITHUB_OUTPUT"
+          assets=$(gh api "repos/$GH_REPO/releases/tags/$RELEASE_TAG")
+          for file in release/*.dmg; do
+            name=${file##*/}
+            local_digest=$(sha256sum "$file" | cut -d' ' -f1)
+            remote_digest=$(jq -er --arg name "$name" '
+              .assets[] | select(.name == $name and .state == "uploaded" and .size > 0) |
+              .digest | select(test("^sha256:[0-9a-f]{64}$")) | ltrimstr("sha256:")
+            ' <<< "$assets")
+            [[ "$local_digest" == "$remote_digest" ]]
+          done
+          echo "installer_check=success" >> "$GITHUB_OUTPUT"
+      - name: Remove transfer draft
+        id: cleanup
+        if: always() && inputs.transfer_id != ''
+        continue-on-error: true
+        run: gh api --method DELETE "repos/$GH_REPO/releases/$TRANSFER_ID"
+      - name: Remove asset transfer branch
+        id: branch_cleanup
+        if: success() && inputs.asset_ref != ''
+        continue-on-error: true
+        run: gh api --method DELETE "repos/$GH_REPO/git/refs/heads/$ASSET_REF"
+      - name: Write fixed release log
+        if: always()
+        env:
+          SOURCE_TAG: ${{ inputs.source_tag }}
+          RELEASE_TAG: ${{ steps.transfer.outputs.release_tag }}
+          SOURCE_COMMIT: ${{ steps.transfer.outputs.commit }}
+          TRANSFER_ID: ${{ inputs.transfer_id }}
+          ASSET_REF: ${{ inputs.asset_ref }}
+          PLATFORM: macOS
+          CHECKS: tag=${{ steps.transfer.outputs.tag_check }};asset_branch=${{ steps.transfer.outputs.asset_branch_check }};transfer_id=${{ steps.transfer.outputs.transfer_id_check }};source_commit=${{ steps.transfer.outputs.source_commit_check }};transfer_draft=${{ steps.transfer.outputs.transfer_draft_check }};staged_installer_sha256=${{ steps.transfer.outputs.installer_sha256_check }};release=${{ steps.first.outputs.release_check }};release_installer_sha256=${{ steps.first.outputs.installer_check }};macos_append=${{ steps.sync.outcome }};macos_first=${{ steps.first.outcome }};transfer_cleanup=${{ steps.cleanup.outcome }};branch_cleanup=${{ steps.branch_cleanup.outcome }}
+          ASSETS: ${{ steps.transfer.outputs.assets }}
+          RESULT: ${{ job.status }}
+        run: node .github/scripts/release-log.mjs
+
+  release-notes:
+    needs: [publish-windows, publish-macos]
+    if: always() && (needs.publish-windows.result == 'success' || needs.publish-macos.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    concurrency:
+      group: ctunes-release
+      queue: max
+    permissions:
+      contents: write
+    env:
+      SOURCE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.source_tag || github.ref_name }}
+      RELEASE_OVERRIDE: ${{ needs.publish-windows.outputs.release_tag || needs.publish-macos.outputs.release_tag }}
+      SOURCE_COMMIT: ${{ needs.publish-windows.outputs.source_commit || needs.publish-macos.outputs.source_commit }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Start local summary service
+        id: service
+        continue-on-error: true
+        timeout-minutes: 3
+        shell: bash
+        run: |
+          archive=llama-b13614-bin-ubuntu-x64.tar.gz
+          model=qwen2.5-1.5b-instruct-q4_k_m.gguf
+          curl --fail --silent --show-error --location --retry 2 -o "$archive" "https://github.com/ggml-org/llama.cpp/releases/download/b13614/$archive"
+          curl --fail --silent --show-error --location --retry 2 -o "$model" "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/91cad51170dc346986eccefdc2dd33a9da36ead9/$model"
+          sha256sum --check <<EOF
+          62260ea99400a2533120d7e2ec3f87ab8cf943c267c2ee1d9f0c0310f05c29b8  $archive
+          6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e  $model
+          EOF
+          mkdir "$RUNNER_TEMP/llama"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/llama"
+          server=$(find "$RUNNER_TEMP/llama" -name llama-server -type f -print -quit)
+          "$server" --model "$model" --host 127.0.0.1 --port 8315 --ctx-size 4096 --threads 4 > "$RUNNER_TEMP/llama.log" 2>&1 &
+          for ((i=0; i<30; i++)); do
+            if curl --fail --silent http://127.0.0.1:8315/health >/dev/null; then
+              echo 'RELEASE_NOTES_SERVER=http://127.0.0.1:8315' >> "$GITHUB_ENV"
+              exit 0
+            fi
+            sleep 1
+          done
+          tail -25 "$RUNNER_TEMP/llama.log"
+          exit 1
+      - name: Generate and publish all platform notes
+        id: notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/release-notes.py
+      - name: Write fixed release log
+        if: always()
+        env:
+          SOURCE_TAG: ${{ env.SOURCE_TAG }}
+          RELEASE_TAG: ${{ steps.notes.outputs.release_tag }}
+          SOURCE_COMMIT: ${{ env.SOURCE_COMMIT }}
+          PLATFORM: ${{ steps.notes.outputs.platforms }}
+          CHECKS: tag_assets_and_notes=${{ steps.notes.outcome }};summary_service=${{ steps.service.outcome }}
+          ASSETS: ${{ steps.notes.outputs.assets }}
+          RESULT: ${{ job.status }}
+        run: node .github/scripts/release-log.mjs
+
+  release-log:
+    needs: [build-windows, publish-windows, release-notes]
+    if: always() && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      SOURCE_TAG: ${{ github.ref_name }}
+      RELEASE_TAG: ${{ needs.build-windows.outputs.release_tag }}
+      SOURCE_COMMIT: ${{ needs.build-windows.outputs.source_commit }}
+      PLATFORM: Windows
+      CHECKS: tag_format=${{ needs.build-windows.outputs.tag_format_check }};main_ancestry=${{ needs.build-windows.outputs.main_ancestry_check }};mac_ancestry=${{ needs.build-windows.outputs.mac_ancestry_check }};version=${{ needs.build-windows.outputs.version_check }};lint=${{ needs.build-windows.outputs.lint_check }};frontend=${{ needs.build-windows.outputs.frontend_check }};rust=${{ needs.build-windows.outputs.rust_check }};installer=${{ needs.build-windows.outputs.installer_check }};artifact=${{ needs.build-windows.outputs.artifact_check }};installer_file=${{ needs.publish-windows.outputs.file_check }};release_route=${{ needs.publish-windows.outputs.route_check }};release_asset=${{ needs.publish-windows.outputs.asset_check }};publish=${{ needs.publish-windows.outputs.publish_check }};mac_status=${{ needs.publish-windows.outputs.mac_status_check }};notes=${{ needs.release-notes.result }}
+      ASSETS: ${{ needs.publish-windows.outputs.assets }}
+      RESULT: ${{ needs.build-windows.result == 'success' && needs.publish-windows.result == 'success' && needs.release-notes.result == 'success' && 'success' || 'failure' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Write fixed release log
+        run: node .github/scripts/release-log.mjs

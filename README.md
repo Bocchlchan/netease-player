@@ -65,11 +65,21 @@ npm run build
 
 Windows 只在推送 `vX.Y.Z`、`win-sync-vX.Y.Z` 或 `sync-vX.Y.Z` 时触发构建，版本号从标签读取。请在提交消息未包含 `[skip ci]` 的 `main` 提交上打 Windows 发版标签。Mac 先发时保留当前 Windows 更新，等 Windows 安装包后补后，该版本才可成为 Windows 的最新更新。
 
+| 标签 | 触发方式 | 发布内容 |
+| --- | --- | --- |
+| `vX.Y.Z` | 推送到 `main` | Windows 首发 |
+| `mac-vX.Y.Z` | 推送到 `mac`，本机提交脚本派发 Action | macOS 首发 |
+| `sync-vX.Y.Z` | 本机先上传两份 DMG 草稿，再推送标签 | Windows Action 构建并公开双平台 Release |
+| `win-sync-vX.Y.Z` | 推送到 `main` | Windows 追加到 macOS 首发的 Release |
+| `mac-sync-vX.Y.Z` | 推送到 `mac`，本机提交脚本派发 Action | macOS 追加到 Windows 首发的 Release |
+
+发布 Action 校验标签和版本、来源提交及分支、Release 状态、安装包完整性和 SHA-256。每次发布或失败都会在 Actions 日志和摘要中写入固定结构，包含路径、平台、标签、Release、提交、安装包、校验结果和运行链接。
+
 ### 双平台同发
 
 在 `main` 和 `mac` 都已包含的同一个可双平台构建的提交上，本地打 `sync-vX.Y.Z` 标签。Mac 从这个标签本机构建两份 DMG，提交脚本先把它们上传到 `vX.Y.Z` 草稿，再推送 `sync-vX.Y.Z`。Action 校验两个分支都包含该标签指向的提交，从同一提交构建 Windows 安装包，三个安装包都上传并校验后才公开 Release。两个分支还没同步到共同的构建提交时，使用上面的先发和后补流程。
 
-macOS 发包需在 Apple Silicon Mac 上运行 `.github/scripts/build-macos-local.sh` 和 `.github/scripts/submit-macos-release.sh`，详见 `mac` 分支 README。
+Release 同步日志会按固定字段记录发布路径、来源标签、提交、安装包 SHA-256、校验项和 Actions 运行链接。`mac-v` 与 `mac-sync-v` 提交脚本通过临时 Git 分支传送两份 DMG，Action 验证来源和校验值后发布并清理分支。macOS 发包需在 Apple Silicon Mac 上运行 `.github/scripts/build-macos-local.sh` 和 `.github/scripts/submit-macos-release.sh`，详见 `mac` 分支 README。
 
 ## 离线测试
 
