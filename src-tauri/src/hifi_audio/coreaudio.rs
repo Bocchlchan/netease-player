@@ -216,10 +216,17 @@ pub(super) fn list_devices() -> Result<Vec<HifiOutputDevice>, String> {
     Ok(devices)
 }
 
+fn device_is_running_somewhere(object: u32) -> Result<bool, String> {
+    Ok(read_property(object, b"gone", 0u32)? != 0)
+}
+
 fn match_device_sample_rate(object: u32, rate: f64) -> Result<(), String> {
     let current_rate = || read_property(object, b"nsrt", 0.0f64);
     if current_rate()? == rate {
         return Ok(());
+    }
+    if device_is_running_somewhere(object)? {
+        return Err("输出设备正被其他应用使用".into());
     }
 
     let mut size = property_size(object, b"nsr#", b"glob")?;
@@ -239,6 +246,9 @@ fn match_device_sample_rate(object: u32, rate: f64) -> Result<(), String> {
         .any(|[min, max]| (*min..=*max).contains(&rate))
     {
         return Err("设备不支持音源采样率".into());
+    }
+    if device_is_running_somewhere(object)? {
+        return Err("输出设备正被其他应用使用".into());
     }
     unsafe {
         check(AudioObjectSetPropertyData(
@@ -267,13 +277,24 @@ pub(super) struct DeviceRate {
     applied: f64,
 }
 
+impl DeviceRate {
+    pub(super) fn restore_if_idle(&self) -> bool {
+        if read_name(self.object, b"uid ").as_deref() != Ok(self.uid.as_str()) {
+            return true;
+        }
+        if read_property(self.object, b"nsrt", 0.0f64) != Ok(self.applied) {
+            return true;
+        }
+        if device_is_running_somewhere(self.object).unwrap_or(true) {
+            return false;
+        }
+        match_device_sample_rate(self.object, self.original).is_ok()
+    }
+}
+
 impl Drop for DeviceRate {
     fn drop(&mut self) {
-        if read_name(self.object, b"uid ").as_deref() == Ok(self.uid.as_str())
-            && read_property(self.object, b"nsrt", 0.0f64) == Ok(self.applied)
-        {
-            let _ = match_device_sample_rate(self.object, self.original);
-        }
+        let _ = self.restore_if_idle();
     }
 }
 
@@ -291,6 +312,7 @@ pub(super) struct Output {
     frames: usize,
     pub device_name: String,
     pub format: StreamFormat,
+    pub rate_match_deferred: bool,
 }
 
 extern "C" fn buffer_done(data: *mut c_void, _queue: Queue, buffer: *mut Buffer) {
@@ -405,6 +427,7 @@ pub(super) fn open_output(
             }
         })
         .ok_or("所选 CoreAudio 输出设备不可用")?;
+    let mut rate_match_deferred = false;
     if device_rate
         .as_ref()
         .is_some_and(|rate| rate.object != object || rate.uid != device.id)
@@ -419,16 +442,20 @@ pub(super) fn open_output(
             *device_rate = None;
         }
         let target = f64::from(sample_rate);
-        if current != target && match_device_sample_rate(object, target).is_ok() {
-            if let Some(rate) = device_rate {
-                rate.applied = target;
+        if current != target {
+            if match_device_sample_rate(object, target).is_ok() {
+                if let Some(rate) = device_rate {
+                    rate.applied = target;
+                } else {
+                    *device_rate = Some(DeviceRate {
+                        object,
+                        uid: device.id.clone(),
+                        original: current,
+                        applied: target,
+                    });
+                }
             } else {
-                *device_rate = Some(DeviceRate {
-                    object,
-                    uid: device.id.clone(),
-                    original: current,
-                    applied: target,
-                });
+                rate_match_deferred = device_is_running_somewhere(object).unwrap_or(false);
             }
         }
     }
@@ -458,6 +485,7 @@ pub(super) fn open_output(
             channels,
             block_align: align,
         },
+        rate_match_deferred,
     };
     unsafe {
         check(AudioQueueNewOutput(

@@ -7,6 +7,7 @@ export const TOAST_EXIT_MS = 260
 export interface ToastItem {
   id: number
   msg: string
+  warning: boolean
   leaving: boolean
   count: number
   pulseKey: number
@@ -15,7 +16,7 @@ export interface ToastItem {
 interface ToastState {
   toast: ToastItem | null
   toasts: ToastItem[]
-  show: (msg: string) => void
+  show: (msg: string, warning?: boolean) => void
   dismiss: (id: number) => void
   pause: (id: number) => void
   resume: (id: number) => void
@@ -87,11 +88,13 @@ export const useToastStore = create<ToastState>((set, get) => ({
   toast: null,
   toasts: [],
 
-  show: (msg) => {
+  show: (msg, warning = false) => {
     const clean = msg.trim()
     if (!clean) return
 
-    const existing = get().toasts.find((item) => !item.leaving && item.msg === clean)
+    const existing = get().toasts.find(
+      (item) => !item.leaving && item.msg === clean && item.warning === warning,
+    )
     if (existing) {
       set((s) => {
         const toasts = s.toasts.map((item) =>
@@ -101,7 +104,7 @@ export const useToastStore = create<ToastState>((set, get) => ({
         )
         return { toasts, toast: latestToast(toasts) }
       })
-      scheduleDismiss(existing.id, TOAST_DURATION_MS, set)
+      scheduleDismiss(existing.id, warning ? 5200 : TOAST_DURATION_MS, set)
       return
     }
 
@@ -115,7 +118,7 @@ export const useToastStore = create<ToastState>((set, get) => ({
         ...s.toasts.map((item) =>
           overflowIds.has(item.id) ? { ...item, leaving: true } : item,
         ),
-        { id, msg: clean, leaving: false, count: 1, pulseKey: 0 },
+        { id, msg: clean, warning, leaving: false, count: 1, pulseKey: 0 },
       ]
       return { toasts, toast: latestToast(toasts) }
     })
@@ -139,7 +142,7 @@ export const useToastStore = create<ToastState>((set, get) => ({
       })
     }
 
-    scheduleDismiss(id, TOAST_DURATION_MS, set)
+    scheduleDismiss(id, warning ? 5200 : TOAST_DURATION_MS, set)
   },
 
   dismiss: (id) => {
@@ -193,6 +196,6 @@ export const useToastStore = create<ToastState>((set, get) => ({
   },
 }))
 
-export function showToastMessage(msg: string) {
-  useToastStore.getState().show(msg)
+export function showToastMessage(msg: string, warning = false) {
+  useToastStore.getState().show(msg, warning)
 }

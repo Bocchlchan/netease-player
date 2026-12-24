@@ -17,15 +17,12 @@ else
 fi
 commit=$(git -C "$root" rev-parse "refs/tags/$source_tag^{commit}")
 mac_commit="$commit"
-if [[ "$source_tag" == sync-v* ]] && git -C "$root" show-ref --verify --quiet "refs/tags/mac-$source_tag"; then
-  mac_commit=$(git -C "$root" rev-parse "refs/tags/mac-$source_tag^{commit}")
-fi
-git -C "$root" merge-base --is-ancestor "$mac_commit" refs/remotes/origin/mac
 arm="$2/cTunes_${version}_aarch64.dmg"
 intel="$2/cTunes_${version}_x64.dmg"
 [[ -s "$arm" && -s "$intel" ]]
 
 if [[ "$source_tag" == sync-v* ]]; then
+  git -C "$root" merge-base --is-ancestor "$commit" refs/remotes/origin/mac
   git -C "$root" merge-base --is-ancestor "$commit" refs/remotes/origin/main
   tag="v$version"
   if draft=$(gh release view "$tag" --repo "$repo" --json body,isDraft,targetCommitish,assets 2>/dev/null); then
@@ -47,6 +44,8 @@ if [[ "$source_tag" == sync-v* ]]; then
   exit
 fi
 
+git -C "$root" merge-base --is-ancestor "$mac_commit" refs/remotes/origin/mac
+
 transfer_tag="mac-transfer-$(uuidgen | tr '[:upper:]' '[:lower:]')"
 transfer_id=$(gh api --method POST "repos/$repo/releases" \
   -f tag_name="$transfer_tag" -f target_commitish="$commit" \
@@ -57,4 +56,4 @@ for dmg in "$arm" "$intel"; do
   gh api --method POST "https://uploads.github.com/repos/$repo/releases/$transfer_id/assets?name=${dmg##*/}" \
     -H 'Content-Type: application/x-apple-diskimage' --input "$dmg" --jq .name
 done
-gh workflow run publish-macos.yml --repo "$repo" --ref mac -f source_tag="$source_tag" -f transfer_id="$transfer_id"
+gh workflow run release.yml --repo "$repo" --ref mac -f source_tag="$source_tag" -f transfer_id="$transfer_id"

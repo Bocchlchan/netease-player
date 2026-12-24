@@ -28,6 +28,7 @@ pub struct HifiStatus {
     pub position_sec: f64,
     pub duration_sec: f64,
     pub volume: f64,
+    pub rate_match_deferred: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub warning: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -193,6 +194,16 @@ mod imp {
             self.playing = false;
         }
 
+        fn restore_device_rate_if_idle(&mut self) {
+            if self
+                .device_rate
+                .as_ref()
+                .is_some_and(DeviceRate::restore_if_idle)
+            {
+                self.device_rate = None;
+            }
+        }
+
         fn notify(&mut self, error: Option<String>) {
             self.time_emit = Instant::now();
             let status = if let (Some(t), Some(o)) = (&self.track, &self.output) {
@@ -213,9 +224,14 @@ mod imp {
                     position_sec: t.position_sec(),
                     duration_sec: t.duration_sec,
                     volume: self.prefs.volume,
-                    warning: device_sample_rate
-                        .filter(|rate| *rate != t.sample_rate)
-                        .map(|_| "设备采样率未能匹配音源，正在使用系统重采样".into()),
+                    rate_match_deferred: o.rate_match_deferred,
+                    warning: if o.rate_match_deferred {
+                        Some("输出设备正在使用中，保持当前采样率并重采样".into())
+                    } else {
+                        device_sample_rate
+                            .filter(|rate| *rate != t.sample_rate)
+                            .map(|_| "设备采样率未能匹配音源，正在使用系统重采样".into())
+                    },
                     error,
                 }
             } else {
@@ -257,7 +273,7 @@ mod imp {
                 }
                 EngineCmd::Stop(released) => {
                     self.stop();
-                    self.device_rate = None;
+                    self.restore_device_rate_if_idle();
                     let _ = released.send(());
                 }
                 EngineCmd::Pause | EngineCmd::Resume => {
@@ -477,6 +493,8 @@ mod imp {
                 Duration::from_millis(10)
             } else if engine.playing {
                 Duration::ZERO
+            } else if engine.track.is_none() && engine.device_rate.is_some() {
+                Duration::from_millis(250)
             } else {
                 Duration::from_secs(60)
             };
@@ -487,12 +505,18 @@ mod imp {
                 {
                     engine.tick()
                 }
+                Err(mpsc::RecvTimeoutError::Timeout)
+                    if engine.track.is_none() && engine.device_rate.is_some() =>
+                {
+                    engine.restore_device_rate_if_idle();
+                    Ok(())
+                }
                 Err(mpsc::RecvTimeoutError::Timeout) => continue,
                 Err(mpsc::RecvTimeoutError::Disconnected) => break,
             };
             if let Err(message) = result {
                 engine.stop();
-                engine.device_rate = None;
+                engine.restore_device_rate_if_idle();
                 engine.notify(Some(message.clone()));
                 let _ = engine.app.emit(
                     "hifi:error",

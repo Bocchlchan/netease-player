@@ -11,8 +11,13 @@ const tag = `v${version}`
 const gh = (...args) => execFileSync('gh', args, { encoding: 'utf8' })
 const readRelease = () => JSON.parse(gh('api', `repos/${repo}/releases/tags/${tag}`))
 const release = readRelease()
-if (!release.assets.some(asset => asset.state === 'uploaded' && asset.name.endsWith('.exe'))) {
-  throw new Error('The target must contain a Windows installer')
+if (release.tag_name !== tag) throw new Error(`Unexpected target release: ${release.tag_name}`)
+const windowsInstallers = release.assets.filter(asset =>
+  asset.state === 'uploaded' && asset.name.endsWith('.exe') && asset.size > 0 &&
+  /^sha256:[0-9a-f]{64}$/.test(asset.digest ?? '')
+)
+if (windowsInstallers.length !== 1) {
+  throw new Error('The target must contain one valid Windows installer')
 }
 if (release.draft || release.prerelease || release.immutable) {
   throw new Error('The target must be a published, mutable release')
@@ -23,11 +28,18 @@ for (const name of files) {
   if (!statSync(`release/${name}`).size) throw new Error(`Empty installer: ${name}`)
 }
 const uploaded = (assets, name) => assets.some(asset => asset.state === 'uploaded' && asset.name === name)
-const missing = files.filter(name => !uploaded(release.assets, name))
-if (missing.length) gh('release', 'upload', tag, ...missing.map(name => `release/${name}`))
+gh('release', 'upload', tag, ...files.map(name => `release/${name}`), '--clobber')
 
 const updated = readRelease()
-if (!files.every(name => uploaded(updated.assets, name))) throw new Error('Both DMGs must be uploaded')
+for (const name of files) {
+  const asset = updated.assets.find(asset => asset.name === name && asset.state === 'uploaded')
+  if (!asset || !asset.size || !/^sha256:[0-9a-f]{64}$/.test(asset.digest ?? '')) {
+    throw new Error(`Invalid uploaded installer: ${name}`)
+  }
+  const digest = execFileSync('sha256sum', [`release/${name}`], { encoding: 'utf8' }).split(' ')[0]
+  if (asset.digest !== `sha256:${digest}`) throw new Error(`Installer checksum mismatch: ${name}`)
+}
+process.stdout.write('RELEASE_CHECK staged_installers=success windows_installer=success\n')
 const notice = 'macos-update-pending.html'
 if (updated.assets.some(asset => asset.name === notice)) gh('release', 'delete-asset', tag, notice, '--yes')
 

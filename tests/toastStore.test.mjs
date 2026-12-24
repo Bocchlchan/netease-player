@@ -37,6 +37,14 @@ test('identical active messages merge count and bump pulseKey to replay wobble',
   assert.equal(list[0].pulseKey, 2)
 })
 
+test('warning notifications keep their emphasized presentation', () => {
+  const { show } = useToastStore.getState()
+  show('输出设备正在使用', true)
+
+  const [toast] = useToastStore.getState().toasts
+  assert.equal(toast.warning, true)
+})
+
 test('exceeding MAX_VISIBLE_TOASTS marks oldest toast as leaving without dropping newest', () => {
   const { show } = useToastStore.getState()
   for (let i = 1; i <= MAX_VISIBLE_TOASTS + 1; i++) {

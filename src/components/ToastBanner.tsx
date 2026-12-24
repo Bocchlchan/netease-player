@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react'
+import { AlertTriangle } from 'lucide-react'
 import { useToastStore } from '../store/toastStore'
 
 export function ToastBanner() {
@@ -59,7 +60,11 @@ export function ToastBanner() {
             onMouseEnter={() => pause(toast.id)}
             onMouseLeave={() => resume(toast.id)}
             title="点击关闭"
-            className={`pointer-events-auto cursor-pointer text-left px-4 py-2.5 rounded-xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] backdrop-blur-xl text-xs font-medium text-[var(--am-text-primary)] flex items-center gap-2 select-none ${
+            className={`pointer-events-auto cursor-pointer text-left rounded-xl border shadow-[var(--am-shadow-popover)] backdrop-blur-xl text-[var(--am-text-primary)] flex items-center gap-2 select-none ${
+              toast.warning
+                ? 'px-4 py-3 bg-[rgba(var(--am-accent-rgb),0.14)] border-[rgba(var(--am-accent-rgb),0.48)] text-sm font-semibold ring-1 ring-[rgba(var(--am-accent-rgb),0.14)]'
+                : 'px-4 py-2.5 bg-[var(--am-bg-popover)] border-[var(--am-border)] text-xs font-medium'
+            } ${
               toast.leaving
                 ? 'am-toast-exit'
                 : toast.pulseKey > 0
@@ -67,6 +72,9 @@ export function ToastBanner() {
                   : 'am-toast-enter'
             }`}
           >
+            {toast.warning && (
+              <AlertTriangle aria-hidden="true" className="size-4 shrink-0 text-amber-300" />
+            )}
             <span className="leading-snug break-words">{toast.msg}</span>
             {toast.count > 1 && (
               <span className="shrink-0 px-1.5 py-0.5 rounded-full bg-[rgba(var(--am-accent-rgb),0.16)] text-[10px] font-semibold text-[var(--am-accent)] tabular-nums leading-none">

@@ -85,6 +85,16 @@ npm run build
 
 Windows 只在推送 `vX.Y.Z`、`win-sync-vX.Y.Z` 或 `sync-vX.Y.Z` 时触发构建，版本号从标签读取。请在提交消息未包含 `[skip ci]` 的 `main` 提交上打 Windows 发版标签。Mac 先发时保留当前 Windows 更新，等 Windows 安装包后补后，该版本才可成为 Windows 的最新更新。
 
+| 标签 | 触发方式 | 发布内容 |
+| --- | --- | --- |
+| `vX.Y.Z` | 推送到 `main` | Windows 首发 |
+| `mac-vX.Y.Z` | 推送到 `mac`，本机提交脚本派发 Action | macOS 首发 |
+| `sync-vX.Y.Z` | 本机先上传两份 DMG 草稿，再推送标签 | Windows Action 构建并公开双平台 Release |
+| `win-sync-vX.Y.Z` | 推送到 `main` | Windows 追加到 macOS 首发的 Release |
+| `mac-sync-vX.Y.Z` | 推送到 `mac`，本机提交脚本派发 Action | macOS 追加到 Windows 首发的 Release |
+
+Windows 和 macOS 发布 Action 会校验标签版本、来源提交、Release 状态和安装包。发布成功或失败都会写入同一结构的 `RELEASE_LOG` JSON 行与 Actions 摘要表，记录发布路径、平台、来源标签、Release、提交、转存编号、校验步骤、安装包和运行结果。所有发布路由统一由 `release.yml` 处理。
+
 ### 双平台同发
 
 在 `main` 和 `mac` 都已包含的同一个可双平台构建的提交上，本地打 `sync-vX.Y.Z` 标签。Mac 从这个标签本机构建两份 DMG，提交脚本先把它们上传到 `vX.Y.Z` 草稿，再推送 `sync-vX.Y.Z`。Action 校验两个分支都包含该标签指向的提交，从同一提交构建 Windows 安装包，三个安装包都上传并校验后才公开 Release。两个分支还没同步到共同的构建提交时，使用上面的先发和后补流程。
@@ -104,7 +114,7 @@ caffeinate -i bash .github/scripts/build-macos-local.sh "$tag" "$output" &&
 
 提交脚本先把两个 DMG 上传到临时草稿，再触发 `mac` 分支的发布工作流。Linux Runner 核对标签、提交、两个文件及其校验值后发布。Mac 后补时保留 Windows 安装包，两份 DMG 上传成功后移除待更新提示，并为中间未同步的版本更新下载指引。发布后清理临时草稿并生成中英摘要。Action 失败时可重跑，草稿会留作重试。
 
-Release 的 Mac 同步日志会记录来源标签、提交、版本对比和 Actions 运行链接。提交时可以把自写的中英更新日志作为第三个参数一并上传，使用以下两个标题和列表。省略第三个参数时由工作流生成摘要。
+Release 的平台同步日志会按固定字段记录发布路径、来源标签、提交、安装包 SHA-256、校验项和 Actions 运行链接。提交时可以把自写的中英更新日志作为第三个参数一并上传，使用以下两个标题和列表。省略第三个参数时由工作流生成摘要。
 
 ```markdown
 ### macOS · 更新摘要

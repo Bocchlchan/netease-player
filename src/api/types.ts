@@ -72,6 +72,7 @@ export interface HifiStatus {
   positionSec: number
   durationSec: number
   volume: number
+  rateMatchDeferred?: boolean
   warning?: string
   error?: string
 }

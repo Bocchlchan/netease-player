@@ -90,6 +90,30 @@ test('切回标准输出等待 CoreAudio 释放设备，旧进度不能覆盖续
   assert.equal(player.getState().isPlaying, true)
 })
 
+test('输出设备繁忙时，CoreAudio 重采样提示只显示一次', async (t) => {
+  const { listeners, trackId } = await mockCoreAudio(t)
+  const { useToastStore } = await server.ssrLoadModule('/src/store/toastStore.ts')
+  useToastStore.getState().clear()
+  t.after(() => useToastStore.getState().clear())
+
+  const status = {
+    trackId,
+    active: true,
+    mode: 'shared',
+    rateMatchDeferred: true,
+    positionSec: 16,
+    durationSec: 180,
+    isPlaying: true,
+  }
+  listeners.state(status)
+  listeners.state(status)
+
+  const [toast] = useToastStore.getState().toasts
+  assert.equal(useToastStore.getState().toasts.length, 1)
+  assert.equal(toast.warning, true)
+  assert.match(toast.msg, /DAC 采样率暂不切换/)
+})
+
 test('CoreAudio 设备失效后重新打开，并忽略旧会话的错误与进度', async (t) => {
   const { session, calls, listeners, prefs, trackId } = await mockCoreAudio(t)
   assert.equal(calls.play[0].source, '/Users/music/test.flac')

@@ -28,12 +28,14 @@ export function createHifiSession(reports: ReturnType<typeof createPlayReports>)
   let released = Promise.resolve()
   let next: { id: string; payload?: PreparedSongPayload } | null = null
   let lastSavedPos = { songId: 0, time: 0 }
+  let warnedOfDeferredRate = false
   const player = usePlayerStore.getState
   const prefs = useAudioPrefsStore.getState
 
   function stop(keepError = false) {
     current = ''
     next = null
+    warnedOfDeferredRate = false
     clearExternalPlaybackClock()
     clearExternalSpectrum()
     if (!keepError) prefs().setHifiStatus(null, true)
@@ -97,6 +99,15 @@ export function createHifiSession(reports: ReturnType<typeof createPlayReports>)
     if (!current || status.trackId !== current) return
     prefs().setHifiStatus(status, true)
     if (!status.active) return
+    if (status.rateMatchDeferred && !warnedOfDeferredRate) {
+      showToastMessage(
+        '输出设备正在使用中。DAC 采样率暂不切换，本曲按所选音质重采样输出。',
+        true,
+      )
+      warnedOfDeferredRate = true
+    } else if (!status.rateMatchDeferred) {
+      warnedOfDeferredRate = false
+    }
     const state = player()
     if (status.isPlaying) state.markPlayed()
     if (status.durationSec > 0) state.setDuration(status.durationSec)
