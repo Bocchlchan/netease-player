@@ -329,7 +329,7 @@ jobs:
           echo "transfer_draft_check=skipped" >> "$GITHUB_OUTPUT"
           if [[ -n "$ASSET_REF" ]]; then
             echo "asset_branch_check=failed" >> "$GITHUB_OUTPUT"
-            [[ "$ASSET_REF" =~ ^release-assets-v[0-9]+\.[0-9]+\.[0-9]+-[0-9a-f]{32}$ ]]
+            [[ "$ASSET_REF" =~ ^release-assets-v[0-9]+\.[0-9]+\.[0-9]+(-[0-9a-f]{32})?$ ]]
             git fetch origin "refs/heads/$ASSET_REF:refs/remotes/origin/$ASSET_REF"
             asset_commit=$(git rev-parse "refs/remotes/origin/$ASSET_REF^{commit}")
             [[ "$(git rev-parse "$asset_commit^")" == "$commit" ]]
@@ -427,6 +427,7 @@ jobs:
           RELEASE_TAG: ${{ steps.transfer.outputs.release_tag }}
           SOURCE_COMMIT: ${{ steps.transfer.outputs.commit }}
           TRANSFER_ID: ${{ inputs.transfer_id }}
+          ASSET_REF: ${{ inputs.asset_ref }}
           PLATFORM: macOS
           CHECKS: tag=${{ steps.transfer.outputs.tag_check }};asset_branch=${{ steps.transfer.outputs.asset_branch_check }};transfer_id=${{ steps.transfer.outputs.transfer_id_check }};source_commit=${{ steps.transfer.outputs.source_commit_check }};transfer_draft=${{ steps.transfer.outputs.transfer_draft_check }};staged_installer_sha256=${{ steps.transfer.outputs.installer_sha256_check }};release=${{ steps.first.outputs.release_check }};release_installer_sha256=${{ steps.first.outputs.installer_check }};macos_append=${{ steps.sync.outcome }};macos_first=${{ steps.first.outcome }};transfer_cleanup=${{ steps.cleanup.outcome }};branch_cleanup=${{ steps.branch_cleanup.outcome }}
           ASSETS: ${{ steps.transfer.outputs.assets }}
