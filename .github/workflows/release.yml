@@ -160,6 +160,10 @@ jobs:
       RELEASE_TAG: ${{ needs.build-windows.outputs.release_tag }}
       SOURCE_COMMIT: ${{ needs.build-windows.outputs.source_commit }}
     steps:
+      - uses: actions/checkout@v4
+        if: startsWith(github.ref_name, 'v')
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: cTunes-win-x64-${{ needs.build-windows.outputs.release_tag }}-${{ github.run_number }}
@@ -274,12 +278,6 @@ jobs:
       - name: Add macOS release status
         id: mac_status
         if: startsWith(github.ref_name, 'v')
-        continue-on-error: true
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ needs.build-windows.outputs.release_tag }}
         run: node .github/scripts/macos-release-status.mjs
 
   publish-macos:
