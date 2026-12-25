@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Play } from '../icons'
 import {
   normalizeImgUrl,
@@ -84,10 +85,12 @@ export function AlbumGrid({
   items,
   onSelect,
   stagger = false,
+  trailing,
 }: {
   items: Album[]
   onSelect: (id: number) => void
   stagger?: boolean
+  trailing?: ReactNode
 }) {
   const coverSize = getDprCoverSize(196)
   return (
@@ -102,6 +105,7 @@ export function AlbumGrid({
           onClick={() => onSelect(al.id)}
         />
       ))}
+      {trailing}
     </div>
   )
 }

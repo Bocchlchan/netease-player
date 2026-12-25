@@ -45,6 +45,7 @@ import type { CommentTarget } from '../components/CommentDrawer'
 import { CustomSelect } from '../components/CustomSelect'
 import { AlbumGrid, PlaylistGrid } from '../components/MediaGrids'
 import { PlaylistSkeleton, SongListSkeleton } from '../components/LoadingSkeleton'
+import { PlaylistSpiralStack } from '../components/PlaylistSpiralStack'
 import type { ShareTarget } from '../components/ShareModal'
 import { SmoothImage } from '../components/SmoothImage'
 import type { ViewMode } from '../types/view'
@@ -964,10 +965,13 @@ export function MusicLibraryView({
                     </div>
                   </div>
                 ) : (
-                  recentAlbums.length > 0 && (
-                    <div key={`recent-albums-${recentAlbums[0].id}`} className="space-y-3">
+                  (recentAlbums.length > 0 || userPlaylists.length > 0) && (
+                    <div
+                      key={`recent-albums-${recentAlbums[0]?.id ?? 'playlists'}`}
+                      className="space-y-3"
+                    >
                       <h2 className="text-[14px] font-semibold text-[var(--am-text-primary)]">
-                        专辑
+                        {userPlaylists.length > 0 ? '专辑与歌单' : '专辑'}
                       </h2>
                       <AlbumGrid
                         items={recentAlbums.slice(0, 14).map((a) => ({
@@ -980,6 +984,15 @@ export function MusicLibraryView({
                         }))}
                         onSelect={onOpenAlbum}
                         stagger
+                        trailing={
+                          userPlaylists.length > 0 ? (
+                            <PlaylistSpiralStack
+                              playlists={userPlaylists}
+                              onSelectPlaylist={(id) => void openLibraryPlaylist(id)}
+                              animationDelayMs={Math.min(recentAlbums.length, 14) * 32}
+                            />
+                          ) : undefined
+                        }
                       />
                     </div>
                   )
