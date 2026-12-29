@@ -478,6 +478,6 @@ export function useAccount(view: ViewMode, runLoader: ViewLoader) {
     likedIds, handleToggleLike, follows, followingEvents, loadFollowing,
     openProfile, otherUserProfile, openUserProfile, handleToggleFollowUser, handleRemoveFollower,
     handleDailySignin, handleVinylCheckin, recordType, recordSongs, handleSelectRecordTab,
-    displayedRecent, profileRecent, profileHasRealTimestamps,
+    displayedRecent, profileRecent, profileHasRealTimestamps, syncCloudRecent,
   }
 }

@@ -62,6 +62,7 @@ interface MusicLibraryViewProps {
   activePlaylist: PlaylistDetail | null
   recentSongs: Song[]
   recentPlayTimeMap: Record<number, number>
+  onRefreshRecent?: () => void
   likedIds: ReadonlySet<number>
   subAlbums: Album[]
   subArtists: Artist[]
@@ -198,6 +199,7 @@ export function MusicLibraryView({
   activePlaylist,
   recentSongs,
   recentPlayTimeMap,
+  onRefreshRecent,
   likedIds,
   subAlbums: propSubAlbums,
   subArtists: propSubArtists,
@@ -445,6 +447,7 @@ export function MusicLibraryView({
     setLoadingPlaylist(false)
     setQuery('')
     setSection(next)
+    if (next === 'recent') onRefreshRecent?.()
   }
 
   return (
@@ -938,7 +941,10 @@ export function MusicLibraryView({
                 <button
                   type="button"
                   title="刷新资料库"
-                  onClick={() => void loadLibraryData(true)}
+                  onClick={() => {
+                    void loadLibraryData(true)
+                    onRefreshRecent?.()
+                  }}
                   disabled={loadingLibrary}
                   className="h-8 w-8 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border-subtle)] inline-flex items-center justify-center text-[var(--am-text-secondary)] am-press cursor-pointer disabled:opacity-50"
                 >

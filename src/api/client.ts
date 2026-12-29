@@ -56,7 +56,11 @@ export async function weapiPost<T = unknown>(
 export async function sendPlaybackWeblog(logEntry: Record<string, unknown>): Promise<boolean> {
   const payload = { logs: JSON.stringify([logEntry]) }
   if (window.electronAPI?.neteaseEapiPost) {
-    for (const host of ['clientlog3.music.163.com', 'interface3.music.163.com']) {
+    for (const host of [
+      'clientlog.music.163.com',
+      'clientlog3.music.163.com',
+      'interface3.music.163.com',
+    ]) {
       try {
         const res = (await window.electronAPI.neteaseEapiPost(
           host,
@@ -67,13 +71,16 @@ export async function sendPlaybackWeblog(logEntry: Record<string, unknown>): Pro
       } catch {
       }
     }
+  }
+  try {
+    const data = await weapiPost<{ code: number }>('/weapi/feedback/weblog', payload, {
+      os: 'osx',
+      appver: '3.1.10.5100',
+      osver: '15.5',
+      channel: 'netease',
+    })
+    return data.code === 200
+  } catch {
     return false
   }
-  const data = await weapiPost<{ code: number }>('/weapi/feedback/weblog', payload, {
-    os: 'osx',
-    appver: '3.1.10.5100',
-    osver: '15.5',
-    channel: 'netease',
-  })
-  return data.code === 200
 }

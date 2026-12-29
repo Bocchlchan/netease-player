@@ -37,6 +37,7 @@ const NETEASE_COOKIE_URL: &str = "https://music.163.com/";
 const NETEASE_ACCOUNT_API_URL: &str = "https://music.163.com/api/nuser/account/get";
 
 const ALLOWED_EAPI_HOSTS: &[&str] = &[
+    "clientlog.music.163.com",
     "clientlog3.music.163.com",
     "interface3.music.163.com",
     "interface.music.163.com",

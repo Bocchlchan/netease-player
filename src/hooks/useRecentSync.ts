@@ -74,7 +74,8 @@ export function useRecentSync(userId: number | undefined, view: ViewMode, record
 
   useEffect(() => {
     if (!userId) return
-    const isWatchingRecent = (view === 'record' && recordType === 'recent') || view === 'profile'
+    const isWatchingRecent =
+      view === 'library' || (view === 'record' && recordType === 'recent') || view === 'profile'
     if (!isWatchingRecent) return
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') {

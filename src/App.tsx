@@ -164,7 +164,7 @@ export default function App() {
     likedIds, handleToggleLike, follows, followingEvents, loadFollowing,
     openProfile, otherUserProfile, openUserProfile, handleToggleFollowUser, handleRemoveFollower,
     handleDailySignin, handleVinylCheckin, recordType, recordSongs, handleSelectRecordTab,
-    displayedRecent, profileRecent, profileHasRealTimestamps,
+    displayedRecent, profileRecent, profileHasRealTimestamps, syncCloudRecent,
   } = useAccount(view, runLoader)
   const {
     playlists, refreshingDiscover, handleRefreshDiscover, loadDiscover,
@@ -763,6 +763,7 @@ export default function App() {
             activePlaylist={activePlaylist}
             recentSongs={displayedRecent.songs}
             recentPlayTimeMap={displayedRecent.playTimeMap}
+            onRefreshRecent={() => void syncCloudRecent(true)}
             likedIds={likedIds}
             subAlbums={subAlbums}
             subArtists={subArtists}
