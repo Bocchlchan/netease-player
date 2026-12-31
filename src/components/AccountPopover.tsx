@@ -33,7 +33,7 @@ import { AnimatedNumber } from './AnimatedNumber'
 import { SmoothHeight } from './SmoothHeight'
 import { SmoothImage } from './SmoothImage'
 
-export type ProfileSubTab = 'overview' | 'notes' | 'follows' | 'fans'
+export type ProfileSubTab = 'overview' | 'podcasts' | 'notes' | 'follows' | 'fans'
 
 interface AccountPopoverProps {
   user: UserProfile
@@ -41,6 +41,7 @@ interface AccountPopoverProps {
   closing?: boolean
   onClose: () => void
   onOpenProfile: (tab?: ProfileSubTab) => void
+  onOpenVip: () => void
   onOpenLevel: () => void
   onOpenVinylCard: () => void
   onOpenInbox: () => void
@@ -50,14 +51,6 @@ interface AccountPopoverProps {
   onOpenLogin: () => void
   onSwitchAccount: (userId: number) => Promise<void>
   onLogout: () => void
-}
-
-function openExternalUrl(url: string) {
-  if (window.electronAPI?.openExternal) {
-    void window.electronAPI.openExternal(url)
-  } else {
-    window.open(url, '_blank', 'noopener,noreferrer')
-  }
 }
 
 function getDefaultDaySlots(todaySigned: boolean) {
@@ -78,6 +71,7 @@ export function AccountPopover({
   closing = false,
   onClose,
   onOpenProfile,
+  onOpenVip,
   onOpenLevel,
   onOpenVinylCard,
   onOpenInbox,
@@ -138,13 +132,15 @@ export function AccountPopover({
   const fansCount = profile.followeds
   const level = detail?.level
 
-  const vipSubText = vipInfo?.expireTime
-    ? formatVipExpiry(vipInfo.expireTime)
-    : vipInfo?.isVip
-      ? vipInfo.label
-      : (user.vipType ?? 0) > 0
-        ? '黑胶VIP'
-        : '查看权益'
+  const vipSubText = vipInfo?.badgeLabel
+    ? `${vipInfo.badgeLabel}${vipInfo.expireTime ? ` · ${formatVipExpiry(vipInfo.expireTime)}` : ''}`
+    : vipInfo?.expireTime
+      ? formatVipExpiry(vipInfo.expireTime)
+      : vipInfo?.isVip
+        ? vipInfo.label
+        : (user.vipType ?? 0) > 0
+          ? '黑胶VIP'
+          : '查看权益'
 
   const handleSigninClick = async () => {
     if (signingIn || checkin.dailySigned) return
@@ -452,7 +448,7 @@ export function AccountPopover({
           type="button"
           onClick={() => {
             onClose()
-            openExternalUrl('https://music.163.com/member')
+            onOpenVip()
           }}
           className="w-full h-8 px-2.5 rounded-lg text-left text-[12px] hover:bg-[var(--am-bg-surface-hover)] flex items-center gap-2.5 transition cursor-pointer"
         >

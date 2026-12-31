@@ -26,7 +26,6 @@ function preferences() {
       }
     }
   } catch {
-    // Invalid or disabled storage should not prevent startup.
   }
   return { choices, files }
 }
@@ -90,7 +89,6 @@ export async function loadCloudFonts() {
   }
 }
 
-// Keep one imported file per slot locally. No filesystem paths or font data leave the device.
 async function fontFile(target: FontTarget, bytes?: ArrayBuffer | null) {
   if (typeof indexedDB === 'undefined') return undefined
   const db = await new Promise<IDBDatabase>((resolve, reject) => {

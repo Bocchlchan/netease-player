@@ -11,6 +11,7 @@ use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 use std::sync::atomic::Ordering;
+use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -516,7 +517,12 @@ pub fn handle_asset_protocol(
                 .unwrap();
         }
         if path == "/cover" {
-            return match crate::audio_metadata::read_cover(file_path) {
+            let cover = if crate::ncm_file::is_ncm_path(file_path) {
+                crate::ncm_file::read_cover(file_path).map(|(m, b)| (m.to_string(), b))
+            } else {
+                crate::audio_metadata::read_cover(file_path)
+            };
+            return match cover {
                 Some((mime, bytes)) => cors_headers(Response::builder()
                     .header(header::CONTENT_TYPE, mime)
                     .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
@@ -526,33 +532,67 @@ pub fn handle_asset_protocol(
                     .body(vec![]).unwrap(),
             };
         }
-        let Ok(mut file) = File::open(file_path) else {
-            return cors_headers(Response::builder().status(StatusCode::NOT_FOUND))
-                .body(vec![])
-                .unwrap();
+        enum LocalSource {
+            Plain(File, u64, &'static str),
+            Ncm(crate::ncm_file::NcmReader, u64, &'static str),
+        }
+        impl Read for LocalSource {
+            fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+                match self {
+                    Self::Plain(f, _, _) => f.read(buf),
+                    Self::Ncm(r, _, _) => r.read(buf),
+                }
+            }
+        }
+        impl Seek for LocalSource {
+            fn seek(&mut self, pos: SeekFrom) -> std::io::Result<u64> {
+                match self {
+                    Self::Plain(f, _, _) => f.seek(pos),
+                    Self::Ncm(r, _, _) => r.seek(pos),
+                }
+            }
+        }
+        let mut source = if crate::ncm_file::is_ncm_path(file_path) {
+            let Ok(reader) = crate::ncm_file::NcmReader::open(file_path) else {
+                return cors_headers(Response::builder().status(StatusCode::NOT_FOUND))
+                    .body(vec![])
+                    .unwrap();
+            };
+            let total = reader.header.audio_len;
+            let (_, mime) = crate::ncm_file::audio_ext_and_mime(&reader.header);
+            LocalSource::Ncm(reader, total, mime)
+        } else {
+            let Ok(file) = File::open(file_path) else {
+                return cors_headers(Response::builder().status(StatusCode::NOT_FOUND))
+                    .body(vec![])
+                    .unwrap();
+            };
+            let Ok(meta) = file.metadata() else {
+                return cors_headers(Response::builder().status(StatusCode::NOT_FOUND))
+                    .body(vec![])
+                    .unwrap();
+            };
+            let mime = match file_path
+                .extension()
+                .and_then(|s| s.to_str())
+                .unwrap_or("")
+                .to_ascii_lowercase()
+                .as_str()
+            {
+                "mp3" => "audio/mpeg",
+                "flac" => "audio/flac",
+                "m4a" => "audio/mp4",
+                "mp4" => "video/mp4",
+                "ec3" | "eac3" => "audio/eac3",
+                "wav" => "audio/wav",
+                "aac" => "audio/aac",
+                "ogg" => "audio/ogg",
+                _ => "application/octet-stream",
+            };
+            LocalSource::Plain(file, meta.len(), mime)
         };
-        let Ok(meta) = file.metadata() else {
-            return cors_headers(Response::builder().status(StatusCode::NOT_FOUND))
-                .body(vec![])
-                .unwrap();
-        };
-        let total = meta.len();
-        let mime = match file_path
-            .extension()
-            .and_then(|s| s.to_str())
-            .unwrap_or("")
-            .to_ascii_lowercase()
-            .as_str()
-        {
-            "mp3" => "audio/mpeg",
-            "flac" => "audio/flac",
-            "m4a" => "audio/mp4",
-            "mp4" => "video/mp4",
-            "ec3" | "eac3" => "audio/eac3",
-            "wav" => "audio/wav",
-            "aac" => "audio/aac",
-            "ogg" => "audio/ogg",
-            _ => "application/octet-stream",
+        let (total, mime) = match &source {
+            LocalSource::Plain(_, total, mime) | LocalSource::Ncm(_, total, mime) => (*total, *mime),
         };
         if let Some(range_hdr) = request
             .headers()
@@ -572,7 +612,7 @@ pub fn handle_asset_protocol(
             };
             let len = (end - start + 1) as usize;
             let mut buf = vec![0u8; len];
-            if file.seek(SeekFrom::Start(start)).is_err() || file.read_exact(&mut buf).is_err() {
+            if source.seek(SeekFrom::Start(start)).is_err() || source.read_exact(&mut buf).is_err() {
                 return cors_headers(Response::builder().status(StatusCode::INTERNAL_SERVER_ERROR))
                     .body(vec![])
                     .unwrap();
@@ -589,7 +629,7 @@ pub fn handle_asset_protocol(
             .unwrap();
         }
         let mut buf = Vec::new();
-        let _ = file.read_to_end(&mut buf);
+        let _ = source.read_to_end(&mut buf);
         return cors_headers(
             Response::builder()
                 .status(StatusCode::OK)
@@ -819,7 +859,6 @@ pub fn monitor_display_info(monitor: &tauri::Monitor) -> DisplayInfo {
     }
 }
 
-// Work area and window constraints here use logical pixels, including the taskbar inset.
 pub fn main_window_sizes(width: f64, height: f64) -> (LogicalSize<f64>, LogicalSize<f64>) {
     let minimum = LogicalSize::new(width.floor().clamp(1.0, 840.0), height.floor().clamp(1.0, 560.0));
     let (w, h) = if width >= 1700.0 && height >= 960.0 {
@@ -849,7 +888,6 @@ pub fn sync_main_display(
         }
         *last = Some(info.clone());
     }
-    // Release the lock before resizing, which can trigger another window event.
     let (_, minimum) = main_window_sizes(info.avail_width, info.avail_height);
     let _ = win.set_min_size(Some(minimum));
     let _ = win.emit("window:display-change", &info);
@@ -897,6 +935,56 @@ pub fn window_set_zoom(app: AppHandle, factor: f64) -> Result<f64, String> {
     win.set_zoom(clamped)
         .map_err(|err| format!("设置界面缩放失败：{err}"))?;
     Ok(clamped)
+}
+
+static MINI_SAVED_BOUNDS: LazyLock<Mutex<Option<(tauri::PhysicalSize<u32>, tauri::PhysicalPosition<i32>, bool)>>> =
+    LazyLock::new(|| Mutex::new(None));
+
+#[tauri::command]
+pub fn window_set_mini_mode(app: AppHandle, enabled: bool) -> Result<bool, String> {
+    let win = app
+        .get_webview_window(MAIN_WINDOW_LABEL)
+        .ok_or_else(|| "主窗口不存在".to_string())?;
+    let mut saved = MINI_SAVED_BOUNDS.lock().unwrap();
+    if enabled {
+        if saved.is_none() {
+            let was_max = win.is_maximized().unwrap_or(false);
+            if was_max {
+                let _ = win.unmaximize();
+            }
+            if let (Ok(size), Ok(pos)) = (win.inner_size(), win.outer_position()) {
+                *saved = Some((size, pos, was_max));
+            }
+        }
+        let _ = win.set_min_size(Some(LogicalSize::new(340.0, 96.0)));
+        let _ = win.set_resizable(false);
+        let _ = win.set_always_on_top(true);
+        let _ = win.set_size(LogicalSize::new(360.0, 104.0));
+        let _ = win.emit("window:mini-mode-change", true);
+        Ok(true)
+    } else {
+        let _ = win.set_always_on_top(false);
+        let _ = win.set_resizable(true);
+        let (_, minimum) = win
+            .current_monitor()
+            .ok()
+            .flatten()
+            .map(|m| {
+                let d = monitor_display_info(&m);
+                main_window_sizes(d.avail_width, d.avail_height)
+            })
+            .unwrap_or_else(|| main_window_sizes(1440.0, 900.0));
+        let _ = win.set_min_size(Some(minimum));
+        if let Some((size, pos, was_max)) = saved.take() {
+            let _ = win.set_size(size);
+            let _ = win.set_position(pos);
+            if was_max {
+                let _ = win.maximize();
+            }
+        }
+        let _ = win.emit("window:mini-mode-change", false);
+        Ok(false)
+    }
 }
 
 #[tauri::command]

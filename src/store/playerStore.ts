@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { getSongCover, getSongUrl, QUALITY_OPTIONS, type Song } from '../api/netease'
+import { getSongCover, QUALITY_OPTIONS, type Song } from '../api/netease'
 import {
   applyAdaptiveTheme,
   DEFAULT_THEME,
@@ -16,7 +16,7 @@ import {
 } from './player/persistence'
 import { resolveThemeAttr, resolveThemePolarity } from '../core/themes'
 import { canAutoMix, createQueueActions, queuePosition } from './player/queue'
-import { availableLevels, hydrateSongMetadata, resolveSongPayload, streamState } from './player/tracks'
+import { availableLevels, hydrateSongMetadata, resolveSongPayload, resolveSongUrlWithUnblock, streamState } from './player/tracks'
 import type { PlayerState, PreparedSongPayload, ResolvedTheme, StartupPlayMode, ThemeMode } from './player/types'
 
 export type { PreparedSongPayload, ResolvedTheme, StartupPlayMode, ThemeMode } from './player/types'
@@ -95,7 +95,6 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
   let metadataRequest = 0
   let recorded = false
 
-  // Changing quality keeps the same song's pending metadata. Replaying it starts a new request.
   function loadDetails(track: Awaited<ReturnType<typeof resolveSongPayload>>) {
     const request = ++metadataRequest
     void track.qualities.then((available) => {
@@ -371,19 +370,20 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     recoverCurrentTrackUrl: async (resumeSec) => {
       const { currentSong, quality } = get()
       if (!currentSong || currentSong.id < 0 || get().isLoadingUrl) return false
-      const targetSongId = currentSong.id
       const request = ++trackRequest
       const initialTime = get().currentTime
       const safeResume = Number.isFinite(resumeSec) && resumeSec > 0 ? resumeSec : 0
       try {
-        const { url, level, br, type, size, sr, isPreview } = await getSongUrl(targetSongId, quality)
+        const { url, level, br, type, size, sr, isPreview, source } = (await resolveSongUrlWithUnblock(currentSong, quality)) as {
+          url: string | null; level: string; br: number; type: string; size: number; sr: number; isPreview: boolean; source?: string
+        }
         const latest = get()
         if (request !== trackRequest || latest.quality !== quality) return false
         if (!url) return false
         set({
           audioUrl: url,
           actualLevel: level,
-          audioInfo: { br, type, size, sr, isPreview },
+          audioInfo: { br, type, size, sr, isPreview, ...(source ? { source } : {}) },
           isAutomixing: false,
           trackEpoch: latest.trackEpoch + 1,
           isLoadingUrl: false,
@@ -412,13 +412,14 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       const { currentSong, currentTime, isLoadingUrl, audioUrl, playSong, queue } = get()
       if (!currentSong || currentSong.id < 0) return
       if (!audioUrl) {
-        // A pending initial load also owns the lyrics, history and available qualities.
         return playSong(currentSong, queue, { queueIndex: get().currentIndex, autoPlay: !isLoadingUrl || playWhenReady, initialTime: currentTime })
       }
       const request = ++trackRequest
       set({ isLoadingUrl: true })
       try {
-        const { url, level, br, type, size, sr, isPreview } = await getSongUrl(currentSong.id, quality)
+        const { url, level, br, type, size, sr, isPreview, source } = (await resolveSongUrlWithUnblock(currentSong, quality)) as {
+          url: string | null; level: string; br: number; type: string; size: number; sr: number; isPreview: boolean; source?: string
+        }
         if (request !== trackRequest) return
 
         if (!url) {
@@ -439,7 +440,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         set({
           audioUrl: url,
           actualLevel: level,
-          audioInfo: { br, type, size, sr, isPreview },
+          audioInfo: { br, type, size, sr, isPreview, ...(source ? { source } : {}) },
           isAutomixing: false,
           trackEpoch: get().trackEpoch + 1,
           isLoadingUrl: false,

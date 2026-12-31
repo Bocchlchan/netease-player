@@ -23,6 +23,7 @@ interface TopNavBarProps {
   onForward: () => void
   onNavigate: (target: ViewMode) => void
   onOpenProfile: (tab?: ProfileSubTab) => void
+  onOpenVip: () => void
   onOpenLevel: () => void
   onOpenVinylCard: () => void
   onOpenProfileSettings: () => void
@@ -46,6 +47,7 @@ export function TopNavBar({
   onForward,
   onNavigate,
   onOpenProfile,
+  onOpenVip,
   onOpenLevel,
   onOpenVinylCard,
   onOpenProfileSettings,
@@ -275,6 +277,7 @@ export function TopNavBar({
                 closing={accountMenu.closing}
                 onClose={() => setOpenMenu(null)}
                 onOpenProfile={onOpenProfile}
+                onOpenVip={onOpenVip}
                 onOpenLevel={onOpenLevel}
                 onOpenVinylCard={onOpenVinylCard}
                 onOpenInbox={() => onNavigate('inbox')}

@@ -26,8 +26,6 @@ pub(super) struct StreamFormat {
 
 impl WasapiOutput {
     pub fn drain(&self) {
-        // Exclusive event streams alternate between two endpoint buffers.
-        // Shared streams expose their remaining frames as padding.
         if self.format.exclusive {
             for _ in 0..2 {
                 if self.event.wait_for_event(100).is_err() {
@@ -215,8 +213,6 @@ fn open_shared(
         channels,
         None,
     );
-    // Feed frames at the decoder rate. Windows converts them to the endpoint mix.
-    // Opening the mix rate here without a resampler would change pitch and tempo.
     client
         .initialize_client(
             &desired,

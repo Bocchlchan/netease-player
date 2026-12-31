@@ -57,6 +57,37 @@ declare global {
           useWatchman?: boolean
         },
       ) => Promise<unknown>
+      neteaseXeapiPost?: (
+        apiPath: string,
+        payload: Record<string, unknown>,
+        useWatchman?: boolean,
+      ) => Promise<unknown>
+      refreshLoginToken?: () => Promise<boolean>
+      importOfficialSession?: () => Promise<{
+        account: { code?: number; profile?: import('../api/types').UserProfile | null }
+        sourcePath: string
+        cookieCount: number
+        hasRefreshToken: boolean
+      }>
+      uploadImageNos?: (params: {
+        objectKey: string
+        nosToken: string
+        mime: string
+        dataBase64: string
+      }) => Promise<boolean>
+      encodeAudioFingerprint?: (samples: number[]) => Promise<string>
+      decodeSoundEffect?: (params: {
+        url: string
+        expectedMd5?: string
+        style?: string
+      }) => Promise<import('../api/types').DecodedSoundEffect>
+      unblockResolve?: (song: {
+        id: number
+        name: string
+        artists: string[]
+        durationMs: number
+        level: string
+      }) => Promise<import('../api/types').UnblockResult | null>
       getCheckToken?: () => Promise<string>
       getCsrfToken: () => Promise<string>
       exportCookie?: () => Promise<string>
@@ -153,6 +184,8 @@ declare global {
         availHeight: number
       } | null>
       setWindowZoom?: (factor: number) => Promise<number>
+      setMiniMode?: (enabled: boolean) => Promise<boolean>
+      onMiniModeChange?: (cb: (enabled: boolean) => void) => () => void
       onDisplayChange?: (
         cb: (info: {
           scaleFactor: number

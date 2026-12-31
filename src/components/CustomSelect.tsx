@@ -6,6 +6,7 @@ import { useAnimatedPresence } from '../hooks/useAnimatedPresence'
 export interface CustomSelectOption<T extends string = string> {
   value: T
   label: string
+  badge?: string
 }
 
 interface MenuPlacement {
@@ -183,7 +184,14 @@ export function CustomSelect<T extends string = string>({
                         : 'text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
                     }`}
                   >
-                    <span className="truncate">{opt.label}</span>
+                    <span className="truncate flex items-center gap-1.5">
+                      <span>{opt.label}</span>
+                      {opt.badge && (
+                        <span className="px-1 py-[1px] rounded text-[9px] font-semibold bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)] text-[var(--am-text-muted)] shrink-0">
+                          {opt.badge}
+                        </span>
+                      )}
+                    </span>
                     {selected && <Check className="w-3.5 h-3.5 text-[var(--am-accent)] shrink-0" />}
                   </button>
                 )

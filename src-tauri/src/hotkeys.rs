@@ -232,7 +232,6 @@ mod imp {
                     .spawn(move || {
                         let mut msg = MSG::default();
                         // SAFETY: PeekMessage/GetMessage creates the thread message queue; here we
-                        // call GetMessageW after signaling tid, so PostThreadMessageW is retried by caller if needed.
                         let tid = unsafe { GetCurrentThreadId() };
                         let _ = ready_tx.send(tid);
                         let mut registered: Vec<(i32, &'static str)> = Vec::new();
@@ -286,7 +285,6 @@ mod imp {
         } else {
             return Vec::new();
         }
-        // Retry briefly in case the hotkey thread hasn't created its message queue yet.
         let mut posted = false;
         for _ in 0..20 {
             // SAFETY: posting a custom WM_APP message to our own hotkey thread.
@@ -375,11 +373,9 @@ mod tests {
         let p3 = parse_accelerator("Alt+Left").unwrap();
         assert!(p3.alt && p3.vk == 0x25);
 
-        // Plain non-media keys without modifiers must be rejected so typing isn't hijacked.
         assert!(parse_accelerator("Space").is_none());
         assert!(parse_accelerator("A").is_none());
         assert!(parse_accelerator("").is_none());
-        // Media keys may be bound without modifiers.
         assert!(parse_accelerator("MediaPlayPause").is_some());
     }
 }

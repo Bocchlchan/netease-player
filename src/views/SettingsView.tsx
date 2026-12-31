@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import {
   AlignLeft,
   Check,
   Sparkles,
-  ChevronDown,
   Copy,
   Download,
   ExternalLink,
@@ -12,6 +10,7 @@ import {
   Info,
   Palette,
   PlayCircle,
+  Radio,
   RefreshCw,
   RotateCw,
   SlidersHorizontal,
@@ -30,13 +29,20 @@ import {
   type OutputEngineMode,
   type VideoDecodeMode,
 } from '../api/netease'
+import { CustomSelect } from '../components/CustomSelect'
 import { SegmentedTabs } from '../components/SegmentedTabs'
+import { Switch } from '../components/Switch'
 import { FontSettings } from '../components/FontSettings'
 import { AudioFxSettings } from '../components/AudioFxSettings'
+import {
+  BackgroundFmGeneralRow,
+  BackgroundFmSettings,
+} from '../components/BackgroundFmSettings'
 import { GlobalHotkeySettings } from '../components/GlobalHotkeySettings'
 import { useAppearanceStore } from '../store/appearanceStore'
-import { useAnimatedPresence } from '../hooks/useAnimatedPresence'
 import { useAudioPrefsStore, useHifiOutput, useWasapiPlayback } from '../store/audioPrefsStore'
+import { openExternalUrl } from '../tauriBridge'
+import { useBackgroundFmStore } from '../store/backgroundFmStore'
 import { FX_ENGINE_LIST, FX_GROUPS, useLyricFxStore } from '../store/lyricFxStore'
 import { THEME_PRESETS, getThemeLabel } from '../core/themes'
 import { LYRIC_SOURCE_OPTIONS, type LyricScrapeSourceId } from '../core/lyricScraper'
@@ -46,7 +52,14 @@ import { usePlayerStore, type StartupPlayMode, type ThemeMode } from '../store/p
 import { showToastMessage } from '../store/toastStore'
 import { useUpdateStore } from '../store/updateStore'
 
-type SettingsSection = 'appearance' | 'lyrics' | 'playback' | 'downloads' | 'general' | 'about'
+type SettingsSection =
+  | 'appearance'
+  | 'lyrics'
+  | 'playback'
+  | 'roaming'
+  | 'downloads'
+  | 'general'
+  | 'about'
 
 const AUTHOR_NAME = 'Bocchichan'
 const GITHUB_HANDLE = '@Bocchlchan'
@@ -121,73 +134,11 @@ function SettingRow({
   )
 }
 
-function Switch({
-  checked,
-  label,
-  onToggle,
-  disabled,
-}: {
-  checked: boolean
-  label: string
-  onToggle: () => void
-  disabled?: boolean
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      onClick={onToggle}
-      disabled={disabled}
-      className={`w-9 h-5 rounded-full p-[2px] transition-colors duration-200 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(var(--am-accent-rgb),0.55)] ${
-        checked ? 'bg-[var(--am-accent)]' : 'bg-[var(--am-switch-off)]'
-      }`}
-    >
-      <span
-        className={`block w-4 h-4 rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.22)] transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-          checked ? 'translate-x-4' : 'translate-x-0'
-        }`}
-      />
-    </button>
-  )
-}
-
-interface FloatingMenuPlacement {
-  left: number
-  top?: number
-  bottom?: number
-  width: number
-  maxHeight: number
-  openUp: boolean
-}
-
-function computeFloatingMenuPlacement(
-  trigger: HTMLElement,
-  width: number,
-  desiredHeight: number,
-): FloatingMenuPlacement {
-  const rect = trigger.getBoundingClientRect()
-  const margin = 12
-  const gap = 6
-  const spaceBelow = window.innerHeight - rect.bottom - margin - gap
-  const spaceAbove = rect.top - margin - gap
-  const openUp = spaceBelow < Math.min(240, desiredHeight) && spaceAbove > spaceBelow
-  const available = Math.max(120, openUp ? spaceAbove : spaceBelow)
-  const clampedWidth = Math.min(window.innerWidth - margin * 2, width)
-  const left = Math.max(
-    margin,
-    Math.min(rect.right - clampedWidth, window.innerWidth - clampedWidth - margin),
-  )
-  return {
-    left,
-    top: openUp ? undefined : rect.bottom + gap,
-    bottom: openUp ? window.innerHeight - rect.top + gap : undefined,
-    width: clampedWidth,
-    maxHeight: Math.min(desiredHeight, available),
-    openUp,
-  }
-}
+const QUALITY_SELECT_OPTIONS = QUALITY_OPTIONS.map((opt) => ({
+  value: opt.value,
+  label: opt.label,
+  badge: opt.badge,
+}))
 
 function QualitySelect({
   value,
@@ -196,123 +147,19 @@ function QualitySelect({
   value: AudioQualityLevel
   onChange: (q: AudioQualityLevel, label: string) => void
 }) {
-  const [open, setOpen] = useState(false)
-  const [placement, setPlacement] = useState<FloatingMenuPlacement | null>(null)
-  const menu = useAnimatedPresence(open, 160)
-  const wrapRef = useRef<HTMLDivElement | null>(null)
-  const triggerRef = useRef<HTMLButtonElement | null>(null)
-  const menuRef = useRef<HTMLDivElement | null>(null)
-  const activeOption = QUALITY_OPTIONS.find((q) => q.value === value) ?? QUALITY_OPTIONS[2]
-
-  const toggleOpen = () => {
-    if (!open && triggerRef.current) {
-      setPlacement(
-        computeFloatingMenuPlacement(
-          triggerRef.current,
-          208,
-          QUALITY_OPTIONS.length * 32 + 12,
-        ),
-      )
-    }
-    setOpen((v) => !v)
-  }
-
-  useEffect(() => {
-    if (!open) return
-    const close = (e: MouseEvent) => {
-      const target = e.target as Node
-      if (wrapRef.current?.contains(target) || menuRef.current?.contains(target)) return
-      setOpen(false)
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setOpen(false)
-        triggerRef.current?.focus()
-      }
-    }
-    const onScroll = (e: Event) => {
-      if (menuRef.current?.contains(e.target as Node)) return
-      setOpen(false)
-    }
-    const onResize = () => setOpen(false)
-    window.addEventListener('mousedown', close)
-    window.addEventListener('keydown', onKey)
-    window.addEventListener('scroll', onScroll, true)
-    window.addEventListener('resize', onResize)
-    return () => {
-      window.removeEventListener('mousedown', close)
-      window.removeEventListener('keydown', onKey)
-      window.removeEventListener('scroll', onScroll, true)
-      window.removeEventListener('resize', onResize)
-    }
-  }, [open])
-
   return (
-    <div ref={wrapRef} className="relative">
-      <button
-        ref={triggerRef}
-        type="button"
-        onClick={toggleOpen}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        className="h-8 min-w-[164px] px-3 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-medium text-[var(--am-text-primary)] inline-flex items-center justify-between gap-2 cursor-pointer transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(var(--am-accent-rgb),0.55)]"
-      >
-        <span className="truncate">{activeOption.label}</span>
-        <ChevronDown
-          className={`w-3.5 h-3.5 text-[var(--am-text-muted)] shrink-0 transition-transform duration-150 ${
-            open ? 'rotate-180' : ''
-          }`}
-        />
-      </button>
-
-      {menu.rendered &&
-        placement &&
-        createPortal(
-          <div
-            ref={menuRef}
-            style={{
-              left: placement.left,
-              top: placement.top,
-              bottom: placement.bottom,
-              width: placement.width,
-              maxHeight: placement.maxHeight,
-            }}
-            className={`fixed z-[90] overflow-y-auto p-1 rounded-xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] ${
-              placement.openUp ? 'origin-bottom-right' : 'origin-top-right'
-            } ${menu.closing ? 'am-popover-exit' : 'am-popover-enter'}`}
-          >
-            {QUALITY_OPTIONS.map((opt) => {
-              const selected = opt.value === value
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => {
-                    onChange(opt.value, opt.label)
-                    setOpen(false)
-                  }}
-                  className={`w-full px-2.5 py-1.5 rounded-lg flex items-center justify-between gap-2 text-xs text-left cursor-pointer transition ${
-                    selected
-                      ? 'bg-[var(--am-seg-track)] text-[var(--am-text-primary)] font-semibold'
-                      : 'text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
-                  }`}
-                >
-                  <span className="truncate flex items-center gap-1.5">
-                    <span>{opt.label}</span>
-                    {opt.badge && (
-                      <span className="px-1 py-[1px] rounded text-[9px] font-semibold bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)] text-[var(--am-text-muted)]">
-                        {opt.badge}
-                      </span>
-                    )}
-                  </span>
-                  {selected && <Check className="w-3.5 h-3.5 text-[var(--am-accent)] shrink-0" />}
-                </button>
-              )
-            })}
-          </div>,
-          document.body,
-        )}
-    </div>
+    <CustomSelect<AudioQualityLevel>
+      value={value}
+      options={QUALITY_SELECT_OPTIONS}
+      ariaLabel="音质"
+      className="min-w-[164px]"
+      menuMinWidth={208}
+      align="right"
+      onChange={(next) => {
+        const label = QUALITY_OPTIONS.find((q) => q.value === next)?.label ?? next
+        onChange(next, label)
+      }}
+    />
   )
 }
 
@@ -327,141 +174,39 @@ function AudioOutputSelect({
   devices: Array<{ deviceId: string; label: string }>
   onChange: (deviceId: string, label: string) => void
 }) {
-  const [open, setOpen] = useState(false)
-  const [placement, setPlacement] = useState<FloatingMenuPlacement | null>(null)
-  const menu = useAnimatedPresence(open, 160)
-  const wrapRef = useRef<HTMLDivElement | null>(null)
-  const triggerRef = useRef<HTMLButtonElement | null>(null)
-  const menuRef = useRef<HTMLDivElement | null>(null)
   const realOptions = devices
     .filter((d) => d.deviceId && d.deviceId !== 'default')
-    .map((dev, idx) => ({ id: dev.deviceId, label: dev.label || `输出设备 ${idx + 1}` }))
+    .map((dev, idx) => ({ value: dev.deviceId, label: dev.label || `输出设备 ${idx + 1}` }))
   const options = [
-    { id: '', label: '系统默认设备' },
+    { value: '', label: '系统默认设备' },
     ...realOptions,
-    ...(value && !realOptions.some((o) => o.id === value)
-      ? [{ id: value, label: selectedLabel || '已选输出设备' }]
+    ...(value && !realOptions.some((o) => o.value === value)
+      ? [{ value, label: selectedLabel || '已选输出设备' }]
       : []),
   ]
-  const activeOption = options.find((opt) => opt.id === value) ?? options[0]
-
-  const toggleOpen = () => {
-    if (!open && triggerRef.current) {
-      setPlacement(
-        computeFloatingMenuPlacement(
-          triggerRef.current,
-          256,
-          Math.min(240, Math.max(88, options.length * 32 + 12)),
-        ),
-      )
-    }
-    setOpen((v) => !v)
-  }
-
-  useEffect(() => {
-    if (!open) return
-    const close = (e: MouseEvent) => {
-      const target = e.target as Node
-      if (wrapRef.current?.contains(target) || menuRef.current?.contains(target)) return
-      setOpen(false)
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setOpen(false)
-        triggerRef.current?.focus()
-      }
-    }
-    const onScroll = (e: Event) => {
-      if (menuRef.current?.contains(e.target as Node)) return
-      setOpen(false)
-    }
-    const onResize = () => setOpen(false)
-    window.addEventListener('mousedown', close)
-    window.addEventListener('keydown', onKey)
-    window.addEventListener('scroll', onScroll, true)
-    window.addEventListener('resize', onResize)
-    return () => {
-      window.removeEventListener('mousedown', close)
-      window.removeEventListener('keydown', onKey)
-      window.removeEventListener('scroll', onScroll, true)
-      window.removeEventListener('resize', onResize)
-    }
-  }, [open])
-
   return (
-    <div ref={wrapRef} className="relative">
-      <button
-        ref={triggerRef}
-        type="button"
-        onClick={toggleOpen}
-        aria-label="音频输出设备"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        className="h-8 min-w-[164px] max-w-[230px] px-3 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-medium text-[var(--am-text-primary)] inline-flex items-center justify-between gap-2 cursor-pointer transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(var(--am-accent-rgb),0.55)]"
-      >
-        <span className="truncate">{activeOption.label}</span>
-        <ChevronDown
-          className={`w-3.5 h-3.5 text-[var(--am-text-muted)] shrink-0 transition-transform duration-150 ${
-            open ? 'rotate-180' : ''
-          }`}
-        />
-      </button>
-
-      {menu.rendered &&
-        placement &&
-        createPortal(
-          <div
-            ref={menuRef}
-            style={{
-              left: placement.left,
-              top: placement.top,
-              bottom: placement.bottom,
-              width: placement.width,
-              maxHeight: placement.maxHeight,
-            }}
-            className={`fixed z-[90] flex flex-col overflow-hidden rounded-xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] ${
-              placement.openUp ? 'origin-bottom-right' : 'origin-top-right'
-            } ${menu.closing ? 'am-popover-exit' : 'am-popover-enter'}`}
-          >
-            <div
-              className={`min-h-0 flex-1 overflow-y-auto my-1.5 mr-1 pl-1 pr-0.5 ${
-                options.length > 6 ? 'pt-3 pb-5 am-fade-y-tight' : ''
-              }`}
-            >
-              {options.map((opt) => {
-                const selected = opt.id === activeOption.id
-                return (
-                  <button
-                    key={opt.id || 'default'}
-                    type="button"
-                    onClick={() => {
-                      onChange(opt.id, opt.label)
-                      setOpen(false)
-                    }}
-                    className={`w-full px-2.5 py-1.5 rounded-lg flex items-center justify-between gap-2 text-xs text-left cursor-pointer transition ${
-                      selected
-                        ? 'bg-[var(--am-seg-track)] text-[var(--am-text-primary)] font-semibold'
-                        : 'text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
-                    }`}
-                  >
-                    <span className="truncate">{opt.label}</span>
-                    {selected && <Check className="w-3.5 h-3.5 text-[var(--am-accent)] shrink-0" />}
-                  </button>
-                )
-              })}
-            </div>
-          </div>,
-          document.body,
-        )}
-    </div>
+    <CustomSelect
+      value={options.some((opt) => opt.value === value) ? value : ''}
+      options={options}
+      ariaLabel="音频输出设备"
+      className="min-w-[164px] max-w-[230px]"
+      menuMinWidth={256}
+      align="right"
+      onChange={(next) => {
+        const label = options.find((opt) => opt.value === next)?.label ?? ''
+        onChange(next, label)
+      }}
+    />
   )
 }
 
 interface SettingsViewProps {
   downloadDir: string
   desktopLyricOpen: boolean
+  isLoggedIn?: boolean
   onChooseDownloadDir: () => void
   onToggleDesktopLyric: () => void
+  onOpenLogin?: () => void
 }
 
 function formatBytes(bytes: number): string {
@@ -473,8 +218,10 @@ function formatBytes(bytes: number): string {
 export function SettingsView({
   downloadDir,
   desktopLyricOpen,
+  isLoggedIn = false,
   onChooseDownloadDir,
   onToggleDesktopLyric,
+  onOpenLogin,
 }: SettingsViewProps) {
   const quality = usePlayerStore((s) => s.quality)
   const downloadQuality = usePlayerStore((s) => s.downloadQuality)
@@ -601,6 +348,7 @@ export function SettingsView({
   const outputError = useAudioPrefsStore((s) => s.hifiStatus?.error)
   const fadeOnPause = useAudioPrefsStore((s) => s.fadeOnPause)
   const loudnessNormalize = useAudioPrefsStore((s) => s.loudnessNormalize)
+  const unblockEnabled = useAudioPrefsStore((s) => s.unblockEnabled)
   const {
     setOutputDevice,
     setOutputEngine,
@@ -608,6 +356,7 @@ export function SettingsView({
     setBitPerfect,
     setFadeOnPause,
     setLoudnessNormalize,
+    setUnblockEnabled,
   } = useAudioPrefsStore.getState()
 
   const hasDesktopBridge = Boolean(window.electronAPI?.getDesktopConfig)
@@ -624,6 +373,7 @@ export function SettingsView({
   const [wasapiDevices, setWasapiDevices] = useState<HifiOutputDevice[]>([])
   const [audioDeviceHint, setAudioDeviceHint] = useState<string>('')
   const autoAudioRefreshTriedRef = useRef(false)
+  const bgFmStatus = useBackgroundFmStore((s) => s.status)
   const updateStatus = useUpdateStore((s) => s.status)
   const updateInfo = useUpdateStore((s) => s.info)
   const updateProgress = useUpdateStore((s) => s.progress)
@@ -915,13 +665,7 @@ export function SettingsView({
     }
   }
 
-  const handleOpenGithub = () => {
-    if (window.electronAPI?.openExternal) {
-      void window.electronAPI.openExternal(GITHUB_REPO_URL)
-      return
-    }
-    window.open(GITHUB_REPO_URL, '_blank', 'noopener,noreferrer')
-  }
+  const handleOpenGithub = () => openExternalUrl(GITHUB_REPO_URL)
 
   const handleCopyGithub = async () => {
     try {
@@ -940,6 +684,7 @@ export function SettingsView({
     { id: 'appearance', label: '外观', icon: <Palette className="w-4 h-4" /> },
     { id: 'lyrics', label: '歌词', icon: <AlignLeft className="w-4 h-4" /> },
     { id: 'playback', label: '播放与音频', icon: <PlayCircle className="w-4 h-4" /> },
+    { id: 'roaming', label: '后台漫游', icon: <Radio className="w-4 h-4" /> },
     { id: 'downloads', label: '下载与缓存', icon: <Download className="w-4 h-4" /> },
     { id: 'general', label: '通用', icon: <SlidersHorizontal className="w-4 h-4" /> },
     { id: 'about', label: '关于', icon: <Info className="w-4 h-4" /> },
@@ -977,6 +722,12 @@ export function SettingsView({
                   {item.icon}
                 </span>
                 <span>{item.label}</span>
+                {item.id === 'roaming' && bgFmStatus === 'roaming' && (
+                  <span
+                    aria-label="后台漫游运行中"
+                    className="ml-auto w-[5px] h-[5px] rounded-full bg-[var(--am-accent)] opacity-80 shrink-0"
+                  />
+                )}
               </button>
             )
           })}
@@ -1756,6 +1507,19 @@ export function SettingsView({
                     />
                   }
                 />
+                {Boolean(window.electronAPI?.unblockResolve) && (
+                  <SettingRow
+                    title="灰歌 / 试听自动解封"
+                    description="官方无版权或仅试听时尝试波点音源"
+                    control={
+                      <Switch
+                        checked={unblockEnabled}
+                        label="灰歌与试听自动解封"
+                        onToggle={() => setUnblockEnabled(!unblockEnabled)}
+                      />
+                    }
+                  />
+                )}
                 {hasWasapiBridge && (
                   <SettingRow
                     title="输出模式"
@@ -1898,6 +1662,23 @@ export function SettingsView({
             </div>
           )}
 
+          {section === 'roaming' && (
+            <BackgroundFmSettings
+              isLoggedIn={isLoggedIn}
+              closeToTray={hasDesktopBridge ? desktopConfig?.closeToTray : undefined}
+              onOpenLogin={onOpenLogin}
+              onEnableCloseToTray={
+                hasDesktopBridge
+                  ? () =>
+                      void applyDesktopPatch(
+                        { closeToTray: true },
+                        '已开启关闭窗口时最小化到托盘',
+                      )
+                  : undefined
+              }
+            />
+          )}
+
           {section === 'downloads' && (
             <div className="space-y-6">
               <SettingGroup label="下载">
@@ -1972,6 +1753,10 @@ export function SettingsView({
                       onToggle={onToggleAutoCheckin}
                     />
                   }
+                />
+                <BackgroundFmGeneralRow
+                  isLoggedIn={isLoggedIn}
+                  onOpenDetails={() => setSection('roaming')}
                 />
                 {hasDesktopBridge && desktopConfig && (
                   <SettingRow
@@ -2228,11 +2013,7 @@ export function SettingsView({
                         {updateInfo?.hasUpdate && updateInfo.releaseUrl && (
                           <button
                             type="button"
-                            onClick={() => {
-                              if (window.electronAPI?.openExternal) {
-                                void window.electronAPI.openExternal(updateInfo.releaseUrl!)
-                              }
-                            }}
+                            onClick={() => openExternalUrl(updateInfo.releaseUrl!)}
                             className="h-8 px-3 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-medium text-[var(--am-text-secondary)] inline-flex items-center gap-1.5 am-press cursor-pointer"
                           >
                             <ExternalLink className="w-3.5 h-3.5" />

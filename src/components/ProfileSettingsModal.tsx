@@ -4,12 +4,18 @@ import {
   getAccountBindings,
   getUserDetail,
   updateUserProfile,
+  checkNicknameAvailable,
+  getRegionCodes,
+  uploadUserAvatar,
   type AccountBindingItem,
+  type RegionTable,
   type UserDetailInfo,
   type UserProfile,
 } from '../api/netease'
+import { cropImageToSquareDataUrl } from '../core/imageCrop'
 import { showToastMessage } from '../store/toastStore'
 import { useAnimatedPresence } from '../hooks/useAnimatedPresence'
+import { openExternalUrl } from '../tauriBridge'
 import { SegmentedTabs } from './SegmentedTabs'
 import { SmoothHeight } from './SmoothHeight'
 
@@ -40,14 +46,6 @@ function dateInputToTimestamp(value: string, fallback: number): number {
   return Number.isNaN(d.getTime()) ? -1 : d.getTime()
 }
 
-function openExternalUrl(url: string) {
-  if (window.electronAPI?.openExternal) {
-    void window.electronAPI.openExternal(url)
-  } else {
-    window.open(url, '_blank', 'noopener,noreferrer')
-  }
-}
-
 function ProfileSettingsForm({
   user,
   userDetail,
@@ -72,6 +70,10 @@ function ProfileSettingsForm({
   const [saving, setSaving] = useState(false)
   const [bindings, setBindings] = useState<AccountBindingItem[] | null>(null)
   const [bindingsError, setBindingsError] = useState('')
+  const [regions, setRegions] = useState<RegionTable>({ version: '', provinces: [] })
+  const [nicknameHint, setNicknameHint] = useState('')
+  const [uploadingAvatar, setUploadingAvatar] = useState(false)
+  const [avatarPreview, setAvatarPreview] = useState(initialProfile.avatarUrl ?? '')
 
   useEffect(() => {
     let active = true
@@ -105,6 +107,12 @@ function ProfileSettingsForm({
         if (!active) return
         setBindingsError(err instanceof Error ? err.message : '加载绑定信息失败')
       })
+
+    void getRegionCodes()
+      .then((table) => {
+        if (active) setRegions(table)
+      })
+      .catch(() => {})
 
     return () => {
       active = false
@@ -145,18 +153,93 @@ function ProfileSettingsForm({
     }
   }
 
+  const handleCheckNickname = async () => {
+    const trimmed = nickname.trim()
+    if (!trimmed) return
+    if (trimmed === user.nickname) {
+      setNicknameHint('当前正在使用该昵称')
+      return
+    }
+    try {
+      const res = await checkNicknameAvailable(trimmed)
+      setNicknameHint(
+        res.duplicated
+          ? res.candidates.length > 0
+            ? `昵称已被占用，可参考：${res.candidates.slice(0, 3).join(' / ')}`
+            : '昵称已被占用'
+          : '昵称可用',
+      )
+    } catch {
+      setNicknameHint('查重失败，请稍后重试')
+    }
+  }
+
+  const handleAvatarFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file || uploadingAvatar) return
+    setUploadingAvatar(true)
+    try {
+      const { dataUrl, ext, size } = await cropImageToSquareDataUrl(file, 180, 512)
+      const nextUrl = await uploadUserAvatar(dataUrl, ext, size, 0, 0)
+      if (nextUrl) setAvatarPreview(nextUrl)
+      showToastMessage('头像已更新')
+    } catch (err) {
+      showToastMessage(err instanceof Error ? err.message : '上传头像失败')
+    } finally {
+      setUploadingAvatar(false)
+    }
+  }
+
+  const selectedProvince = regions.provinces.find((p) => p.id === baseRegion.province)
+  const cities = selectedProvince?.cities ?? []
+
   return (
     <form onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-4 text-left">
+      <div className="flex items-center gap-3">
+        <div className="w-12 h-12 rounded-full overflow-hidden bg-[var(--am-bg-surface)] ring-1 ring-[var(--am-border)] shrink-0">
+          {avatarPreview && (
+            <img src={avatarPreview} alt={user.nickname} className="w-full h-full object-cover" />
+          )}
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="text-[12px] font-medium text-[var(--am-text-primary)] truncate">
+            {user.nickname}
+          </div>
+          {window.electronAPI?.uploadImageNos && (
+            <label className="inline-flex items-center gap-1 text-[11px] text-[var(--am-accent)] hover:underline cursor-pointer mt-0.5">
+              <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => void handleAvatarFile(e)} />
+              <span>{uploadingAvatar ? '上传中…' : '更换头像（自动居中裁剪）'}</span>
+            </label>
+          )}
+        </div>
+      </div>
+
       <div className="space-y-1">
-        <label className="text-xs text-[var(--am-text-muted)]">昵称</label>
+        <div className="flex items-center justify-between gap-2">
+          <label className="text-xs text-[var(--am-text-muted)]">昵称</label>
+          <button
+            type="button"
+            onClick={() => void handleCheckNickname()}
+            className="text-[11px] text-[var(--am-accent)] hover:underline cursor-pointer"
+          >
+            检测重名
+          </button>
+        </div>
         <input
           type="text"
           maxLength={30}
           value={nickname}
-          onChange={(e) => setNickname(e.target.value)}
+          onChange={(e) => {
+            setNickname(e.target.value)
+            setNicknameHint('')
+          }}
           placeholder="请输入昵称"
           className="w-full h-9 bg-[var(--am-bg-main)] border border-[var(--am-border)] rounded-lg px-3 text-xs text-[var(--am-text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--am-accent)]"
         />
+        {nicknameHint && (
+          <p className="text-[11px] text-[var(--am-text-muted)]">{nicknameHint}</p>
+        )}
       </div>
 
       <div className="space-y-1">
@@ -201,6 +284,41 @@ function ProfileSettingsForm({
           />
         </div>
       </div>
+
+      {regions.provinces.length > 0 && (
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-1">
+            <label className="text-xs text-[var(--am-text-muted)] block">省份 / 地区</label>
+            <select
+              value={baseRegion.province}
+              onChange={(e) => {
+                const nextProv = Number(e.target.value)
+                const firstCity = regions.provinces.find((p) => p.id === nextProv)?.cities[0]?.id ?? 0
+                setBaseRegion((prev) => ({ ...prev, province: nextProv, city: firstCity }))
+              }}
+              className="w-full h-8 bg-[var(--am-bg-main)] border border-[var(--am-border)] rounded-lg px-2.5 text-xs text-[var(--am-text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--am-accent)]"
+            >
+              <option value={0}>未选择</option>
+              {regions.provinces.map((p) => (
+                <option key={p.id} value={p.id}>{p.name}</option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs text-[var(--am-text-muted)] block">城市</label>
+            <select
+              value={baseRegion.city}
+              onChange={(e) => setBaseRegion((prev) => ({ ...prev, city: Number(e.target.value) }))}
+              className="w-full h-8 bg-[var(--am-bg-main)] border border-[var(--am-border)] rounded-lg px-2.5 text-xs text-[var(--am-text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--am-accent)]"
+            >
+              <option value={0}>未选择</option>
+              {cities.map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+      )}
 
       <div className="pt-2 border-t border-[var(--am-border-subtle)] space-y-2">
         <div className="flex items-center justify-between gap-2">

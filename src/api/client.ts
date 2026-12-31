@@ -2,6 +2,12 @@ import { encryptedRequest } from './encrypt'
 
 const BASE_PREFIX = '/api/netease'
 
+export function asRecord(val: unknown): Record<string, unknown> | null {
+  return val && typeof val === 'object' && !Array.isArray(val)
+    ? (val as Record<string, unknown>)
+    : null
+}
+
 export async function weapiPost<T = unknown>(
   path: string,
   params: Record<string, unknown> = {},
@@ -53,6 +59,77 @@ export async function weapiPost<T = unknown>(
   return res.json() as Promise<T>
 }
 
+export async function clientApiPost<T = unknown>(
+  apiPath: string,
+  params: Record<string, unknown> = {},
+  options?: { useWatchman?: boolean; preferXeapi?: boolean },
+): Promise<T> {
+  const normalized = apiPath.startsWith('/api/')
+    ? apiPath
+    : apiPath.startsWith('/weapi/')
+      ? `/api/${apiPath.slice(7)}`
+      : apiPath.startsWith('/eapi/')
+        ? `/api/${apiPath.slice(6)}`
+        : `/api/${apiPath.replace(/^\/+/, '')}`
+  const sub = normalized.slice(5)
+  if (options?.preferXeapi !== false && window.electronAPI?.neteaseXeapiPost) {
+    try {
+      return (await window.electronAPI.neteaseXeapiPost(
+        `/xeapi/${sub}`,
+        params,
+        options?.useWatchman,
+      )) as T
+    } catch {
+    }
+  }
+  if (window.electronAPI?.neteaseEapiPost) {
+    try {
+      return (await window.electronAPI.neteaseEapiPost(
+        'interface.music.163.com',
+        `/eapi/${sub}`,
+        params,
+        { os: 'pc', useWatchman: options?.useWatchman },
+      )) as T
+    } catch {
+    }
+  }
+  return weapiPost<T>(`/weapi/${sub}`, params, { os: 'pc' })
+}
+
+export async function uploadNosImage(
+  filenamePrefix: string,
+  dataUrl: string,
+  ext: 'jpg' | 'png',
+): Promise<string> {
+  if (!window.electronAPI?.uploadImageNos) {
+    throw new Error('图片上传仅支持桌面端')
+  }
+  const mime = ext === 'png' ? 'image/png' : 'image/jpeg'
+  const alloc = await clientApiPost<{
+    code?: number
+    result?: { objectKey?: string; token?: string; docId?: string }
+  }>('/api/nos/token/alloc', {
+    bucket: 'yyimgs',
+    ext,
+    filename: `${filenamePrefix}.${ext}`,
+    local: false,
+    nos_product: 0,
+    return_body: '{"code":200,"size":"$(ObjectSize)"}',
+    type: 'image',
+  })
+  const nos = alloc?.result
+  if (!nos?.objectKey || !nos?.token || !nos?.docId) {
+    throw new Error('获取图片上传凭证失败')
+  }
+  await window.electronAPI.uploadImageNos({
+    objectKey: nos.objectKey,
+    nosToken: nos.token,
+    mime,
+    dataBase64: dataUrl,
+  })
+  return nos.docId
+}
+
 export async function sendPlaybackWeblog(logEntry: Record<string, unknown>): Promise<boolean> {
   const payload = { logs: JSON.stringify([logEntry]) }
   if (window.electronAPI?.neteaseEapiPost) {
@@ -66,6 +143,7 @@ export async function sendPlaybackWeblog(logEntry: Record<string, unknown>): Pro
           host,
           '/eapi/feedback/weblog',
           payload,
+          { os: 'osx', appver: '3.1.10.5100', osver: '15.5' },
         )) as { code?: number }
         if (res?.code === 200) return true
       } catch {

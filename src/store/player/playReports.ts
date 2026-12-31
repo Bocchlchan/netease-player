@@ -1,7 +1,5 @@
 import { reportPlayStart, scrobblePlayRecord, type Song } from '../../api/netease'
 
-// Count only time when the active deck actually advances. Account for speed changes,
-// stalls and seeks without treating the playhead position as elapsed listening time.
 export function createPlayReports(start = reportPlayStart, end = scrobblePlayRecord) {
   let id = 0
   let source = ''

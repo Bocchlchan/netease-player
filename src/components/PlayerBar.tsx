@@ -33,6 +33,7 @@ import { useListenTogetherStore } from '../store/listenTogetherStore'
 import { usePlayerStore } from '../store/playerStore'
 import { showToastMessage } from '../store/toastStore'
 import { MarqueeText } from './MarqueeText'
+import { MiniPlayer } from './MiniPlayer'
 import { SearchBox } from './SearchBox'
 import { SmoothImage } from './SmoothImage'
 import { TrackSpectrogram } from './TrackSpectrogram'
@@ -141,6 +142,9 @@ interface TopPlayerBarProps {
   onOpenPlaylist?: (playlistId: number) => void
   onPlaySong?: (song: Song) => void
   onOpenMemory?: () => void
+  onOpenRecognize?: () => void
+  miniMode?: boolean
+  onToggleMiniMode?: () => void
   isLiked?: boolean
   onToggleLike?: () => void
 }
@@ -164,6 +168,9 @@ export function PlayerBar({
   onOpenPlaylist,
   onPlaySong,
   onOpenMemory,
+  onOpenRecognize,
+  miniMode = false,
+  onToggleMiniMode,
   isLiked = false,
   onToggleLike,
 }: TopPlayerBarProps) {
@@ -281,16 +288,7 @@ export function PlayerBar({
   const audioMetaLine = formatAudioInfo(audioInfo, true)
 
   return (
-    <header className="am-player-bar grid items-center shrink-0 z-40 app-drag relative transition-colors duration-300 select-none">
-      <div
-        aria-hidden
-        className="absolute inset-0 bg-[var(--am-bg-topbar)] border-b border-[var(--am-border-subtle)] pointer-events-none transition-colors duration-300"
-        style={{
-          backgroundImage:
-            'linear-gradient(90deg, rgba(var(--am-ambient-rgb), var(--am-ambient-opacity)) 0%, var(--am-header-end) 50%)',
-        }}
-      />
-
+    <>
       <audio
         ref={deck0Ref}
         onTimeUpdate={(e) => handleDeckTimeUpdate(0, e.currentTarget)}
@@ -310,6 +308,18 @@ export function PlayerBar({
         onEnded={() => handleDeckEnded(1)}
         onError={(e) => handleDeckError(1, e.currentTarget)}
         onStalled={(e) => handleDeckStalled(1, e.currentTarget)}
+      />
+      {miniMode && onToggleMiniMode ? (
+        <MiniPlayer isLiked={isLiked} onToggleLike={onToggleLike} onExit={onToggleMiniMode} />
+      ) : (
+    <header className="am-player-bar grid items-center shrink-0 z-40 app-drag relative transition-colors duration-300 select-none">
+      <div
+        aria-hidden
+        className="absolute inset-0 bg-[var(--am-bg-topbar)] border-b border-[var(--am-border-subtle)] pointer-events-none transition-colors duration-300"
+        style={{
+          backgroundImage:
+            'linear-gradient(90deg, rgba(var(--am-ambient-rgb), var(--am-ambient-opacity)) 0%, var(--am-header-end) 50%)',
+        }}
       />
 
       <div className="am-player-controls relative z-20 justify-self-start flex items-center gap-2.5">
@@ -792,11 +802,21 @@ export function PlayerBar({
             onOpenArtist={onOpenArtist}
             onOpenAlbum={onOpenAlbum}
             onOpenPlaylist={onOpenPlaylist}
+            onOpenRecognize={onOpenRecognize}
           />
         </div>
 
         {window.electronAPI && (
           <div className="am-window-controls flex items-center gap-0.5 pl-1.5 border-l border-[var(--am-border)] shrink-0 app-no-drag">
+            {onToggleMiniMode && window.electronAPI.setMiniMode && (
+              <button
+                onClick={onToggleMiniMode}
+                title="迷你播放器"
+                className="w-7 h-7 rounded-md inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-accent)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer transition focus:outline-none"
+              >
+                <Minimize2 className="w-3.5 h-3.5" />
+              </button>
+            )}
             <button
               onClick={() => void window.electronAPI?.windowMinimize()}
               title="最小化"
@@ -826,5 +846,7 @@ export function PlayerBar({
         )}
       </div>
     </header>
+      )}
+    </>
   )
 }

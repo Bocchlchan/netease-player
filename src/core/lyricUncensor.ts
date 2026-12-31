@@ -214,7 +214,6 @@ function buildMaskRegex(
       const maxLen = Math.max(12, part.length + 10)
       pattern += `[A-Za-z0-9\\u4e00-\\u9fff'’-]{1,${maxLen}}?`
     } else {
-      // Allow apostrophe after a mask run (e.g. f*****') to match fuckin', fuckin, or fucking.
       const prevWasMask = i > 0 && MASK_PART_RE.test(parts[i - 1])
       const nextIsMask = i + 1 < parts.length && MASK_PART_RE.test(parts[i + 1])
       const encodeSpaces = (raw: string) => {
@@ -483,8 +482,6 @@ function remapWordsToReplacement(
     if (!spanValues || spanValues.length !== spans.length) return null
   }
 
-  // Record character offsets for every word entry so multi-chunk masks (e.g. F, *, *, *, *, *, ')
-  // collapse cleanly into a single word entry preserving the original start/end timing.
   const ranges: Array<{ start: number; end: number }> = []
   let cursor = 0
   for (const w of words) {
@@ -539,7 +536,6 @@ function remapWordsToReplacement(
     for (let k = firstIdx; k <= lastIdx; k++) {
       endSec = Math.max(endSec, words[k].start + words[k].duration)
     }
-    // If another masked span starts inside the same last word entry, only consume up to span.end.
     const nextSpanStart = spans[sIdx + 1]?.start ?? Infinity
     if (nextSpanStart < lastRange.end) {
       nextWords.push({

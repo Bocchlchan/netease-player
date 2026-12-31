@@ -138,11 +138,6 @@ const LAB_PIPES: readonly { id: LabPipe; code: string; name: string; kind: 'cos'
 
 export const LAB_GROUPS: readonly string[] = LAB_WARPS.map((w) => w.group)
 
-// ZERO (warp, pattern) duplicates!
-// 24 warps * 24 patterns = 576 distinct geometric coordinate/pattern engines.
-// Skip 7 evenly spaced shifted-diagonal entries (wi + 1 === pi && wi % 3 === 0, wi <= 18) -> EXACTLY 569 unique pairs.
-// Combined with 31 hand-crafted flagship engines -> EXACTLY 600 structurally distinct engines.
-// Each pair gets ONE balanced rendering pipeline (never duplicated just to swap colors!).
 export const LAB_ENGINE_SPECS: readonly LabEngineSpec[] = (() => {
   const out: LabEngineSpec[] = []
   let seq = 0
@@ -151,7 +146,6 @@ export const LAB_ENGINE_SPECS: readonly LabEngineSpec[] = (() => {
     for (let pi = 0; pi < LAB_PATTERNS.length; pi++) {
       if (wi + 1 === pi && wi % 3 === 0 && wi <= 18) continue
       const pattern = LAB_PATTERNS[pi]
-      // Guaranteed uniform across all 8 pipelines, zero diagonal clumping, pol_int keeps pipe 0 (cos).
       const li = seq % LAB_PIPES.length
       seq++
       const pipe = LAB_PIPES[li]

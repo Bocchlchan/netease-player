@@ -1,11 +1,55 @@
 import {
-  getSongCover, getSongUrl, getLyric, getSongAvailableQualities, getSongsByIds, QUALITY_OPTIONS,
+  getSongArtists, getSongCover, getSongDurationMs, getSongUrl, getLyric,
+  getSongAvailableQualities, getSongsByIds, QUALITY_OPTIONS,
   type AudioQualityLevel, type Song,
 } from '../../api/netease'
 import { parseLrcWithTranslation } from '../../core/lyricParser'
 import type { PreparedSongPayload } from './types'
 
-export function mergeSongMetadata(base: Song, full: Song): Song {
+let unblockEnabled = true
+
+export function setUnblockEnabled(enabled: boolean): void {
+  unblockEnabled = enabled
+}
+
+export async function resolveSongUrlWithUnblock(song: Song, quality: AudioQualityLevel) {
+  const official = await getSongUrl(song.id, quality)
+  if ((official.url && !official.isPreview) || !unblockEnabled || song.id <= 0) {
+    return official
+  }
+  const unblock = typeof window !== 'undefined' ? window.electronAPI?.unblockResolve : undefined
+  if (!unblock) return official
+  try {
+    const artistText = getSongArtists(song)
+    const artists =
+      artistText && artistText !== '未知歌手'
+        ? artistText.split(/\s*\/\s*/).map((s) => s.trim()).filter(Boolean)
+        : []
+    const found = await unblock({
+      id: song.id,
+      name: song.name,
+      artists,
+      durationMs: getSongDurationMs(song),
+      level: quality,
+    })
+    if (found?.url) {
+      return {
+        url: found.url,
+        level: found.level,
+        br: found.br,
+        type: found.type,
+        size: 0,
+        sr: 0,
+        isPreview: false,
+        source: found.source,
+      }
+    }
+  } catch {
+  }
+  return official
+}
+
+function mergeSongMetadata(base: Song, full: Song): Song {
   const baseAl = base.al ?? base.album
   const fullAl = full.al ?? full.album
   const mergedAl = fullAl
@@ -52,14 +96,23 @@ export async function resolveSongPayload(
   song: Song,
   quality: AudioQualityLevel,
 ): Promise<Omit<PreparedSongPayload, 'url'> & { url: string | null }> {
-  const stream = getSongUrl(song.id, quality)
+  const stream = resolveSongUrlWithUnblock(song, quality)
   const lyricData = getLyric(song.id).then((data) => ({
     lyrics: parseLrcWithTranslation(data.lrc, data.tlyric, data.romalrc, data.yrc),
     pureMusic: Boolean(data.pureMusic),
   })).catch(() => ({ lyrics: [], pureMusic: false }))
   const qualities = getSongAvailableQualities(song.id).catch(() => [] as AudioQualityLevel[])
-  const { url, level, br, type, size, sr, isPreview } = await stream
-  return { song, url, level, br, type, size, sr, isPreview, lyricData, qualities }
+  const { url, level, br, type, size, sr, isPreview, source } = (await stream) as {
+    url: string | null
+    level: string
+    br: number
+    type: string
+    size: number
+    sr: number
+    isPreview: boolean
+    source?: string
+  }
+  return { song, url, level, br, type, size, sr, isPreview, source, lyricData, qualities }
 }
 
 export function availableLevels(available: AudioQualityLevel[], level: string | null) {
@@ -67,11 +120,11 @@ export function availableLevels(available: AudioQualityLevel[], level: string | 
   return actual && !available.includes(actual) ? [...available, actual] : available
 }
 
-export function streamState({ url, level, br, type, size, sr, isPreview }: PreparedSongPayload) {
+export function streamState({ url, level, br, type, size, sr, isPreview, source }: PreparedSongPayload) {
   return {
     audioUrl: url,
     actualLevel: level,
-    audioInfo: { br, type, size, sr, isPreview },
+    audioInfo: { br, type, size, sr, isPreview, ...(source ? { source } : {}) },
     isLoadingUrl: false,
   }
 }

@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { ViewMode } from '../types/view'
 
-// Fetch first. Only the current navigation may apply its result to the view.
 type Load = () => Promise<void | (() => void)>
 type Entry = { view: ViewMode; key?: string | number; load?: Load }
 export type ViewLoader = (view: ViewMode, load: Load, key?: Entry['key']) => Promise<void>
@@ -61,8 +60,6 @@ export function createNavigation(initialView: ViewMode, publish: (state: Navigat
   }
 
   const runLoader: ViewLoader = (view, load, key) => {
-    // Resource pages share a single detail slot. Restore by ID on back/forward.
-    // One-off actions such as starting FM must never run again on history traversal.
     push(key === undefined ? { view } : { view, key, load })
     return activate(load)
   }

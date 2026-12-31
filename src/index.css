@@ -140,7 +140,6 @@
 }
 
 @layer base {
-  /* Integer line boxes keep CJK glyphs vertically centred (also overrides Tailwind's button { font: inherit } reset). */
   *,
   *::before,
   *::after,
@@ -445,7 +444,6 @@
   --am-bg-popover: rgba(20, 30, 26, 0.74);
 }
 
-/* Keep the standard declaration last so CSS minification preserves it for WebView2. */
 :root[data-overlay-blur="on"] :is(
   .am-popover-enter,
   .am-popover-exit,
@@ -477,7 +475,6 @@
   backdrop-filter: blur(8px);
 }
 
-/* Avoid a redundant second GPU blur pass when the backdrop is already blurred. */
 :root[data-overlay-blur="on"] :is(.am-modal-backdrop, .am-modal-backdrop-exit) > :is(
   .am-modal-card,
   .am-modal-card-exit,
@@ -542,7 +539,6 @@
   overflow-wrap: anywhere;
 }
 
-/* Keep the browser's word boundaries when timing tags split a word. */
 .am-karaoke-word {
   display: inline;
   color: transparent;
@@ -828,7 +824,6 @@
   box-shadow: 0 1px 5px rgba(0, 0, 0, 0.34);
 }
 
-/* Christmas Night theme craft details */
 :root[data-theme="christmas"] .am-shimmer {
   background: linear-gradient(
     90deg,
@@ -993,5 +988,61 @@
   .am-spectrogram[open][data-closing="true"],
   .am-spectrogram[open][data-closing="true"]::backdrop {
     animation-duration: 1ms;
+  }
+}
+
+.am-roam-progress {
+  appearance: none;
+  border: 0 solid;
+  overflow: clip;
+  container-type: inline-size;
+  --progress-bar-radius: 9999px;
+  --progress-bar-indeterminate-size: 30%;
+  --progress-bar-indeterminate-duration: 1.5s;
+  border-radius: var(--progress-bar-radius);
+  background: var(--am-border);
+}
+
+.am-roam-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+.am-roam-progress::-webkit-progress-value {
+  background: var(--am-text-secondary);
+  background: color-mix(in srgb, var(--am-text-primary) 76%, transparent);
+  border-radius: var(--progress-bar-radius);
+  transition: inline-size 0.35s ease-out;
+  animation: var(--progress-bar-animation, revert-rule);
+}
+
+.am-roam-progress::-moz-progress-bar {
+  background: var(--am-text-secondary);
+  background: color-mix(in srgb, var(--am-text-primary) 76%, transparent);
+  border-radius: var(--progress-bar-radius);
+  transition: inline-size 0.35s ease-out;
+  animation: var(--progress-bar-animation, revert-rule);
+}
+
+.am-roam-progress:indeterminate {
+  --progress-bar-animation: am-roam-progress-indeterminate var(--progress-bar-indeterminate-duration) infinite linear;
+}
+
+@keyframes am-roam-progress-indeterminate {
+  from,
+  to {
+    inline-size: var(--progress-bar-indeterminate-size);
+    margin-right: auto;
+  }
+  from {
+    translate: -100%;
+  }
+  to {
+    translate: 100cqi;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .am-roam-progress {
+    --progress-bar-indeterminate-duration: 8s;
   }
 }

@@ -13,6 +13,7 @@ import {
   logoutAccount,
   markSignedInToday,
   markVinylSignedInToday,
+  refreshLoginToken,
   removeFollowerUser,
   saveCurrentAccount,
   switchSavedAccount,
@@ -49,6 +50,7 @@ export function useAccount(view: ViewMode, runLoader: ViewLoader) {
   const [recordSongs, setRecordSongs] = useState<Song[]>([])
   const [showLogin, setShowLogin] = useState(false)
   const [showProfileSettings, setShowProfileSettings] = useState(false)
+  const [showVipModal, setShowVipModal] = useState(false)
   const [showLevelModal, setShowLevelModal] = useState(false)
   const [showVinylCard, setShowVinylCard] = useState(false)
   const [profileTabTarget, setProfileTabTarget] = useState<{ tab: ProfileSubTab; nonce: number }>({
@@ -58,6 +60,8 @@ export function useAccount(view: ViewMode, runLoader: ViewLoader) {
   const openLogin = useCallback(() => setShowLogin(true), [])
   const openProfileSettings = useCallback(() => setShowProfileSettings(true), [])
   const closeProfileSettings = useCallback(() => setShowProfileSettings(false), [])
+  const openVipModal = useCallback(() => setShowVipModal(true), [])
+  const closeVipModal = useCallback(() => setShowVipModal(false), [])
   const openLevelModal = useCallback(() => setShowLevelModal(true), [])
   const closeLevelModal = useCallback(() => setShowLevelModal(false), [])
   const openVinylCard = useCallback(() => setShowVinylCard(true), [])
@@ -75,6 +79,7 @@ export function useAccount(view: ViewMode, runLoader: ViewLoader) {
     setUserDetail(null)
     setOtherUserProfile(null)
     setShowProfileSettings(false)
+    setShowVipModal(false)
     setShowLevelModal(false)
     setShowVinylCard(false)
     setFollows([])
@@ -122,6 +127,15 @@ export function useAccount(view: ViewMode, runLoader: ViewLoader) {
       replaceLikes(likes)
       applyCloudRecent(recent)
       void saveCurrentAccount(profile)
+      try {
+        const refreshKey = `ctunes_token_refresh_${profile.userId}`
+        const last = Number(localStorage.getItem(refreshKey) || '0')
+        if (!Number.isFinite(last) || Date.now() - last > 86_400_000) {
+          localStorage.setItem(refreshKey, String(Date.now()))
+          void refreshLoginToken()
+        }
+      } catch {
+      }
       return profile
     } catch {
       if (session.current === request) {
@@ -471,7 +485,7 @@ export function useAccount(view: ViewMode, runLoader: ViewLoader) {
   return {
     user, userDetail, userPlaylists, playlistLoadFailed, refreshPlaylists, showLogin, openLogin,
     closeLogin: () => setShowLogin(false), showProfileSettings, openProfileSettings,
-    closeProfileSettings, showLevelModal, openLevelModal, closeLevelModal,
+    closeProfileSettings, showVipModal, openVipModal, closeVipModal, showLevelModal, openLevelModal, closeLevelModal,
     showVinylCard, openVinylCard, closeVinylCard,
     applyProfileUpdate, profileTabTarget,
     loadUserSession, logout, switchAccount,

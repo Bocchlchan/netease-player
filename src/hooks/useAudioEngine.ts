@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { getSongFeatures } from '../api/catalog'
 import { getAudioFxRate } from '../core/audioFx'
+import { planSmartAutoMix, type SmartMixPlan } from '../core/smartAutomix'
 import {
   attachDualAudioMixer,
   cancelMixAutomation,
@@ -38,6 +40,7 @@ interface PreparedSlot {
   forEpoch: number
   candidateId?: number
   payload: PreparedSongPayload | null
+  plan?: SmartMixPlan
   status: 'idle' | 'loading' | 'ready' | 'failed'
 }
 
@@ -411,7 +414,6 @@ export function useAudioEngine() {
       return
     }
     if (hifiEngineKeyRef.current !== 'webview') {
-      // The restore reads currentTime after the native device has been released.
       clearSeekTarget()
       return
     }
@@ -460,7 +462,6 @@ export function useAudioEngine() {
         loadedEpochRef.current = trackEpoch
         clearStallTimer()
         abortCrossfade()
-        // Pause the WebView but retain the same track's buffered media and signed URL.
         if (audioUrl && loadedDeckUrlRef.current[activeIdx] === audioUrl) activeEl?.pause()
         else setDeckSource(activeIdx, null)
       }
@@ -499,7 +500,6 @@ export function useAudioEngine() {
       }
       if (!engineChanged) return load()
 
-      // A second switch or a track change supersedes this pending hand-off.
       hifiEngineKeyRef.current = 'restoring'
       let cancelled = false
       void hifi.whenStopped().then(() => {
@@ -617,9 +617,15 @@ export function useAudioEngine() {
 
       ensureMixerReady()
       void resumeAudioContext()
-      const mixDurationSec = Math.min(8.2, Math.max(2.0, remainingSec - 0.15))
+      const plan = preparedRef.current.plan
+      const plannedDur = plan ? plan.durationSec : remainingSec - 0.15
+      const mixDurationSec = Math.min(8.2, Math.max(1.2, Math.min(plannedDur, remainingSec - 0.15)))
 
-      incomingEl.currentTime = 0
+      const incomingStart =
+        plan && plan.incomingStartSec > 0 && Number.isFinite(incomingEl.duration) && incomingEl.duration > plan.incomingStartSec + 4
+          ? plan.incomingStartSec
+          : 0
+      incomingEl.currentTime = incomingStart
       applyDeckMix(incomingDeck, 0, 200)
 
       const session: MixSession = {
@@ -802,7 +808,12 @@ export function useAudioEngine() {
       if (nextCandidate) {
         const slot: PreparedSlot = { forEpoch: epochAtCall, candidateId: nextCandidate.id, payload: null, status: 'loading' }
         preparedRef.current = slot
-        void prepareSongPayload(nextCandidate).then((payload) => {
+        const curSongId = usePlayerStore.getState().currentSong?.id ?? 0
+        const featuresPromise =
+          curSongId > 0 && nextCandidate.id > 0
+            ? getSongFeatures([curSongId, nextCandidate.id]).catch(() => [])
+            : Promise.resolve([])
+        void Promise.all([prepareSongPayload(nextCandidate), featuresPromise]).then(([payload, features]) => {
           if (
             loadedEpochRef.current !== epochAtCall ||
             preparedRef.current !== slot ||
@@ -815,18 +826,22 @@ export function useAudioEngine() {
             preparedRef.current = { forEpoch: epochAtCall, payload: null, status: 'failed' }
             return
           }
+          const fromFeat = features.find((f) => f.songId === curSongId)
+          const toFeat = features.find((f) => f.songId === nextCandidate.id)
+          const plan = fromFeat && toFeat ? planSmartAutoMix(fromFeat, toFeat) : undefined
           const idleIdx: 0 | 1 = deckIdx === 0 ? 1 : 0
           setDeckSource(idleIdx, payload.url)
           applyDeckMix(idleIdx, 0, 200)
-          preparedRef.current = { ...slot, payload, status: 'ready' }
+          preparedRef.current = { ...slot, payload, plan, status: 'ready' }
         })
       } else {
         preparedRef.current = { forEpoch: epochAtCall, payload: null, status: 'failed' }
       }
     }
 
+    const triggerSec = preparedRef.current.plan?.triggerBeforeEndSec ?? 7.5
     if (
-      remaining <= 10.5 &&
+      remaining <= Math.max(10.5, triggerSec + 2.5) &&
       remaining > 0.4 &&
       preparedRef.current.forEpoch === epochAtCall &&
       preparedRef.current.status === 'ready' &&
@@ -836,7 +851,7 @@ export function useAudioEngine() {
       const idleEl = getDeck(idleIdx)
       if (!idleEl || idleEl.readyState < 2) return
 
-      if (remaining <= 7.5) {
+      if (remaining <= triggerSec) {
         lowEnergySinceRef.current = 0
         void startMixTransition(preparedRef.current.payload, remaining)
       } else {

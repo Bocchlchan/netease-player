@@ -223,7 +223,6 @@ export function parsePrivateMessage(raw: string): ParsedPrivateMessage {
         const inner = JSON.parse(eventObj.json) as { msg?: string }
         eventText = cleanText(inner.msg)
       } catch {
-        // ignore nested parse errors
       }
     }
     const nickname = eventObj.user?.nickname
@@ -304,7 +303,6 @@ function saveInboxReadState(userId: number, state: InboxReadState): void {
   try {
     localStorage.setItem(getReadStorageKey(userId), JSON.stringify(state))
   } catch {
-    // ignore storage errors
   }
 }
 

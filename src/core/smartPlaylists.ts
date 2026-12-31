@@ -116,7 +116,6 @@ export function loadSmartPlaylists(userId: number): SmartPlaylist[] {
         && typeof list.name === 'string' && list.name.trim() && validFilters(list))
     }
   } catch {
-    // Invalid or unavailable local storage should not block access to the library.
   }
   return defaults
 }

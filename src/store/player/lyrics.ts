@@ -98,7 +98,6 @@ export function createLyricSession(set: PlayerSet, get: PlayerGet) {
   }
 
   async function onTrackReady(hasEmbeddedLyrics = false) {
-    // Embedded lyrics belong to the track, even when automatic lookup is off.
     if (hasEmbeddedLyrics && activeLocalFilePath && window.electronAPI?.readLocalLyrics) {
       const expectedSeq = lyricSessionSeq
       set({ isScrapingLyric: true })
@@ -137,7 +136,6 @@ export function createLyricSession(set: PlayerSet, get: PlayerGet) {
       const expectedSongId = targetSong.id
       const filePath = targetSong.id < 0 ? activeLocalFilePath : null
 
-      // Keep line-by-line lyrics visible while silently searching for a word-synced upgrade.
       const silentUpgrade = preferWordSync && !force && st.lyrics.length > 0
       set(silentUpgrade ? { isScrapingLyric: true } : { isScrapingLyric: true, isTranslatingLyric: false })
       try {
@@ -354,7 +352,6 @@ export function createLyricSession(set: PlayerSet, get: PlayerGet) {
         if (totalRestored > 0) {
           const current = get().lyrics
           if (!rawLyricsSnapshot) rawLyricsSnapshot = current
-          // Only replace fields this request restored. Translation can finish in parallel.
           set({ lyrics: current.map((line, i) => {
             const before = baseLyrics[i]
             const after = merged[i]

@@ -39,7 +39,6 @@ export function useSongLikes(userId: number | undefined, openLogin: () => void) 
     if (entry.sending || pending.current.get(song.id) !== entry) return
     entry.sending = true
     try {
-      // Clicks during a request update the desired value, never start a parallel write.
       while (entry.desired !== entry.confirmed) {
         const desired = entry.desired
         await toggleLikeSong(song.id, desired, uid)

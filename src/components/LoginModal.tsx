@@ -5,6 +5,7 @@ import {
   checkLoginQr,
   getAccountInfo,
   getLoginQrKey,
+  importOfficialClientSession,
   loginWithCookie,
   loginWithPhoneCaptcha,
   sendPhoneCaptcha,
@@ -175,6 +176,21 @@ export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
     }
   }
 
+  const handleImportOfficial = async () => {
+    if (loggingIn || webLoginStatus === 'verifying') return
+    setLoggingIn(true)
+    try {
+      const res = await importOfficialClientSession()
+      showToastMessage(`已导入 ${res.profile.nickname} 的官方客户端会话`)
+      onSuccess()
+      onClose()
+    } catch (err) {
+      showToastMessage(err instanceof Error ? err.message : '导入本机官方客户端登录态失败')
+    } finally {
+      setLoggingIn(false)
+    }
+  }
+
   const handleOpenWebLogin = async () => {
     if (webLoginStatus === 'verifying') return
     if (!window.electronAPI?.openWebLogin) {
@@ -258,6 +274,17 @@ export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
           </>
         ) : mode === 'cookie' ? (
           <div className="mt-5 space-y-3.5 text-left">
+            {window.electronAPI?.importOfficialSession && (
+              <button
+                type="button"
+                disabled={loggingIn || webLoginStatus === 'verifying'}
+                onClick={() => void handleImportOfficial()}
+                className="w-full h-9 rounded-lg bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 am-press"
+              >
+                {loggingIn ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Smartphone className="w-3.5 h-3.5" />}
+                <span>一键导入本机官方客户端登录态</span>
+              </button>
+            )}
             <button
               type="button"
               disabled={webLoginStatus === 'verifying'}

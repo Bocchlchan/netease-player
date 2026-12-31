@@ -13,7 +13,7 @@ use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 use tokio::sync::oneshot;
 
-const AUDIO_EXTS: &[&str] = &["mp3", "flac", "m4a", "mp4", "wav", "aac", "ogg", "ec3", "eac3"];
+const AUDIO_EXTS: &[&str] = &["mp3", "flac", "m4a", "mp4", "wav", "aac", "ogg", "ec3", "eac3", "ncm"];
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -58,7 +58,6 @@ pub struct DownloadedFileInfo {
     pub level: Option<String>,
 }
 
-// Read MP4 track handlers without scanning media payloads or treating cover art as video.
 fn mp4_has_video(file: &mut (impl std::io::Read + std::io::Seek)) -> Option<bool> {
     use std::io::SeekFrom;
     fn scan(
@@ -118,6 +117,50 @@ fn file_info(
     stat: &fs::Metadata,
     record: Option<crate::downloads::Record>,
 ) -> DownloadedFileInfo {
+    if ext == "ncm" {
+        let header = crate::ncm_file::read_meta(path);
+        let ncm_meta = header.as_ref().and_then(|h| h.meta.as_ref());
+        let has_cover = header.as_ref().is_some_and(|h| h.cover_len > 0);
+        let display_ext = header
+            .as_ref()
+            .map(|h| crate::ncm_file::audio_ext_and_mime(h).0.to_ascii_uppercase())
+            .unwrap_or_else(|| "NCM".to_string());
+        let text = |value: &str| (!value.trim().is_empty()).then(|| value.trim().to_string());
+        return DownloadedFileInfo {
+            managed_download: record.is_some(),
+            has_video: None,
+            file_name: path
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned(),
+            file_path: path.to_string_lossy().into_owned(),
+            ext: display_ext,
+            size: stat.len(),
+            mtime_ms: stat
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_secs_f64() * 1000.0)
+                .unwrap_or_default(),
+            title: ncm_meta.and_then(|m| text(&m.title)),
+            artist: ncm_meta.and_then(|m| text(&m.artist)),
+            album: ncm_meta.and_then(|m| text(&m.album)),
+            has_cover,
+            has_lyrics: false,
+            song_id: ncm_meta.and_then(|m| m.song_id),
+            album_id: ncm_meta.and_then(|m| m.album_id),
+            artist_id: ncm_meta.and_then(|m| m.artist_id),
+            cover_url: ncm_meta.and_then(|m| m.cover_url.clone()),
+            date: None,
+            track: None,
+            br: ncm_meta.and_then(|m| m.br),
+            sr: None,
+            bit_depth: None,
+            duration_ms: ncm_meta.and_then(|m| m.duration_ms),
+            level: None,
+        };
+    }
     let meta = parse_audio_metadata(path);
     let managed_download = record.is_some();
     let saved = record.and_then(|r| r.metadata).unwrap_or_default();
@@ -472,7 +515,6 @@ pub(crate) fn scan_local_music(dirs: &[String], data_dir: &Path) -> Vec<Download
             let Ok(stat) = fs::metadata(&full_path) else {
                 continue;
             };
-            // A scan alone never proves ownership. Only the first directory is managed.
             let record = if index == 0 {
                 crate::downloads::read_record(data_dir, &full_path, &stat)
             } else {

@@ -25,7 +25,6 @@ export function ToastBanner() {
         if (Math.abs(deltaY) > 0.5) {
           el.style.transition = 'none'
           el.style.transform = `translate3d(0, ${deltaY}px, 0)`
-          // Flush layout so the subsequent transition glides cleanly on Y without clipping.
           void el.offsetHeight
           el.style.transition = 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1)'
           el.style.transform = 'translate3d(0, 0, 0)'

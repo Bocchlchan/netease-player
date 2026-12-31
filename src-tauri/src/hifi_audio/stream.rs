@@ -46,7 +46,6 @@ impl StreamCache {
             if state.done || ready(&state) {
                 return Ok(state.written);
             }
-            // A long download or a seek ahead is fine while data is arriving.
             let before = state.written;
             let (next, timeout) = self
                 .ready

@@ -1,22 +1,27 @@
-import { weapiPost } from './client'
+import { asRecord, clientApiPost, weapiPost } from './client'
 import {
   FM_MODES,
   QUALITY_OPTIONS,
   type Album,
   type Artist,
   type ArtistExtraProfile,
+  type AudioMatchItem,
   type AudioQualityLevel,
   type AudioStreamInfo,
   type DjProgramRaw,
   type DjRadio,
+  type FeatureSpan,
   type HotSearchItem,
   type LyricSearchSong,
   type MvItem,
+  type OfficialSoundEffectItem,
   type PersonalFmModeId,
   type PlaylistDetail,
   type PlaylistSummary,
+  type SearchBestMatchResult,
   type SearchSuggestResult,
   type Song,
+  type SongAudioFeature,
   type SongChorusRange,
   type UserProfile,
 } from './types'
@@ -238,7 +243,6 @@ export async function getLyric(
       let tlyric = data.tlyric?.lyric ?? ''
       let romalrc = data.romalrc?.lyric ?? ''
       let lrc = data.lrc?.lyric ?? ''
-      // Web API often omits word-by-word YRC; try the desktop/mobile EAPI endpoint when available.
       if (!yrc && !data.pureMusic && !data.nolyric && window.electronAPI?.neteaseEapiPost) {
         try {
           const eapi = (await window.electronAPI.neteaseEapiPost(
@@ -257,7 +261,6 @@ export async function getLyric(
           if (!tlyric && eapi?.tlyric?.lyric) tlyric = eapi.tlyric.lyric
           if (!romalrc && eapi?.romalrc?.lyric) romalrc = eapi.romalrc.lyric
         } catch {
-          // Keep the weapi lyric result if EAPI is unavailable.
         }
       }
       return {
@@ -347,7 +350,6 @@ export async function getSongsByIds(ids: number[]): Promise<Song[]> {
   return results.flatMap((res) => res.songs ?? [])
 }
 
-// Reuse known tracks, fetch each missing ID once, and preserve the requested order and repeats.
 export async function resolveSongList(ids: number[], known: Song[]): Promise<Song[]> {
   const byId = new Map(known.map((song) => [song.id, song]))
   const missing = [...new Set(ids.filter((id) => !byId.has(id)))]
@@ -530,7 +532,11 @@ export async function getPersonalFm(
   limit = 3,
 ): Promise<Song[]> {
   const modeOpt = FM_MODES.find((item) => item.id === modeId) ?? FM_MODES[0]
-  const payload = { mode: modeOpt.mode, subMode: modeOpt.subMode, limit }
+  const payload: Record<string, unknown> = { imageFm: 1, limit }
+  if (modeOpt.mode) {
+    payload.mode = modeOpt.mode
+    if (modeOpt.subMode) payload.subMode = modeOpt.subMode
+  }
   const headers = { os: 'android', appver: '9.2.70', osver: '14' }
   if (window.electronAPI?.neteaseEapiPost) {
     for (const host of ['interface3.music.163.com', 'interface.music.163.com']) {
@@ -847,4 +853,259 @@ export async function getDjPrograms(
       }
     })
     .filter((s): s is Song => s !== null)
+}
+
+function parseFeatureSpan(raw: unknown): FeatureSpan | undefined {
+  const rec = asRecord(raw)
+  if (!rec) return undefined
+  const start = Number(rec.start ?? rec.startTime)
+  const end = Number(rec.end ?? rec.endTime)
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return undefined
+  return { start, end }
+}
+
+const featureCache = new Map<number, SongAudioFeature | null>()
+
+export async function getSongFeatures(ids: number[]): Promise<SongAudioFeature[]> {
+  const clean = ids.filter((id) => Number.isFinite(id) && id > 0)
+  if (clean.length === 0) return []
+  const missing = clean.filter((id) => !featureCache.has(id))
+  if (missing.length > 0) {
+    try {
+      const res = await clientApiPost<{ code?: number; data?: unknown[] }>(
+        '/api/song/feature/detail',
+        { c: JSON.stringify(missing.map((id) => ({ id }))) },
+      )
+      for (const id of missing) featureCache.set(id, null)
+      if (res?.code === 200 && Array.isArray(res.data)) {
+        for (const item of res.data) {
+          const rec = asRecord(item)
+          const songId = Number(rec?.songId ?? rec?.id ?? 0)
+          if (!songId) continue
+          const feat: SongAudioFeature = {
+            songId,
+            bpm: Number(rec?.bpm ?? 0) || 0,
+            repBpm: Number(rec?.repBpm ?? 0) || undefined,
+            mode: typeof rec?.mode === 'string' ? rec.mode : undefined,
+            genre: typeof rec?.genre === 'string' ? rec.genre : undefined,
+            genreId: Number(rec?.genreId ?? 0) || undefined,
+            lengthMs: Number(rec?.length ?? rec?.duration ?? 0) || 0,
+            vocalTime: parseFeatureSpan(rec?.vocalTime),
+            drumTime: parseFeatureSpan(rec?.drumTime),
+            musicTime: parseFeatureSpan(rec?.musicTime),
+            silenceTime: parseFeatureSpan(rec?.silenceTime),
+          }
+          featureCache.set(songId, feat)
+        }
+      }
+    } catch {
+    }
+  }
+  return clean
+    .map((id) => featureCache.get(id))
+    .filter((item): item is SongAudioFeature => Boolean(item))
+}
+
+export async function getSearchBestMatch(keywords: string): Promise<SearchBestMatchResult> {
+  const q = keywords.trim()
+  const empty: SearchBestMatchResult = { artists: [], albums: [], playlists: [], songs: [] }
+  if (!q) return empty
+  try {
+    const res = await clientApiPost<{
+      code?: number
+      data?: { resDTOList?: unknown[] }
+    }>('/api/search/bestmatch/get', { keyword: q, scene: 'normal' })
+    const list = res?.data?.resDTOList
+    if (res?.code !== 200 || !Array.isArray(list)) return empty
+    const out: SearchBestMatchResult = { artists: [], albums: [], playlists: [], songs: [] }
+    for (const rawEntry of list) {
+      const entry = asRecord(rawEntry)
+      if (!entry) continue
+      const dto = asRecord(entry.resourceDTO) ?? entry
+      const rtype = String(dto.resourceType ?? dto.type ?? entry.resourceType ?? '').toLowerCase()
+      const base = asRecord(dto.baseInfo) ?? dto
+      const dtoId = Number(dto.resourceId ?? 0)
+      const uiImage = String(
+        asRecord(asRecord(dto.uiElement)?.image)?.imageUrl ?? '',
+      )
+      if (rtype === 'artist') {
+        const src = asRecord(base.artistDTO) ?? base
+        const id = Number(src.id ?? dtoId)
+        if (id > 0) {
+          out.artists.push({
+            id,
+            name: String(src.name ?? ''),
+            picUrl: String(src.picUrl ?? src.img1v1Url ?? uiImage),
+            albumSize: Number(src.albumSize ?? 0) || undefined,
+            musicSize: Number(src.musicSize ?? 0) || undefined,
+          })
+        }
+      } else if (rtype === 'album') {
+        const src = asRecord(base.albumDTO) ?? base
+        const id = Number(src.id ?? dtoId)
+        if (id > 0) {
+          const ar = asRecord(src.artist)
+          out.albums.push({
+            id,
+            name: String(src.name ?? ''),
+            picUrl: String(src.picUrl ?? uiImage),
+            size: Number(src.size ?? 0) || undefined,
+            publishTime: Number(src.publishTime ?? 0) || undefined,
+            artist: ar ? { id: Number(ar.id ?? 0), name: String(ar.name ?? '') } : undefined,
+          })
+        }
+      } else if (rtype === 'playlist') {
+        const src = asRecord(base.playlistDTO) ?? base
+        const id = Number(src.id ?? dtoId)
+        if (id > 0) {
+          out.playlists.push({
+            id,
+            name: String(src.name ?? ''),
+            coverImgUrl: String(src.coverImgUrl ?? uiImage),
+            trackCount: Number(src.trackCount ?? 0) || undefined,
+            playCount: Number(src.playCount ?? 0) || undefined,
+          })
+        }
+      } else if (rtype === 'song') {
+        const src = asRecord(base.songDTO) ?? base
+        const id = Number(src.id ?? dtoId)
+        if (id > 0 && typeof src.name === 'string') {
+          out.songs.push(src as unknown as Song)
+        }
+      }
+    }
+    return out
+  } catch {
+    return empty
+  }
+}
+
+export async function recognizeAudioFingerprint(
+  encodedFp: string,
+  durationSec: number,
+  sessionId?: string,
+  times = 1,
+): Promise<AudioMatchItem[]> {
+  const sid = sessionId || Array.from({ length: 16 }, () => Math.floor(Math.random() * 16).toString(16)).join('')
+  const res = await clientApiPost<{
+    code?: number
+    message?: string
+    data?: { result?: Array<{ song?: Song; startTime?: number }> }
+  }>('/api/music/audio/match', {
+    sessionId: sid,
+    algorithmCode: 'shazam_v2',
+    duration: Math.max(1, Math.round(durationSec)),
+    rawdata: encodedFp,
+    times,
+    decrypt: '1',
+  })
+  if (res?.code !== 200) {
+    throw new Error(res?.message || '听歌识曲服务暂不可用')
+  }
+  return (res.data?.result ?? [])
+    .filter((item): item is { song: Song; startTime?: number } => Boolean(item?.song?.id))
+    .map((item) => ({
+      song: item.song,
+      startTimeMs: typeof item.startTime === 'number' ? item.startTime : 0,
+    }))
+}
+
+const SMART_EFFECT_LINK =
+  'https://d2.music.126.net/dmusic/obj/w5zCg8OAw6HDjzjDgMK_/62585077490/d304/ad18/501b/a94beb00c4a298aafb55d76cce1f491b.data?download=effect_master_ncae_20250915'
+const SMART_EFFECT_MD5 = 'a94beb00c4a298aafb55d76cce1f491b'
+
+export async function getOfficialSoundEffects(): Promise<OfficialSoundEffectItem[]> {
+  const out: OfficialSoundEffectItem[] = []
+  const seen = new Set<number>()
+  for (const exposeType of [5, 6, 7]) {
+    try {
+      const res = await clientApiPost<{ code?: number; data?: unknown[] }>(
+        '/api/usertool/sound/queryAllSound',
+        { exposeType },
+      )
+      if (res?.code !== 200 || !Array.isArray(res.data)) continue
+      for (const raw of res.data) {
+        const item = asRecord(raw)
+        const id = Number(item?.id ?? 0)
+        const name = String(item?.name ?? '').trim()
+        if (!id || !name || seen.has(id)) continue
+        seen.add(id)
+        const materials = Array.isArray(item?.soundMaterialList) ? item.soundMaterialList : []
+        const mat = asRecord(materials[0])
+        const permit = asRecord(item?.vipAuthRespItem)
+        let link = String(mat?.link ?? '')
+        let md5 = String(mat?.md5 ?? '')
+        if (id === 200 && !link) {
+          link = SMART_EFFECT_LINK
+          md5 = SMART_EFFECT_MD5
+        }
+        out.push({
+          id,
+          name,
+          description: String(item?.subTitle ?? ''),
+          brief: String(item?.exposeDescText ?? item?.subTitle ?? ''),
+          link,
+          md5,
+          featured: exposeType !== 7,
+          vipType: Number(permit?.vipType ?? 0),
+          canUse: permit?.canUse !== false,
+        })
+      }
+    } catch {
+    }
+  }
+  return out
+}
+
+export async function getSmartSoundKey(songId: number): Promise<string> {
+  if (!songId || songId <= 0) return ''
+  try {
+    const res = await clientApiPost<{ code?: number; data?: { soundKey?: string } }>(
+      '/api/usertool/smart/sound/get',
+      { songId },
+    )
+    return res?.code === 200 ? String(res.data?.soundKey ?? '') : ''
+  } catch {
+    return ''
+  }
+}
+
+export async function getMasterSoundEffect(songId: number): Promise<OfficialSoundEffectItem | null> {
+  if (!songId || songId <= 0) return null
+  try {
+    const res = await clientApiPost<{ code?: number; data?: unknown[] }>(
+      '/api/vip-rights/svip/sound/effect/get',
+      { songIds: [songId] },
+    )
+    const item = asRecord(res?.data?.[0])
+    const eff = asRecord(item?.effect)
+    const link = String(eff?.url ?? '')
+    if (!item || !link) return null
+    return {
+      id: songId,
+      name: String(item.baseName ?? 'AI 调音大师'),
+      brief: String(item.shortText ?? ''),
+      description: String(item.longText ?? ''),
+      link,
+      md5: String(eff?.md5 ?? ''),
+      featured: true,
+      vipType: 1,
+      canUse: true,
+    }
+  } catch {
+    return null
+  }
+}
+
+export async function getEmotionFeatures(songId: number): Promise<Record<string, unknown> | null> {
+  if (!songId || songId <= 0) return null
+  try {
+    const res = await clientApiPost<{ code?: number; data?: unknown[] }>(
+      '/api/vip-rights/emotion/audio/effect/get',
+      { songIds: [songId] },
+    )
+    return res?.code === 200 ? asRecord(res.data?.[0]) : null
+  } catch {
+    return null
+  }
 }

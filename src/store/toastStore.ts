@@ -1,8 +1,8 @@
 import { create } from 'zustand'
 
 export const MAX_VISIBLE_TOASTS = 4
-export const TOAST_DURATION_MS = 2600
-export const TOAST_EXIT_MS = 260
+const TOAST_DURATION_MS = 2600
+const TOAST_EXIT_MS = 260
 
 export interface ToastItem {
   id: number

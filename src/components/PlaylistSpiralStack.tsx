@@ -49,7 +49,6 @@ function getSpiralCardStyle(
   const rotY = -Math.sin(rad) * yawDeg
   const rotZ = clamped * twistDeg
 
-  // Subtle depth parallax: foreground drifts slightly with pointer, deep layers oppose it.
   const parallaxPx = (1.5 - clamped) * 3.4
   const px = tiltX * parallaxPx
   const py = tiltY * parallaxPx * 0.75

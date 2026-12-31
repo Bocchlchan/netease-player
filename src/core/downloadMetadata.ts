@@ -8,7 +8,6 @@ import {
 } from '../api/types'
 import { parseLrcWithTranslation } from './lyricParser'
 
-// Optional lookups run concurrently. Keep the successful one if the other stalls.
 async function optional<T>(request: Promise<T>): Promise<T | undefined> {
   let timer: number | undefined
   try {
@@ -30,7 +29,6 @@ function positive(value?: number) {
 }
 
 function originalCover(song: Song) {
-  // The UI normally requests WebP thumbnails. Embedded artwork needs the original.
   const url = URL.parse(getSongCover(song, ''), 'https://music.163.com/')
   if (!url || !/^https?:$/.test(url.protocol) || !url.hostname.endsWith('.126.net')
     || url.port || url.username || url.password || !/\.(?:jpe?g|png)$/i.test(url.pathname)) {
@@ -42,7 +40,6 @@ function originalCover(song: Song) {
 function releaseDate(song: Song) {
   const time = song.publishTime || song.al?.publishTime || song.album?.publishTime
   if (!time || !Number.isSafeInteger(time)) return undefined
-  // NetEase represents a release day as midnight in China, often 16:00 UTC the day before.
   const date = new Date(time + 8 * 3600_000)
   return Number.isFinite(date.getTime()) ? date.toISOString().slice(0, 10) : undefined
 }
@@ -51,7 +48,6 @@ async function downloadLyrics(songId: number) {
   const { pureMusic, lrc, yrc } = await getLyric(songId)
   if (pureMusic) return undefined
   if (lrc.trim()) return lrc.trim()
-  // Some tracks only provide word-timed YRC. Save ordinary time-tagged LRC for other players.
   return parseLrcWithTranslation('', '', '', yrc).map(({ time, text }) => {
     const ms = Math.round(time * 1000)
     const minutes = String(Math.floor(ms / 60000)).padStart(2, '0')

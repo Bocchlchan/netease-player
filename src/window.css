@@ -1,4 +1,3 @@
-/* Use the space left after WebView or CSS zoom, including fractional DPI. */
 #root {
   container: app-window / size;
 }
@@ -44,7 +43,6 @@
   .am-top-nav nav button { padding-inline: 8px; }
 }
 
-/* Keep the search input and suggestions together below the controls. */
 @container app-window (width < 980px) {
   .am-search-toggle { display: inline-flex; }
   .am-search-box[data-open="false"] .am-search-form { display: none; }
@@ -80,7 +78,6 @@
   .am-player-tools { gap: 4px; }
 }
 
-/* At large manual zoom give the title its own row without shrinking buttons. */
 @container app-window (width < 760px) {
   .am-app-shell { --am-player-height: 86px; }
 
@@ -149,7 +146,6 @@
   .am-lyric-badges { margin-top: 6px; }
 }
 
-/* Library panes and song lists can be much narrower than the window. */
 .am-library-content { container: library / inline-size; }
 
 @container library (width < 580px) {

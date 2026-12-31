@@ -1,24 +1,53 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Check, FileText, Loader2, Lock, Plus, UserCheck, UserMinus, UserPlus, Users } from '../icons'
+import {
+  Award,
+  Check,
+  Clock,
+  Disc3,
+  FileText,
+  FolderOpen,
+  History,
+  Loader2,
+  Lock,
+  Plus,
+  Radio,
+  Upload,
+  UserCheck,
+  UserMinus,
+  UserPlus,
+  Users,
+} from '../icons'
 import {
   getRelationPage,
+  getSubAlbums,
+  getSubDjRadios,
+  getTotalListenMinutes,
+  getUserBadgeSummary,
   getUserEvents,
+  getVipInfo,
   normalizeImgUrl,
   toggleLikeDynamic,
+  type Album,
+  type DjRadio,
   type DynamicEventItem,
   type PlaylistSummary,
   type Song,
+  type UserBadgeSummary,
   type UserDetailInfo,
   type UserProfile,
+  type UserVipInfo,
 } from '../api/netease'
 import type { ProfileSubTab } from '../components/AccountPopover'
 import type { CommentTarget } from '../components/CommentDrawer'
 import { DynamicEventCard } from '../components/DynamicEventCard'
-import { PlaylistGrid } from '../components/MediaGrids'
+import { AlbumGrid, PlaylistGrid, RadioGrid } from '../components/MediaGrids'
 import { SegmentedTabs } from '../components/SegmentedTabs'
 import { SmoothImage } from '../components/SmoothImage'
 import { showToastMessage } from '../store/toastStore'
+import type { ViewMode } from '../types/view'
 import type { RenderSongListFn } from './types'
+
+type MusicSubFilter = 'recent' | 'created' | 'collected' | 'albums'
 
 type FollowListState = {
   uid: number
@@ -53,8 +82,12 @@ export function ProfileView({
   fansOrFollowsPrivacyMessage,
   initialTab = 'overview',
   onViewAllRecords,
+  onNavigate,
+  onOpenVip,
+  onOpenLevel,
   onPlaySong,
   onOpenAlbum,
+  onOpenPodcast,
   onOpenPlaylist,
   onOpenUserProfile,
   onOpenComments,
@@ -76,8 +109,12 @@ export function ProfileView({
   fansOrFollowsPrivacyMessage?: string
   initialTab?: ProfileSubTab
   onViewAllRecords?: () => void
+  onNavigate?: (view: ViewMode) => void
+  onOpenVip?: () => void
+  onOpenLevel?: () => void
   onPlaySong?: (song: Song) => void
   onOpenAlbum?: (id: number) => void
+  onOpenPodcast?: (radio: DjRadio) => void
   onOpenPlaylist: (id: number) => void
   onOpenUserProfile?: (uid: number) => void
   onOpenComments?: (target: CommentTarget) => void
@@ -89,6 +126,21 @@ export function ProfileView({
   renderSongList: RenderSongListFn
 }) {
   const [profileTab, setProfileTab] = useState<ProfileSubTab>(initialTab)
+  const [musicFilter, setMusicFilter] = useState<MusicSubFilter>('recent')
+  const [vipInfo, setVipInfo] = useState<UserVipInfo | null>(null)
+  const [badgeSummary, setBadgeSummary] = useState<UserBadgeSummary | null>(null)
+  const [totalListenMinutes, setTotalListenMinutes] = useState<number | null>(null)
+  const [subAlbums, setSubAlbums] = useState<{ loaded: boolean; loading: boolean; items: Album[] }>({
+    loaded: false,
+    loading: false,
+    items: [],
+  })
+  const [subRadios, setSubRadios] = useState<{ loaded: boolean; loading: boolean; items: DjRadio[] }>({
+    loaded: false,
+    loading: false,
+    items: [],
+  })
+
   const [notesState, setNotesState] = useState<NotesListState>(() => ({
     uid: user.userId,
     list: [],
@@ -126,6 +178,46 @@ export function ProfileView({
   const [busyFollowUids, setBusyFollowUids] = useState<Record<number, boolean>>({})
   const [confirmRemoveUid, setConfirmRemoveUid] = useState<number | null>(null)
   const [busyRemoveUids, setBusyRemoveUids] = useState<Record<number, boolean>>({})
+
+  const activeProfile = userDetail?.profile ?? user
+
+  useEffect(() => {
+    let active = true
+    void getUserBadgeSummary(user.userId, activeProfile)
+      .then((res) => {
+        if (active) setBadgeSummary(res)
+      })
+      .catch(() => {})
+    if (isSelf) {
+      void Promise.all([
+        getVipInfo().catch(() => null),
+        getTotalListenMinutes().catch(() => null),
+      ]).then(([vip, mins]) => {
+        if (!active) return
+        if (vip) setVipInfo(vip)
+        if (mins !== null) setTotalListenMinutes(mins)
+      })
+    }
+    return () => {
+      active = false
+    }
+  }, [user.userId, isSelf, activeProfile])
+
+  const loadSubAlbums = useCallback(() => {
+    if (!isSelf || subAlbums.loaded || subAlbums.loading) return
+    setSubAlbums((prev) => ({ ...prev, loading: true }))
+    void getSubAlbums()
+      .then((items) => setSubAlbums({ loaded: true, loading: false, items }))
+      .catch(() => setSubAlbums({ loaded: true, loading: false, items: [] }))
+  }, [isSelf, subAlbums.loaded, subAlbums.loading])
+
+  const loadSubRadios = useCallback(() => {
+    if (!isSelf || subRadios.loaded || subRadios.loading) return
+    setSubRadios((prev) => ({ ...prev, loading: true }))
+    void getSubDjRadios(100, 0)
+      .then((items) => setSubRadios({ loaded: true, loading: false, items }))
+      .catch(() => setSubRadios({ loaded: true, loading: false, items: [] }))
+  }, [isSelf, subRadios.loaded, subRadios.loading])
 
   const loadRelationTab = useCallback(
     async (kind: 'follows' | 'fans', offset = 0) => {
@@ -353,7 +445,9 @@ export function ProfileView({
     (nextTab: ProfileSubTab) => {
       setProfileTab(nextTab)
       setConfirmRemoveUid(null)
-      if (
+      if (nextTab === 'podcasts') {
+        loadSubRadios()
+      } else if (
         nextTab === 'notes' &&
         (notesState.uid !== user.userId || (!notesState.loaded && !notesState.loading))
       ) {
@@ -383,8 +477,14 @@ export function ProfileView({
       fansState.loading,
       loadNotesTab,
       loadRelationTab,
+      loadSubRadios,
     ],
   )
+
+  const handleSelectMusicFilter = (next: MusicSubFilter) => {
+    setMusicFilter(next)
+    if (next === 'albums') loadSubAlbums()
+  }
 
   const handleHeroToggleFollow = async () => {
     if (!onToggleFollowUser || heroFollowBusy || isSelf) return
@@ -482,9 +582,64 @@ export function ProfileView({
   const fansCount = userDetail?.profile?.followeds ?? user.followeds ?? 0
   const isProfileFollowed = Boolean(userDetail?.profile?.followed ?? user.followed)
   const isProfileMutual = Boolean(userDetail?.profile?.mutual ?? user.mutual)
+  const vipBadgeLabel =
+    vipInfo?.badgeLabel || ((user.vipType ?? 0) > 0 ? '黑胶会员' : '')
+  const badgeLineParts = [
+    badgeSummary && badgeSummary.medalCount > 0 ? `${badgeSummary.medalCount} 枚徽章` : '',
+    badgeSummary?.identityTag || '',
+    ...(badgeSummary?.tags ?? []),
+  ].filter(Boolean)
+  const totalHoursLabel =
+    totalListenMinutes !== null && totalListenMinutes >= 60
+      ? `${Math.floor(totalListenMinutes / 60).toLocaleString('zh-CN')} 小时`
+      : null
+
+  const tabItems: Array<{ value: ProfileSubTab; label: string }> = [
+    { value: 'overview', label: '音乐' },
+    ...(isSelf ? [{ value: 'podcasts' as const, label: '播客' }] : []),
+    { value: 'notes', label: `笔记 (${eventCount})` },
+    { value: 'follows', label: `关注 (${followsCount})` },
+    { value: 'fans', label: `粉丝 (${fansCount})` },
+  ]
+
+  const shortcuts: Array<{ label: string; icon: React.ReactNode; onClick: () => void }> = isSelf
+    ? [
+        ...(onViewAllRecords
+          ? [{ label: '最近', icon: <History className="w-3.5 h-3.5" />, onClick: onViewAllRecords }]
+          : []),
+        ...(onNavigate
+          ? [
+              {
+                label: '本地',
+                icon: <FolderOpen className="w-3.5 h-3.5" />,
+                onClick: () => onNavigate('local'),
+              },
+              {
+                label: '网盘',
+                icon: <Upload className="w-3.5 h-3.5" />,
+                onClick: () => onNavigate('cloud'),
+              },
+              {
+                label: '收藏',
+                icon: <Disc3 className="w-3.5 h-3.5" />,
+                onClick: () => onNavigate('sublist'),
+              },
+            ]
+          : []),
+        ...(onOpenListeningReport
+          ? [
+              {
+                label: '听歌足迹',
+                icon: <Clock className="w-3.5 h-3.5" />,
+                onClick: onOpenListeningReport,
+              },
+            ]
+          : []),
+      ]
+    : []
 
   return (
-    <div className="w-full space-y-8">
+    <div className="w-full space-y-7">
       <div className="relative rounded-2xl overflow-hidden bg-[var(--am-hero-bg)] border border-[var(--am-border)] p-7 flex flex-col sm:flex-row items-center gap-7">
         {(userDetail?.profile?.backgroundUrl || user.avatarUrl) && (
           <div
@@ -505,68 +660,98 @@ export function ProfileView({
         <SmoothImage
           src={normalizeImgUrl(user.avatarUrl, '300y300')}
           alt={user.nickname}
-          wrapperClassName="relative z-10 w-36 h-36 rounded-full ring-2 ring-[var(--am-border)] shrink-0"
+          wrapperClassName="relative z-10 w-32 h-32 rounded-full ring-2 ring-[var(--am-border)] shrink-0"
           className="w-full h-full object-cover"
         />
         <div className="relative z-10 min-w-0 flex-1 text-center sm:text-left">
-          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mb-1.5">
-            <span className="text-[11px] font-semibold text-[var(--am-text-muted)]">个人主页</span>
-            {userDetail?.level !== undefined && (
-              <span className="px-2 py-0.5 rounded-full bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)] text-[10px] font-semibold text-[var(--am-text-primary)]">
-                Lv.{userDetail.level}
-              </span>
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+            <h1 className="text-[28px] font-bold text-[var(--am-text-primary)] tracking-[-0.02em] leading-tight">
+              {user.nickname}
+            </h1>
+            {vipBadgeLabel && (
+              <button
+                type="button"
+                disabled={!isSelf || !onOpenVip}
+                onClick={() => onOpenVip?.()}
+                className="px-2 py-0.5 rounded-full bg-[rgba(var(--am-accent-rgb),0.14)] border border-[rgba(var(--am-accent-rgb),0.26)] text-[10.5px] font-semibold text-[var(--am-accent)] cursor-pointer disabled:cursor-default transition hover:brightness-110"
+              >
+                {vipBadgeLabel}
+              </button>
             )}
-            {(user.vipType ?? 0) > 0 && (
-              <span className="px-2 py-0.5 rounded-full bg-[rgba(var(--am-accent-rgb),0.16)] text-[10px] font-bold text-[var(--am-accent)]">
-                黑胶会员
-              </span>
+            {userDetail?.level !== undefined && (
+              <button
+                type="button"
+                disabled={!isSelf || !onOpenLevel}
+                onClick={() => onOpenLevel?.()}
+                className="px-2 py-0.5 rounded-full bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)] text-[10.5px] font-medium text-[var(--am-text-secondary)] cursor-pointer disabled:cursor-default transition hover:bg-[var(--am-bg-surface-hover)] tabular-nums"
+              >
+                Lv.{userDetail.level}
+              </button>
             )}
           </div>
-          <h1 className="text-3xl font-bold text-[var(--am-text-primary)] tracking-tight">
-            {user.nickname}
-          </h1>
+
+          {badgeLineParts.length > 0 && (
+            <div className="mt-1.5 inline-flex flex-wrap items-center justify-center sm:justify-start gap-1.5 text-[12px] text-[var(--am-text-muted)]">
+              <Award className="w-3.5 h-3.5 text-[var(--am-text-faint)] shrink-0" />
+              <span>{badgeLineParts.join(' · ')}</span>
+            </div>
+          )}
+
           {userDetail?.profile?.signature && (
-            <p className="text-xs text-[var(--am-text-secondary)] mt-2 max-w-2xl line-clamp-2">
+            <p className="text-[12px] text-[var(--am-text-secondary)] mt-1.5 max-w-2xl line-clamp-2">
               {userDetail.profile.signature}
             </p>
           )}
-          <div className="mt-3 flex flex-wrap items-center justify-center sm:justify-start gap-5 text-xs text-[var(--am-text-muted)]">
-            <button
-              type="button"
-              onClick={() => handleSelectProfileTab('notes')}
-              className="hover:text-[var(--am-text-primary)] transition cursor-pointer"
-            >
-              笔记 <strong className="text-[var(--am-text-primary)]">{eventCount}</strong>
-            </button>
+
+          <div className="mt-3.5 flex flex-wrap items-center justify-center sm:justify-start gap-x-5 gap-y-1.5 text-[12.5px] text-[var(--am-text-muted)] tabular-nums">
             <button
               type="button"
               onClick={() => handleSelectProfileTab('follows')}
               className="hover:text-[var(--am-text-primary)] transition cursor-pointer"
             >
-              关注 <strong className="text-[var(--am-text-primary)]">{followsCount}</strong>
+              <strong className="text-[var(--am-text-primary)] font-semibold">{followsCount}</strong> 关注
             </button>
             <button
               type="button"
               onClick={() => handleSelectProfileTab('fans')}
               className="hover:text-[var(--am-text-primary)] transition cursor-pointer"
             >
-              粉丝 <strong className="text-[var(--am-text-primary)]">{fansCount}</strong>
+              <strong className="text-[var(--am-text-primary)] font-semibold">{fansCount}</strong> 粉丝
             </button>
-            <span>
-              累计听歌{' '}
-              <strong className="text-[var(--am-text-primary)]">
-                {userDetail?.listenSongs ?? 0}
-              </strong>{' '}
-              首
-            </span>
+            <button
+              type="button"
+              onClick={() => handleSelectProfileTab('notes')}
+              className="hover:text-[var(--am-text-primary)] transition cursor-pointer"
+            >
+              <strong className="text-[var(--am-text-primary)] font-semibold">{eventCount}</strong> 笔记
+            </button>
+            {totalHoursLabel ? (
+              <button
+                type="button"
+                disabled={!onOpenListeningReport}
+                onClick={() => onOpenListeningReport?.()}
+                className="hover:text-[var(--am-text-primary)] transition cursor-pointer disabled:cursor-default"
+              >
+                <strong className="text-[var(--am-text-primary)] font-semibold">{totalHoursLabel}</strong>
+              </button>
+            ) : (
+              <span>
+                累计听歌{' '}
+                <strong className="text-[var(--am-text-primary)] font-semibold">
+                  {(userDetail?.listenSongs ?? 0).toLocaleString('zh-CN')}
+                </strong>{' '}
+                首
+              </span>
+            )}
           </div>
+
           {!isSelf && onToggleFollowUser && (
             <div className="mt-4 flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
               <button
                 type="button"
                 onClick={() => void handleHeroToggleFollow()}
                 disabled={heroFollowBusy}
-                className={`h-8 px-4 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 am-press cursor-pointer disabled:opacity-60 transition ${
+                className={`h-8 px-4 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 am-press cursor-pointer disabled:opacity-60 transition ${
                   isProfileFollowed
                     ? 'bg-[rgba(var(--am-accent-rgb),0.14)] hover:bg-[rgba(var(--am-accent-rgb),0.22)] text-[var(--am-accent)] border border-[rgba(var(--am-accent-rgb),0.3)]'
                     : 'bg-[var(--am-accent)] hover:brightness-110 text-[var(--am-accent-fg)]'
@@ -586,19 +771,173 @@ export function ProfileView({
         </div>
       </div>
 
+      {shortcuts.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          {shortcuts.map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              onClick={item.onClick}
+              className="h-8 px-3.5 rounded-full bg-[var(--am-bg-card)] hover:bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)] text-[12px] font-medium text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] inline-flex items-center gap-1.5 am-press cursor-pointer transition"
+            >
+              <span className="text-[var(--am-text-muted)]">{item.icon}</span>
+              <span>{item.label}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <SegmentedTabs<ProfileSubTab>
-          items={[
-            { value: 'overview', label: '主页概览' },
-            { value: 'notes', label: `笔记 (${eventCount})` },
-            { value: 'follows', label: `关注 (${followsCount})` },
-            { value: 'fans', label: `粉丝 (${fansCount})` },
-          ]}
+          items={tabItems}
           value={profileTab}
           onChange={handleSelectProfileTab}
           ariaLabel="个人主页标签"
         />
+
+        {isSelf && profileTab === 'overview' && (
+          <div className="flex items-center gap-2">
+            {onDailySignin && (
+              <button
+                type="button"
+                onClick={onDailySignin}
+                className="h-8 px-3 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border-subtle)] text-xs font-medium text-[var(--am-text-primary)] am-press cursor-pointer"
+              >
+                每日签到
+              </button>
+            )}
+            {onCreatePlaylist && (
+              <button
+                type="button"
+                onClick={onCreatePlaylist}
+                className="h-8 px-3 rounded-lg bg-[var(--am-accent)] hover:brightness-110 text-xs font-medium text-[var(--am-accent-fg)] inline-flex items-center gap-1.5 am-press cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" /> 新建歌单
+              </button>
+            )}
+          </div>
+        )}
       </div>
+
+      {profileTab === 'overview' && (
+        <section className="space-y-5">
+          <div className="flex items-center justify-between gap-3 border-b border-[var(--am-border-subtle)] pb-2.5">
+            <div className="flex items-center gap-5" role="tablist" aria-label="音乐分类">
+              {(
+                [
+                  { id: 'recent' as const, label: '近期' },
+                  { id: 'created' as const, label: '创建', count: createdPlaylists.length },
+                  { id: 'collected' as const, label: '收藏', count: collectedPlaylists.length },
+                  ...(isSelf
+                    ? [{ id: 'albums' as const, label: '专辑', count: subAlbums.loaded ? subAlbums.items.length : undefined }]
+                    : []),
+                ]
+              ).map((sub) => {
+                const active = musicFilter === sub.id
+                return (
+                  <button
+                    key={sub.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => handleSelectMusicFilter(sub.id)}
+                    className={`text-[13px] cursor-pointer transition-colors ${
+                      active
+                        ? 'font-semibold text-[var(--am-text-primary)]'
+                        : 'font-medium text-[var(--am-text-muted)] hover:text-[var(--am-text-secondary)]'
+                    }`}
+                  >
+                    {sub.label}
+                    {sub.count !== undefined && (
+                      <span className="ml-1 text-[11px] font-normal text-[var(--am-text-faint)] tabular-nums">
+                        {sub.count}
+                      </span>
+                    )}
+                  </button>
+                )
+              })}
+            </div>
+
+            {musicFilter === 'recent' && onViewAllRecords && profileRecentSongs.length > 0 && (
+              <button
+                type="button"
+                onClick={onViewAllRecords}
+                className="text-[12px] font-medium text-[var(--am-accent)] hover:underline cursor-pointer"
+              >
+                查看完整记录
+              </button>
+            )}
+          </div>
+
+          {musicFilter === 'recent' && (
+            <div className="space-y-8">
+              {profileRecentSongs.length > 0 ? (
+                renderSongList(profileRecentSongs.slice(0, 10), undefined, profilePlayTimeMap)
+              ) : (
+                <p className="text-[12px] text-[var(--am-text-faint)] py-8 text-center">
+                  暂无近期收听记录
+                </p>
+              )}
+
+              {createdPlaylists.length > 0 && (
+                <div>
+                  <h2 className="text-[17px] font-semibold tracking-tight text-[var(--am-text-primary)] mb-4">
+                    {isSelf ? '创建的歌单' : 'TA 创建的歌单'}
+                  </h2>
+                  <PlaylistGrid items={createdPlaylists} onSelect={onOpenPlaylist} />
+                </div>
+              )}
+            </div>
+          )}
+
+          {musicFilter === 'created' && (
+            createdPlaylists.length > 0 ? (
+              <PlaylistGrid items={createdPlaylists} onSelect={onOpenPlaylist} />
+            ) : (
+              <p className="text-[12px] text-[var(--am-text-faint)] py-12 text-center">暂无创建的歌单</p>
+            )
+          )}
+
+          {musicFilter === 'collected' && (
+            collectedPlaylists.length > 0 ? (
+              <PlaylistGrid items={collectedPlaylists} onSelect={onOpenPlaylist} />
+            ) : (
+              <p className="text-[12px] text-[var(--am-text-faint)] py-12 text-center">暂无收藏的歌单</p>
+            )
+          )}
+
+          {musicFilter === 'albums' && (
+            subAlbums.loading ? (
+              <div className="py-12 flex items-center justify-center gap-2 text-xs text-[var(--am-text-muted)]">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>正在加载收藏专辑…</span>
+              </div>
+            ) : subAlbums.items.length > 0 ? (
+              <AlbumGrid items={subAlbums.items} onSelect={(id) => onOpenAlbum?.(id)} />
+            ) : (
+              <p className="text-[12px] text-[var(--am-text-faint)] py-12 text-center">暂无收藏的专辑</p>
+            )
+          )}
+        </section>
+      )}
+
+      {profileTab === 'podcasts' && (
+        <section className="space-y-4">
+          {subRadios.loading ? (
+            <div className="py-16 flex items-center justify-center gap-2 text-xs text-[var(--am-text-muted)]">
+              <Loader2 className="w-4 h-4 animate-spin" />
+              <span>正在加载订阅播客…</span>
+            </div>
+          ) : subRadios.items.length > 0 ? (
+            <RadioGrid items={subRadios.items} onSelect={(radio) => onOpenPodcast?.(radio)} />
+          ) : (
+            <div className="py-16 rounded-2xl border border-dashed border-[var(--am-border)] text-center space-y-2">
+              <Radio className="w-7 h-7 text-[var(--am-text-faint)] mx-auto" />
+              <p className="text-xs text-[var(--am-text-faint)]">暂无订阅的播客</p>
+            </div>
+          )}
+        </section>
+      )}
 
       {profileTab === 'notes' && (() => {
         const list = notesState.uid === user.userId ? notesState.list : []
@@ -674,84 +1013,6 @@ export function ProfileView({
           </section>
         )
       })()}
-
-      {profileTab === 'overview' && (
-        <>
-          {profileRecentSongs.length > 0 && (
-            <section>
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-[19px] font-bold tracking-tight text-[var(--am-text-primary)]">
-                  最近常听
-                </h2>
-                {onViewAllRecords && (
-                  <button
-                    onClick={onViewAllRecords}
-                    className="text-xs text-[var(--am-accent)] hover:opacity-80 cursor-pointer"
-                  >
-                    查看完整记录
-                  </button>
-                )}
-              </div>
-              {renderSongList(profileRecentSongs.slice(0, 10), undefined, profilePlayTimeMap)}
-            </section>
-          )}
-
-          <section className="space-y-6">
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="text-[19px] font-bold tracking-tight text-[var(--am-text-primary)]">
-                {isSelf
-                  ? `我创建的歌单 (${createdPlaylists.length})`
-                  : `TA 创建的歌单 (${createdPlaylists.length})`}
-              </h2>
-              <div className="flex items-center gap-2">
-                {isSelf && onOpenListeningReport && (
-                  <button
-                    type="button"
-                    onClick={onOpenListeningReport}
-                    className="h-8 px-3 rounded-lg bg-[rgba(var(--am-accent-rgb),0.12)] hover:bg-[rgba(var(--am-accent-rgb),0.2)] border border-[rgba(var(--am-accent-rgb),0.28)] text-xs font-semibold text-[var(--am-accent)] am-press cursor-pointer"
-                  >
-                    黑胶时光机
-                  </button>
-                )}
-                {isSelf && onDailySignin && (
-                  <button
-                    type="button"
-                    onClick={onDailySignin}
-                    className="h-8 px-3 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-semibold text-[var(--am-text-primary)] am-press cursor-pointer"
-                  >
-                    每日签到
-                  </button>
-                )}
-                {isSelf && onCreatePlaylist && (
-                  <button
-                    type="button"
-                    onClick={onCreatePlaylist}
-                    className="h-8 px-3 rounded-lg bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] inline-flex items-center gap-1.5 am-press cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> 新建歌单
-                  </button>
-                )}
-              </div>
-            </div>
-            {createdPlaylists.length > 0 ? (
-              <PlaylistGrid items={createdPlaylists} onSelect={onOpenPlaylist} />
-            ) : (
-              <p className="text-xs text-[var(--am-text-faint)] py-6">暂无创建的歌单</p>
-            )}
-
-            {collectedPlaylists.length > 0 && (
-              <div className="pt-2">
-                <h2 className="text-[19px] font-bold tracking-tight text-[var(--am-text-primary)] mb-4">
-                  {isSelf
-                    ? `我收藏的歌单 (${collectedPlaylists.length})`
-                    : `TA 收藏的歌单 (${collectedPlaylists.length})`}
-                </h2>
-                <PlaylistGrid items={collectedPlaylists} onSelect={onOpenPlaylist} />
-              </div>
-            )}
-          </section>
-        </>
-      )}
 
       {(profileTab === 'follows' || profileTab === 'fans') && (() => {
         const currentState = profileTab === 'follows' ? followsState : fansState

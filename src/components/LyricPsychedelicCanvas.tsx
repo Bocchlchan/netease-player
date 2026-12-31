@@ -767,7 +767,6 @@ void main() {
   float a2 = -t * 0.28 + cos(t * 0.19) * 0.8 + spread;
   float a3 = t * 0.17 + spread * 1.7 + r * 0.85;
 
-  // RGB chromatic phase offset for genuine op-art acid shimmer.
   vec3 w1 = vec3(
     grating(p, freq, a1, t + shift),
     grating(p, freq, a1, t),
@@ -817,7 +816,6 @@ void main() {
     p = vec2(cos(a), sin(a)) * length(p);
   }
   float t = u_time * u_p1;
-  // Classic drifting Julia constants that stay rich and connected.
   vec2 c = vec2(
     u_p2 * cos(t * 0.7) + 0.11 * sin(t * 1.13) + u_bass * 0.035,
     u_p2 * sin(t * 0.53) + 0.09 * cos(t * 0.89) - u_midHigh * 0.03
@@ -908,7 +906,6 @@ float ferroHeight(vec2 p, float t, float freq, float rip) {
   return h;
 }
 vec3 thinFilm(float phase) {
-  // Soap-bubble / liquid-chrome rainbow interference modulated by palette hues.
   vec3 spec = 0.5 + 0.5 * cos(6.2831853 * (phase + vec3(0.0, 0.33, 0.67)));
   vec3 tint = mix(u_c1, u_c2, 0.5 + 0.5 * sin(phase * 3.14159));
   tint = mix(tint, u_c3, 0.5 + 0.5 * cos(phase * 2.1 + 1.1));
@@ -971,7 +968,6 @@ void main() {
   float waveAmp = u_p3 + spec * 0.85;
   float lag = 0.09 + u_bass * 0.12 + u_midHigh * 0.08;
 
-  // RGB time-lag spiral creates unmistakable psychedelic trail separation.
   float vR = spiralPattern(lr, a, t + lag, arms, twist, waveAmp);
   float vG = spiralPattern(lr, a, t, arms, twist, waveAmp);
   float vB = spiralPattern(lr, a, t - lag, arms, twist, waveAmp);
@@ -981,7 +977,6 @@ void main() {
   float hue = (vG * 0.35 + lr * 0.28 + a / 6.2831853) - u_time * 0.12 + u_midHigh * 0.38;
   vec3 col = warpPal(hue) * (0.20 + 0.58 * sharp);
   col += mix(warpPal(hue + 0.28), u_c3, 0.25) * glowEdge * (0.48 + u_bass * 0.48 + spec * 0.32);
-  // Dark pulsing iris at center keeps lyrics calm and adds hypnosis depth.
   float pupil = smoothstep(0.03, 0.17, r);
   col *= pupil;
   col += warpPal(u_time * 0.22 + 0.2) * exp(-abs(r - (0.09 + u_bass * 0.03)) * 34.0) * (0.55 + u_bass * 0.55);
@@ -1115,7 +1110,6 @@ void main() {
   float symA = abs(mod(a / 6.2831853 + 0.5, 1.0) - 0.5) * 2.0;
   float spec = texture2D(u_spec, vec2(symA, 0.5)).r;
 
-  // Warped background starfield lensed radially outward around the event horizon.
   vec2 lensUv = p * (1.0 - (rs * rs * 1.15) / max(r * r + 0.02, 0.02));
   vec2 sg = floor(lensUv * 26.0), sf = fract(lensUv * 26.0) - 0.5;
   float starRnd = hash21(sg);
@@ -1125,10 +1119,8 @@ void main() {
     col += mix(u_c3, vec3(1.0), 0.65) * exp(-length(sf) * 22.0) * tw * (0.75 + u_midHigh * 0.6);
   }
 
-  // Relativistic Doppler beaming: left/approaching side burns brighter.
   float doppler = clamp(0.72 + 0.52 * (-p.x / max(r, 0.12)), 0.32, 1.48);
 
-  // 1) Gravitationally lensed far-side disk arching OVER the top and UNDER the bottom of the black hole.
   float archBase = rs * 1.14;
   float archW = 0.085 + 0.095 * abs(sin(a));
   float archDist = max(0.0, r - archBase);
@@ -1139,11 +1131,9 @@ void main() {
   vec3 archCol = diskColor(archTemp, archSwirl * 0.65 + archStreaks * 0.55, doppler);
   col += archCol * archBand * (0.78 + abs(sin(a)) * 0.55) * (0.85 + u_bass * 0.35 + spec * 0.32);
 
-  // 2) Pitch-black event horizon shadow sphere (hides rear half inside rs).
   float shadow = 1.0 - smoothstep(rs - 0.014, rs + 0.014, r);
   col *= 1.0 - shadow;
 
-  // 3) Foreground equatorial accretion disk sweeping cleanly across the front!
   vec2 dp = vec2(p.x, p.y * (5.6 - u_p0 * 3.0));
   float dr = length(dp);
   float da = atan(dp.y, dp.x);
@@ -1154,16 +1144,13 @@ void main() {
   float dStreaks = fbm2(vec2(dr * 22.0 + u_time * 0.3, da * 4.0 - u_time * spin * 2.1));
   float dTemp = clamp(1.0 - (dr - rs) / max(diskOuter - rs, 0.15), 0.0, 1.0);
   vec3 dCol = diskColor(dTemp, dSwirl * 0.6 + dStreaks * 0.65, doppler);
-  // Thin razor edge right at the front equator creates the iconic Interstellar glow bar.
   float equatorGlow = exp(-abs(p.y) * 32.0) * smoothstep(rs * 0.92, rs * 1.25, abs(p.x)) * (1.0 - smoothstep(diskOuter * 0.5, diskOuter * 1.05, abs(p.x)));
   col += dCol * diskMask * frontMask * (0.95 + u_bass * 0.38 + spec * 0.45);
   col += mix(u_c1, u_c3, 0.72) * equatorGlow * doppler * (0.65 + u_bass * 0.45);
 
-  // 4) Razor-sharp Einstein photon ring hugging the black shadow edge.
   float photonRing = exp(-abs(r - rs * 1.015) * 48.0);
   col += mix(u_c1, u_c3, 0.75) * photonRing * (1.1 + u_bass * 0.55);
 
-  // Soft outer corona haze.
   col += mix(u_c2, u_c1, 0.45) * exp(-max(r - rs, 0.0) * 5.2) * (1.0 - shadow) * 0.18;
 
   col *= 0.48 + 0.52 * smoothstep(1.38, 0.16, r);
@@ -1217,7 +1204,6 @@ void main() {
   vec3 col = vec3(0.0);
   float matId = 0.0;
 
-  // Crisp dark-space volumetric neon raymarching glow.
   for (int i = 0; i < 36; i++) {
     vec3 p = ro + rd * t;
     float d = prismMap(p, cell, twist, matId);
@@ -1265,7 +1251,6 @@ void main() {
   vec3 col = u_c0 * (0.45 + 0.55 * (1.0 - r0));
   float trans = 1.0;
 
-  // High-contrast volumetric storm vortex: dark voids + blazing glowing cloud edges + lightning core.
   for (int i = 0; i < 16; i++) {
     float fi = float(i);
     float d = 0.75 + fi * 0.26;

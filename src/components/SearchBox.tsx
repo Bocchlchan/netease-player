@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Clock, Disc3, Download, Flame, ListMusic, Music2, Search, Trash2, User, X } from '../icons'
+import { Clock, Disc3, Download, Flame, ListMusic, Mic2, Music2, Search, Trash2, User, X } from '../icons'
 import {
   DESKTOP_DOWNLOAD_URL,
   getSearchHotDetail,
@@ -44,6 +44,7 @@ export function SearchBox({
   onOpenArtist,
   onOpenAlbum,
   onOpenPlaylist,
+  onOpenRecognize,
 }: {
   value: string
   onChange: (value: string) => void
@@ -52,6 +53,7 @@ export function SearchBox({
   onOpenArtist?: (id: number) => void
   onOpenAlbum?: (id: number) => void
   onOpenPlaylist?: (id: number) => void
+  onOpenRecognize?: () => void
 }) {
   const [open, setOpen] = useState(false)
   const [history, setHistory] = useState<string[]>(() => loadHistory())
@@ -206,6 +208,19 @@ export function SearchBox({
           }`}
         >
           <SmoothHeight duration={220}>
+          {onOpenRecognize && window.electronAPI?.encodeAudioFingerprint && (
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false)
+                onOpenRecognize()
+              }}
+              className="w-full mb-2 px-2.5 py-1.5 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border-subtle)] flex items-center gap-2 text-xs text-[var(--am-text-primary)] cursor-pointer transition"
+            >
+              <Mic2 className="w-3.5 h-3.5 text-[var(--am-accent)] shrink-0" />
+              <span>听歌识曲</span>
+            </button>
+          )}
           {value.trim().length > 0 ? (
             <div className="space-y-2.5">
               <button

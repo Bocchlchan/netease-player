@@ -1,8 +1,10 @@
 mod audio_metadata;
 mod cloud;
 mod config;
+mod crypto_util;
 mod desktop;
 mod downloads;
+mod fingerprint;
 mod fonts;
 mod hifi_audio;
 mod hifi_dsp;
@@ -10,9 +12,14 @@ mod hotkeys;
 mod library;
 mod lyrics;
 mod lyrics_crypto;
+mod ncm_file;
 mod netease;
+mod session_import;
+mod sound_effect;
 mod taskbar;
+mod unblock;
 mod updater;
+mod xeapi;
 
 use config::{
     build_http_client, get_video_decode_mode, load_cookies_map, read_json_object,
@@ -187,6 +194,13 @@ pub fn run() {
             netease::netease_post,
             netease::netease_eapi_post,
             netease::netease_get_check_token,
+            netease::netease_refresh_login_token,
+            netease::netease_upload_image_nos,
+            xeapi::netease_xeapi_post,
+            session_import::netease_import_official_session,
+            fingerprint::audio_encode_fingerprint,
+            sound_effect::netease_decode_sound_effect,
+            unblock::unblock_resolve,
             library::netease_get_download_dir,
             library::netease_choose_download_dir,
             library::netease_get_local_music_dirs,
@@ -229,6 +243,7 @@ pub fn run() {
             desktop::window_is_maximized,
             desktop::window_get_display_info,
             desktop::window_set_zoom,
+            desktop::window_set_mini_mode,
             desktop::window_close,
             hifi_audio::hifi_list_output_devices,
             hifi_audio::hifi_play,

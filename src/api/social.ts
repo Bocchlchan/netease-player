@@ -76,7 +76,6 @@ export async function getPrivateMsgConversations(
         return eapiRes.msgs
       }
     } catch {
-      // fallback to weapi
     }
   }
   const data = await weapiPost<{ code: number; msgs?: PrivateMsgConversation[] }>(
@@ -103,7 +102,6 @@ export async function getPrivateMsgHistory(
         return eapiRes.msgs.slice().reverse()
       }
     } catch {
-      // fallback to weapi
     }
   }
   const data = await weapiPost<{ code: number; msgs?: PrivateMsgItem[] }>(
@@ -124,7 +122,6 @@ export async function markPrivateMsgRead(uid: number): Promise<boolean> {
       )) as { code?: number } | null
       if (eapiRes?.code === 200) return true
     } catch {
-      // endpoint may be unavailable on some accounts
     }
   }
   try {

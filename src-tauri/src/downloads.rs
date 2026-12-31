@@ -60,7 +60,6 @@ fn register(
 }
 
 fn cancel(active: &mut HashMap<i64, ActiveDownload>, id: i64, request_id: &str) -> bool {
-    // Keep the slot occupied until the owner has disposed of its partial file.
     active
         .get_mut(&id)
         .filter(|task| task.request_id == request_id)
@@ -88,7 +87,6 @@ impl PartialFile {
         Ok((Self(path), file))
     }
 
-    // A check-then-rename would still overwrite a file created by a concurrent task.
     fn publish(self, name: &str) -> io::Result<PathBuf> {
         let path = Path::new(name);
         let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("song");
@@ -115,7 +113,6 @@ fn publish_new(from: &Path, to: &Path) -> io::Result<()> {
     use windows_sys::Win32::Storage::FileSystem::MoveFileW;
     let wide = |p: &Path| p.as_os_str().encode_wide().chain([0]).collect::<Vec<_>>();
     let (from, to) = (wide(from), wide(to));
-    // Both strings are NUL terminated. MoveFileW never replaces an existing destination.
     if unsafe { MoveFileW(from.as_ptr(), to.as_ptr()) } == 0 {
         return Err(io::Error::last_os_error());
     }
@@ -124,7 +121,6 @@ fn publish_new(from: &Path, to: &Path) -> io::Result<()> {
 
 #[cfg(not(windows))]
 fn publish_new(from: &Path, to: &Path) -> io::Result<()> {
-    // The source and destination share a directory. Drop removes the temporary name.
     fs::hard_link(from, to)
 }
 
@@ -253,7 +249,6 @@ struct TaggedCopy {
     warning: Option<String>,
 }
 
-// A tag writer can fail part way through a rewrite. Never give it the only copy.
 fn tag_copy(
     source: &Path,
     info: &DownloadMetadata,
@@ -282,7 +277,6 @@ fn prepare_tags(
     info: &DownloadMetadata,
     cover: Option<&[u8]>,
 ) -> Result<TaggedCopy, String> {
-    // Retry on a fresh copy if the CDN returned a malformed/unsupported picture.
     match tag_copy(source, info, cover) {
         Err(_) if cover.is_some() => tag_copy(source, info, None),
         result => result,
@@ -295,7 +289,6 @@ fn replace_with_backup(path: &Path, tagged: &Path, backup: &Path) -> io::Result<
     use windows_sys::Win32::Storage::FileSystem::ReplaceFileW;
     let wide = |p: &Path| p.as_os_str().encode_wide().chain([0]).collect::<Vec<_>>();
     let (path, tagged, backup) = (wide(path), wide(tagged), wide(backup));
-    // All three paths are NUL terminated and in the same directory.
     if unsafe {
         ReplaceFileW(
             path.as_ptr(),
@@ -322,7 +315,6 @@ fn replace_with_backup(path: &Path, tagged: &Path, backup: &Path) -> io::Result<
     Ok(())
 }
 
-// Serialize file changes with deletion, including the final ownership check.
 static FILE_CHANGE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn repair_file(
@@ -411,7 +403,6 @@ fn recycle(path: &Path) -> Result<bool, String> {
         FileOperation, IFileOperation, IShellItem, SHCreateItemFromParsingName,
         FOFX_RECYCLEONDELETE, FOF_ALLOWUNDO, FOF_WANTNUKEWARNING,
     };
-    // Use a dedicated STA for Shell operations. Never fall back to unlinking the file.
     unsafe {
         CoInitializeEx(None, COINIT_APARTMENTTHREADED)
             .ok()
@@ -547,7 +538,6 @@ pub async fn netease_download(
             return Ok((temp, digest, None, None));
         };
         let cover = download_cover(&state, &mut info).await;
-        // The worker owns both temporary files until it completes, even if cancelled.
         tauri::async_runtime::spawn_blocking(move || {
             match prepare_tags(&temp.0, &info, cover.as_deref()) {
                 Ok(tagged) => (tagged.temp, tagged.digest, Some(info), tagged.warning),
@@ -567,8 +557,6 @@ pub async fn netease_download(
         _ = rx => None,
         result = transfer => Some(result),
     };
-    // Mark the transition into non-cancellable publication under the same lock
-    // as cancellation, including when the last write and a cancellation race.
     let owner = state.active_downloads.lock().unwrap().remove(&id);
     let Some(result) = result.filter(|_| owner.is_some_and(|task| task.cancel.is_some())) else {
         return Ok(DownloadResult {
@@ -693,7 +681,6 @@ mod tests {
         assert!(verify_download(&root, &dir, &external).is_err());
         assert!(verify_download(&root, &dir, &downloaded).is_ok());
 
-        // Even replacement with an identical size and timestamp must be rejected.
         let modified = downloaded.metadata().unwrap().modified().unwrap();
         let mut file = fs::File::create(&downloaded).unwrap();
         file.write_all(b"local").unwrap();

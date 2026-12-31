@@ -7,7 +7,7 @@ import {
 } from '../core/updateHelpers'
 import { showToastMessage } from './toastStore'
 
-export const AUTO_UPDATE_COUNTDOWN_SEC = 8
+const AUTO_UPDATE_COUNTDOWN_SEC = 8
 
 export type AutoUpdateStatus =
   | 'idle'

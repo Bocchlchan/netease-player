@@ -89,7 +89,6 @@ export function createHifiSession(reports: ReturnType<typeof createPlayReports>)
     try {
       await api.hifiPreload({ ...resolveSource(payload.url), forTrackId, trackId: id })
     } catch {
-      // Normal end-of-track handling will advance the queue instead.
       if (next?.id === id) next.payload = undefined
     }
   }

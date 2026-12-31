@@ -1,18 +1,27 @@
-import { weapiPost } from './client'
+import { asRecord, clientApiPost, uploadNosImage, weapiPost } from './client'
 import { encryptedRequest } from './encrypt'
 import type {
   AccountBindingItem,
+  AccountQualityRights,
+  AudioQualityLevel,
   CheckinDayItem,
   CheckinMilestoneItem,
   CheckinOverview,
+  NicknameCheckResult,
+  RegionCity,
+  RegionProvince,
+  RegionTable,
   SavedAccountSummary,
   UpdateProfileInput,
+  UserBadgeSummary,
   UserDetailInfo,
   UserFollowPageResult,
   UserLevelInfo,
   UserPersonalRelationPrivacy,
   UserProfile,
   UserVipInfo,
+  VipPerkItem,
+  VipTaskItem,
   VinylCheckinDetail,
   VinylCheckinPrize,
 } from './types'
@@ -93,12 +102,16 @@ export async function getUserDetail(uid: number): Promise<UserDetailInfo | null>
     code: number
     level?: number
     listenSongs?: number
+    createDays?: number
+    createTime?: number
     profile?: UserProfile
   }>(`/weapi/v1/user/detail/${uid}`, {})
   if (data.code !== 200) return null
   return {
     level: data.level,
     listenSongs: data.listenSongs,
+    createDays: data.createDays,
+    createTime: data.createTime,
     profile: data.profile,
   }
 }
@@ -346,6 +359,31 @@ export function formatVipExpiry(expireTime?: number): string {
   return `${y}.${m}.${day}到期`
 }
 
+const CHINESE_LEVELS = ['', '壹', '贰', '叁', '肆', '伍', '陆', '柒', '捌', '玖', '拾'] as const
+
+export function formatVipBadgeLabel(
+  tier: UserVipInfo['tier'],
+  redVipLevel?: number,
+): string {
+  const num =
+    typeof redVipLevel === 'number' && Number.isFinite(redVipLevel) && redVipLevel > 0
+      ? Math.min(10, Math.floor(redVipLevel))
+      : 0
+  const cn = CHINESE_LEVELS[num] ?? ''
+  if (tier === 'svip') return cn ? `SVIP·${cn}` : 'SVIP'
+  if (tier === 'vip') return cn ? `VIP·${cn}` : '黑胶VIP'
+  if (tier === 'package') return '音乐包'
+  return ''
+}
+
+function readPositiveNumber(val: unknown): number | undefined {
+  if (typeof val === 'number' && Number.isFinite(val) && val >= 0) return val
+  if (typeof val === 'string' && val.trim() && Number.isFinite(Number(val)) && Number(val) >= 0) {
+    return Number(val)
+  }
+  return undefined
+}
+
 export function parseVipInfo(raw: unknown, now = Date.now()): UserVipInfo {
   const obj = raw as {
     code?: number
@@ -369,6 +407,181 @@ export function parseVipInfo(raw: unknown, now = Date.now()): UserVipInfo {
   return { isVip: false, label: '普通用户', redVipLevel }
 }
 
+export function parseVipDetail(input: {
+  vipRaw?: unknown
+  growthRaw?: unknown
+  tasksRaw?: unknown
+  benefitsRaw?: unknown
+  now?: number
+}): UserVipInfo {
+  const vipRoot = asRecord(input.vipRaw)
+  const vipData = asRecord(vipRoot?.data) ?? vipRoot
+  const now = input.now ?? readPositiveNumber(vipData?.now) ?? Date.now()
+  const redplus = asRecord(vipData?.redplus)
+  const associator = asRecord(vipData?.associator)
+  const musicPackage = asRecord(vipData?.musicPackage)
+
+  const svipExp = readPositiveNumber(redplus?.expireTime) ?? 0
+  const vipExp = readPositiveNumber(associator?.expireTime) ?? 0
+  const pkgExp = readPositiveNumber(musicPackage?.expireTime) ?? 0
+  const growthRoot = asRecord(input.growthRaw)
+  const growthData = asRecord(growthRoot?.data)
+  const levelCard = asRecord(growthData?.userLevel) ?? asRecord(growthData?.levelCard) ?? growthData
+
+  const redVipLevel =
+    readPositiveNumber(vipData?.redVipLevel) ??
+    readPositiveNumber(redplus?.vipLevel) ??
+    readPositiveNumber(associator?.vipLevel) ??
+    readPositiveNumber(levelCard?.level)
+
+  const isSvip = svipExp > now
+  const isAssociator = vipExp > now
+  const isPkg = pkgExp > now
+  const tier: UserVipInfo['tier'] = isSvip
+    ? 'svip'
+    : isAssociator
+      ? 'vip'
+      : isPkg
+        ? 'package'
+        : 'none'
+  const expireTime = isSvip ? svipExp : isAssociator ? vipExp : isPkg ? pkgExp : undefined
+  const label = isSvip ? '黑胶SVIP' : isAssociator ? '黑胶VIP' : isPkg ? '音乐包' : '普通用户'
+
+  const growthPoint =
+    readPositiveNumber(growthData?.growthPoint) ??
+    readPositiveNumber(growthData?.point) ??
+    readPositiveNumber(levelCard?.growthPoint) ??
+    readPositiveNumber(vipData?.growthPoint)
+  const nextGrowthPoint =
+    readPositiveNumber(growthData?.nextGrowthPoint) ??
+    readPositiveNumber(growthData?.nextLevelPoint) ??
+    readPositiveNumber(levelCard?.nextLevelPoint)
+  const continuousDays =
+    readPositiveNumber(vipData?.redVipAnnualCount && Number(vipData.redVipAnnualCount) > 10 ? vipData.redVipAnnualCount : undefined) ??
+    readPositiveNumber(vipData?.continueDays) ??
+    readPositiveNumber(vipData?.vipDays) ??
+    readPositiveNumber(growthData?.continueDays) ??
+    readPositiveNumber(growthData?.continuousDays) ??
+    readPositiveNumber(levelCard?.continueDays)
+  const assetCount =
+    readPositiveNumber(growthData?.assetCount) ??
+    readPositiveNumber(growthData?.vipAsset) ??
+    readPositiveNumber(vipData?.assetCount) ??
+    readPositiveNumber(vipData?.score)
+
+  const unclaimedTasks: VipTaskItem[] = []
+  const tasksRoot = asRecord(input.tasksRaw)
+  const tasksData = asRecord(tasksRoot?.data)
+  const taskGroups = Array.isArray(tasksData?.taskList)
+    ? tasksData.taskList
+    : Array.isArray(tasksData?.list)
+      ? tasksData.list
+      : Array.isArray(tasksRoot?.data)
+        ? tasksRoot.data
+        : []
+  for (const group of taskGroups) {
+    const gRec = asRecord(group)
+    const inner = Array.isArray(gRec?.taskItems) ? gRec.taskItems : [gRec]
+    for (const rawTask of inner) {
+      const task = asRecord(rawTask)
+      const basic = asRecord(task?.taskInfo) ?? task
+      const unGetIds = Array.isArray(task?.unGetIds)
+        ? task.unGetIds
+        : Array.isArray(basic?.unGetIds)
+          ? basic.unGetIds
+          : []
+      const title =
+        typeof basic?.action === 'string' && basic.action.trim()
+          ? basic.action.trim()
+          : typeof basic?.name === 'string' && basic.name.trim()
+            ? basic.name.trim()
+            : typeof basic?.title === 'string' && basic.title.trim()
+              ? basic.title.trim()
+              : ''
+      if (unGetIds.length > 0 && title) {
+        for (const rawId of unGetIds) {
+          const id = String(rawId ?? '').trim()
+          if (!id) continue
+          unclaimedTasks.push({
+            id,
+            title,
+            subtitle:
+              typeof basic?.description === 'string' && basic.description.trim()
+                ? basic.description.trim()
+                : undefined,
+            points: readPositiveNumber(task?.growthPoint ?? basic?.growthPoint),
+          })
+        }
+      }
+    }
+  }
+
+  const perks: VipPerkItem[] = []
+  const benefitsRoot = asRecord(input.benefitsRaw)
+  const benefitsData = asRecord(benefitsRoot?.data)
+  const rawBenefits =
+    (Array.isArray(benefitsData?.benefits) && benefitsData.benefits) ||
+    (Array.isArray(benefitsData?.benefitList) && benefitsData.benefitList) ||
+    (Array.isArray(benefitsData?.list) && benefitsData.list) ||
+    (Array.isArray(benefitsData?.rights) && benefitsData.rights) ||
+    []
+  for (const rawPerk of rawBenefits) {
+    const p = asRecord(rawPerk)
+    const title =
+      typeof p?.name === 'string' && p.name.trim()
+        ? p.name.trim()
+        : typeof p?.title === 'string' && p.title.trim()
+          ? p.title.trim()
+          : typeof p?.benefitName === 'string' && p.benefitName.trim()
+            ? p.benefitName.trim()
+            : ''
+    if (!title) continue
+    const subtitle =
+      typeof p?.subTitle === 'string' && p.subTitle.trim()
+        ? p.subTitle.trim()
+        : typeof p?.desc === 'string' && p.desc.trim()
+          ? p.desc.trim()
+          : typeof p?.description === 'string' && p.description.trim()
+            ? p.description.trim()
+            : undefined
+    const status =
+      typeof p?.btnText === 'string' && p.btnText.trim()
+        ? p.btnText.trim()
+        : typeof p?.statusDesc === 'string' && p.statusDesc.trim()
+          ? p.statusDesc.trim()
+          : undefined
+    const url =
+      typeof p?.url === 'string' && /^https?:\/\//i.test(p.url.trim())
+        ? p.url.trim()
+        : undefined
+    perks.push({ title, subtitle, status, url })
+  }
+
+  const unclaimedPerkCount =
+    readPositiveNumber(benefitsData?.unreceivedCount ?? benefitsData?.pendingCount) ??
+    unclaimedTasks.length
+
+  return {
+    isVip: isSvip || isAssociator || isPkg,
+    isSvip,
+    tier,
+    label,
+    badgeLabel: formatVipBadgeLabel(tier, redVipLevel),
+    expireTime,
+    svipExpireTime: svipExp > 0 ? svipExp : undefined,
+    vipExpireTime: vipExp > 0 ? vipExp : undefined,
+    packageExpireTime: pkgExp > 0 ? pkgExp : undefined,
+    redVipLevel,
+    growthPoint,
+    nextGrowthPoint,
+    continuousDays,
+    assetCount,
+    unclaimedPerkCount: unclaimedPerkCount > 0 ? unclaimedPerkCount : undefined,
+    unclaimedTasks: unclaimedTasks.length > 0 ? unclaimedTasks : undefined,
+    perks: perks.length > 0 ? perks : undefined,
+  }
+}
+
 export async function getVipInfo(): Promise<UserVipInfo | null> {
   for (const path of [
     '/weapi/music-vip-membership/client/vip/info',
@@ -377,13 +590,156 @@ export async function getVipInfo(): Promise<UserVipInfo | null> {
     try {
       const data = await weapiPost<{ code?: number; data?: unknown }>(path, {})
       if (data?.code === 200 && data.data) {
-        return parseVipInfo(data)
+        const parsed = parseVipDetail({ vipRaw: data })
+        return parsed
       }
     } catch {
-      // try fallback endpoint
     }
   }
   return null
+}
+
+export async function getVipDetail(): Promise<UserVipInfo> {
+  const [vipRes, growthRes, tasksRes, benefitsRes] = await Promise.all([
+    ncmPcPost('/eapi/music-vip-membership/client/vip/info', {}).then((res) =>
+      res ?? weapiPost('/weapi/music-vip-membership/client/vip/info', {}).catch(() => null),
+    ),
+    ncmPcPost('/eapi/vipnewcenter/app/level/growhpoint/basic', {}).then((res) =>
+      res ?? weapiPost('/weapi/vip/growthpoint', {}).catch(() => null),
+    ),
+    ncmPcPost('/eapi/vipnewcenter/app/user/vip/tasks', {}).then((res) =>
+      res ?? weapiPost('/weapi/vip/tasks', {}).catch(() => null),
+    ),
+    ncmPcPost('/eapi/vipnewcenter/app/level/benefit/list', {}).catch(() => null),
+  ])
+  return parseVipDetail({
+    vipRaw: vipRes,
+    growthRaw: growthRes,
+    tasksRaw: tasksRes,
+    benefitsRaw: benefitsRes,
+  })
+}
+
+export async function claimVipGrowthPoints(ids: string[]): Promise<boolean> {
+  const cleanIds = ids.map((id) => id.trim()).filter(Boolean)
+  if (cleanIds.length === 0) return false
+  const payload = { ids: cleanIds.join(',') }
+  const res =
+    (await ncmPcPost<{ code?: number }>('/eapi/vip/growthpoint/get', payload)) ??
+    (await weapiPost<{ code?: number }>('/weapi/vip/growthpoint/get', payload).catch(() => null))
+  if (res?.code === 301) throw new Error('NEED_LOGIN')
+  return res?.code === 200
+}
+
+const QUALITY_RIGHT_RESOURCES: ReadonlyArray<readonly [number, AudioQualityLevel]> = [
+  [33, 'jyeffect'],
+  [32, 'sky'],
+  [31, 'jymaster'],
+]
+
+export function parseAccountQualityRights(raw: unknown, now = Date.now()): AccountQualityRights {
+  const root = asRecord(raw)
+  const list = Array.isArray(root?.data) ? root.data : null
+  if (root?.code !== 200 || !list) {
+    return { allowedLevels: [], deniedLevels: [], complete: false }
+  }
+  const allowedLevels: AudioQualityLevel[] = []
+  const deniedLevels: AudioQualityLevel[] = []
+  let complete = true
+  for (const [resourceType, level] of QUALITY_RIGHT_RESOURCES) {
+    const match = list
+      .map(asRecord)
+      .find(
+        (item) =>
+          item &&
+          Number(item.resourceType) === resourceType &&
+          Number(item.resourceId ?? 0) === 0,
+      )
+    if (!match || typeof match.canUse !== 'boolean') {
+      complete = false
+      continue
+    }
+    const expiry = readPositiveNumber(match.expireTime) ?? 0
+    const left = readPositiveNumber(match.leftTime) ?? 0
+    if (expiry > 0 && expiry <= now) {
+      complete = false
+      continue
+    }
+    const usable = match.canUse
+    if (usable && Number(match.userSrc ?? -1) === 0 && (Number(match.trialStatus ?? 0) !== 2 || (left <= 0 && expiry <= 0))) {
+      continue
+    }
+    if (usable) allowedLevels.push(level)
+    else deniedLevels.push(level)
+  }
+  return { allowedLevels, deniedLevels, complete }
+}
+
+export async function getAccountQualityRights(): Promise<AccountQualityRights> {
+  const payload = {
+    resourceTypeList: QUALITY_RIGHT_RESOURCES.map(([type]) => type).join(','),
+    resourceIdList: QUALITY_RIGHT_RESOURCES.map(() => '0').join(','),
+  }
+  const res =
+    (await ncmPcPost('/eapi/vipauth/app/auth/query', payload)) ??
+    (await weapiPost('/weapi/vipauth/app/auth/query', payload).catch(() => null))
+  return parseAccountQualityRights(res)
+}
+
+export function parseUserBadgeSummary(profile?: UserProfile | null, medalRaw?: unknown): UserBadgeSummary {
+  const tags: string[] = []
+  const pushTag = (raw: unknown) => {
+    if (typeof raw !== 'string') return
+    const trimmed = raw.trim()
+    if (trimmed && !tags.includes(trimmed)) tags.push(trimmed)
+  }
+
+  let identityTag: string | undefined
+  if (Array.isArray(profile?.allAuthTypes)) {
+    for (const auth of profile.allAuthTypes) {
+      if (!identityTag && typeof auth?.desc === 'string' && auth.desc.trim()) {
+        identityTag = auth.desc.trim()
+      }
+      if (Array.isArray(auth?.tags)) {
+        for (const tag of auth.tags) pushTag(tag)
+      }
+    }
+  }
+  if (Array.isArray(profile?.expertTags)) {
+    for (const tag of profile.expertTags) pushTag(tag)
+  }
+
+  const root = asRecord(medalRaw)
+  const data = asRecord(root?.data)
+  const medals = Array.isArray(data?.medals)
+    ? data.medals
+    : Array.isArray(data?.medalList)
+      ? data.medalList
+      : Array.isArray(root?.data)
+        ? root.data
+        : []
+  const ownedCount = medals.filter((m) => {
+    const rec = asRecord(m)
+    return rec?.owned !== false && rec?.obtained !== false
+  }).length
+  const medalCount =
+    readPositiveNumber(data?.totalCount ?? data?.ownedCount ?? data?.count) ?? ownedCount
+
+  return {
+    medalCount,
+    tags: tags.slice(0, 6),
+    identityTag,
+  }
+}
+
+export async function getUserBadgeSummary(
+  uid: number,
+  profile?: UserProfile | null,
+): Promise<UserBadgeSummary> {
+  const medalRaw = await ncmPcPost('/eapi/user/medal/list', { userId: String(uid) }).catch(
+    () => null,
+  )
+  return parseUserBadgeSummary(profile, medalRaw)
 }
 
 const BINDING_LABELS: Record<number, string> = {
@@ -524,15 +880,13 @@ export function markSignedInToday(uid: number): void {
   try {
     localStorage.setItem(`netease_player_signin_date_${uid}`, getTodaySigninKey())
   } catch {
-    // ignore storage errors
   }
 }
 
-export function clearSignedInToday(uid: number): void {
+function clearSignedInToday(uid: number): void {
   try {
     localStorage.removeItem(`netease_player_signin_date_${uid}`)
   } catch {
-    // ignore storage errors
   }
 }
 
@@ -548,15 +902,13 @@ export function markVinylSignedInToday(uid: number): void {
   try {
     localStorage.setItem(`netease_player_vinyl_signin_date_${uid}`, getTodaySigninKey())
   } catch {
-    // ignore storage errors
   }
 }
 
-export function clearVinylSignedInToday(uid: number): void {
+function clearVinylSignedInToday(uid: number): void {
   try {
     localStorage.removeItem(`netease_player_vinyl_signin_date_${uid}`)
   } catch {
-    // ignore storage errors
   }
 }
 
@@ -1105,4 +1457,106 @@ export async function loginWithCookie(cookie: string): Promise<UserProfile> {
     throw new Error(data?.error || 'Cookie 无效或已过期，请重新导出')
   }
   return data.profile
+}
+
+export async function importOfficialClientSession(): Promise<{
+  profile: UserProfile
+  sourcePath: string
+  cookieCount: number
+  hasRefreshToken: boolean
+}> {
+  if (!window.electronAPI?.importOfficialSession) {
+    throw new Error('当前环境不支持导入本机官方客户端登录态')
+  }
+  const res = await window.electronAPI.importOfficialSession()
+  const profile = res?.account?.profile
+  if (!profile?.userId) {
+    throw new Error('官方客户端登录态已失效，请重新登录官方客户端')
+  }
+  return {
+    profile,
+    sourcePath: res.sourcePath,
+    cookieCount: res.cookieCount,
+    hasRefreshToken: res.hasRefreshToken,
+  }
+}
+
+export async function refreshLoginToken(): Promise<boolean> {
+  try {
+    if (window.electronAPI?.refreshLoginToken) {
+      return await window.electronAPI.refreshLoginToken()
+    }
+    const res = await weapiPost<{ code?: number }>('/weapi/login/token/refresh', {}, { os: 'pc' })
+    return res?.code === 200
+  } catch {
+    return false
+  }
+}
+
+let cachedRegionTable: RegionTable | null = null
+
+export async function getRegionCodes(): Promise<RegionTable> {
+  if (cachedRegionTable) return cachedRegionTable
+  const res = await clientApiPost<{
+    code?: number
+    data?: {
+      version?: string
+      provinces?: Array<{ id?: number; name?: string; cities?: Record<string, string> }>
+    }
+  }>('/api/lbs/region/code', {})
+  if (res?.code !== 200 || !res.data) {
+    return { version: '', provinces: [] }
+  }
+  const provinces: RegionProvince[] = (res.data.provinces ?? [])
+    .map((p) => {
+      const cities: RegionCity[] = Object.entries(p.cities ?? {})
+        .map(([k, v]) => ({ id: Number(k), name: String(v) }))
+        .filter((c) => Number.isFinite(c.id) && c.id > 0 && c.name)
+        .sort((a, b) => a.id - b.id)
+      return {
+        id: Number(p.id ?? 0),
+        name: String(p.name ?? '').trim(),
+        cities,
+      }
+    })
+    .filter((p) => p.id > 0 && p.name)
+  cachedRegionTable = { version: String(res.data.version ?? ''), provinces }
+  return cachedRegionTable
+}
+
+export async function checkNicknameAvailable(nickname: string): Promise<NicknameCheckResult> {
+  const trimmed = nickname.trim()
+  if (!trimmed) {
+    return { duplicated: false, nickname: '', candidates: [] }
+  }
+  const res = await clientApiPost<{
+    code?: number
+    duplicated?: boolean
+    nickname?: string
+    candidateNicknames?: string[]
+  }>('/api/nickname/duplicated', { nickname: trimmed })
+  return {
+    duplicated: Boolean(res?.duplicated),
+    nickname: res?.nickname || trimmed,
+    candidates: Array.isArray(res?.candidateNicknames) ? res.candidateNicknames : [],
+  }
+}
+
+export async function uploadUserAvatar(
+  dataUrl: string,
+  ext: 'jpg' | 'png',
+  imgSize: number,
+  imgX = 0,
+  imgY = 0,
+): Promise<string> {
+  const docId = await uploadNosImage('avatar', dataUrl, ext)
+  const query = `imgid=${encodeURIComponent(docId)}&imgSize=${Math.round(imgSize)}&imgX=${Math.round(imgX)}&imgY=${Math.round(imgY)}`
+  const commit = await weapiPost<{ code?: number; message?: string; url?: string }>(
+    `/weapi/user/avatar/upload/v1?${query}`,
+    { imgid: docId },
+    { os: 'pc' },
+  )
+  if (commit?.code === 301) throw new Error('NEED_LOGIN')
+  if (commit?.code !== 200) throw new Error(commit?.message || '更新头像失败')
+  return commit.url || ''
 }

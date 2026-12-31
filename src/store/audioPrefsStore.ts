@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import type { HifiStatus, OutputEngineMode } from '../api/types'
 import { setLoudnessNormalize } from '../core/audioReactive'
+import { setUnblockEnabled as syncUnblockEnabled } from './player/tracks'
 import { usePlayerStore } from './playerStore'
 import type { PlayerState } from './player/types'
 
@@ -27,6 +28,7 @@ interface AudioPrefsData {
   wasapiDeviceId: string
   wasapiDeviceLabel: string
   bitPerfect: boolean
+  unblockEnabled: boolean
 }
 
 const DEFAULT_PREFS: AudioPrefsData = {
@@ -38,6 +40,7 @@ const DEFAULT_PREFS: AudioPrefsData = {
   wasapiDeviceId: '',
   wasapiDeviceLabel: '',
   bitPerfect: false,
+  unblockEnabled: true,
 }
 
 function normalizeEngine(raw: unknown): OutputEngineMode {
@@ -60,6 +63,7 @@ function loadPrefs(): AudioPrefsData {
       wasapiDeviceLabel:
         typeof parsed.wasapiDeviceLabel === 'string' ? parsed.wasapiDeviceLabel : '',
       bitPerfect: parsed.bitPerfect === true,
+      unblockEnabled: parsed.unblockEnabled !== false,
     }
   } catch {
     return { ...DEFAULT_PREFS }
@@ -75,11 +79,13 @@ interface AudioPrefsStore extends AudioPrefsData {
   setOutputEngine: (mode: OutputEngineMode) => void
   setWasapiDevice: (id: string, label?: string) => void
   setBitPerfect: (enabled: boolean) => void
+  setUnblockEnabled: (enabled: boolean) => void
   setHifiStatus: (status: HifiStatus | null, allowFallback?: boolean) => void
 }
 
 const initial = loadPrefs()
 setLoudnessNormalize(initial.loudnessNormalize)
+syncUnblockEnabled(initial.unblockEnabled)
 
 export const useAudioPrefsStore = create<AudioPrefsStore>((set, get) => {
   function update(patch: Partial<AudioPrefsData>) {
@@ -91,7 +97,6 @@ export const useAudioPrefsStore = create<AudioPrefsStore>((set, get) => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(get(), Object.keys(DEFAULT_PREFS)))
     } catch {
-      // Preferences still apply to this session if storage is unavailable.
     }
   }
 
@@ -121,6 +126,11 @@ export const useAudioPrefsStore = create<AudioPrefsStore>((set, get) => {
         void window.electronAPI?.hifiSetBitPerfect?.(bitPerfect)
       }
     },
+    setUnblockEnabled: (unblockEnabled) => {
+      if (get().unblockEnabled === unblockEnabled) return
+      update({ unblockEnabled })
+      syncUnblockEnabled(unblockEnabled)
+    },
     setHifiStatus: (hifiStatus, allowFallback = false) => {
       if (get().outputEngine !== 'webview' || allowFallback) set({ hifiStatus })
     },
@@ -132,7 +142,6 @@ function formatSignal(rate: number, bits: number, format?: string) {
   return [rate > 0 && `${rate / 1000} kHz`, depth].filter(Boolean).join(' / ')
 }
 
-// Keep clock ticks out of the settings, lyrics and player bar render paths.
 export function selectHifiOutput({ hifiStatus: status }: AudioPrefsStore) {
   if (!status?.active) return null
   const exclusive = status.mode === 'exclusive'

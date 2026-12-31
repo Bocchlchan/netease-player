@@ -35,6 +35,15 @@ export function toLocalCoverUrl(filePath: string, version = 0): string {
   return `http://ctunes-asset.localhost/cover?path=${encodeURIComponent(filePath)}&v=${version}`
 }
 
+export function openExternalUrl(url: string): void {
+  if (!url) return
+  if (window.electronAPI?.openExternal) {
+    void window.electronAPI.openExternal(url)
+  } else {
+    window.open(url, '_blank', 'noopener,noreferrer')
+  }
+}
+
 export function toLocalAssetUrl(filePath: string): string {
   if (isTauriRuntime()) {
     return `http://ctunes-asset.localhost/local?path=${encodeURIComponent(filePath)}`
@@ -99,6 +108,24 @@ function initTauriBridge(): void {
         payload,
         headerOverride: headerOverride ?? null,
       }),
+    neteaseXeapiPost: (apiPath, payload, useWatchman) =>
+      invoke('netease_xeapi_post', {
+        apiPath,
+        payload,
+        useWatchman: Boolean(useWatchman),
+      }),
+    refreshLoginToken: () => invoke<boolean>('netease_refresh_login_token'),
+    importOfficialSession: () => invoke('netease_import_official_session'),
+    uploadImageNos: ({ objectKey, nosToken, mime, dataBase64 }) =>
+      invoke<boolean>('netease_upload_image_nos', { objectKey, nosToken, mime, dataBase64 }),
+    encodeAudioFingerprint: (samples) => invoke<string>('audio_encode_fingerprint', { samples }),
+    decodeSoundEffect: ({ url, expectedMd5, style }) =>
+      invoke('netease_decode_sound_effect', {
+        url,
+        expectedMd5: expectedMd5 ?? null,
+        style: style ?? null,
+      }),
+    unblockResolve: (song) => invoke('unblock_resolve', { song }),
     getCheckToken: () => invoke<string>('netease_get_check_token'),
     getCsrfToken: () => invoke<string>('netease_get_csrf'),
     exportCookie: () => invoke<string>('netease_export_cookie'),
@@ -226,6 +253,8 @@ function initTauriBridge(): void {
         availHeight: number
       } | null>('window_get_display_info'),
     setWindowZoom: (factor) => invoke<number>('window_set_zoom', { factor }),
+    setMiniMode: (enabled) => invoke<boolean>('window_set_mini_mode', { enabled }),
+    onMiniModeChange: (cb) => subscribe<boolean>('window:mini-mode-change', cb),
     onDisplayChange: (cb) =>
       subscribe<{
         scaleFactor: number

@@ -38,7 +38,6 @@ export function useDesktopIntegration(onToggleLikeCurrent?: () => void) {
     window.electronAPI?.syncPlaybackState?.({ title, artist, isPlaying })
   }, [currentSong, isPlaying, autoUncensorLyricEnabled])
 
-  // Listen outside React so each audio tick doesn't re-render the entire app.
   useEffect(() => {
     const send = window.electronAPI?.updateDesktopLyric
     if (!desktopLyricOpen || !send) return
@@ -209,7 +208,6 @@ export function useDesktopIntegration(onToggleLikeCurrent?: () => void) {
           position: Math.min(duration, Math.max(0, currentTime)),
         })
       } catch {
-        // Some platforms expose mediaSession without position support.
       }
     }
     syncPosition(usePlayerStore.getState())

@@ -11,6 +11,7 @@ import {
 } from '../api/netease'
 import { AnimatedNumber } from './AnimatedNumber'
 import { useAnimatedPresence } from '../hooks/useAnimatedPresence'
+import { openExternalUrl } from '../tauriBridge'
 import { SmoothHeight } from './SmoothHeight'
 import { SmoothImage } from './SmoothImage'
 
@@ -21,14 +22,6 @@ interface VinylCheckinModalProps {
   onClose: () => void
   onPlaySong: (song: Song) => void
   onToggleLike: (song: Song) => void
-}
-
-function openExternalUrl(url: string) {
-  if (window.electronAPI?.openExternal) {
-    void window.electronAPI.openExternal(url)
-  } else {
-    window.open(url, '_blank', 'noopener,noreferrer')
-  }
 }
 
 function VinylCheckinBody({

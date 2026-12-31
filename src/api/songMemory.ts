@@ -1,4 +1,4 @@
-import { weapiPost } from './client'
+import { asRecord, weapiPost } from './client'
 
 export interface FirstListenMilestone {
   dateText: string
@@ -128,12 +128,6 @@ export function parseCalendarDate(raw: unknown, nowMs = Date.now()): ParsedCalen
     daysAgo,
     companionshipDays: daysAgo + 1,
   }
-}
-
-function asRecord(val: unknown): Record<string, unknown> | null {
-  return val && typeof val === 'object' && !Array.isArray(val)
-    ? (val as Record<string, unknown>)
-    : null
 }
 
 function readString(val: unknown): string | null {

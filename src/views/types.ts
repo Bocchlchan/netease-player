@@ -7,6 +7,7 @@ import type {
   LyricSearchSong,
   MvItem,
   PlaylistSummary,
+  SearchBestMatchResult,
   Song,
   UserDetailInfo,
   UserProfile,
@@ -44,6 +45,7 @@ export interface SearchResultsState {
   mvs: MvItem[]
   djRadios: DjRadio[]
   users: UserProfile[]
+  bestMatch?: SearchBestMatchResult
   errorCode?: number
   errorMessage?: string
 }

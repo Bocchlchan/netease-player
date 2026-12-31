@@ -19,9 +19,27 @@ Object.defineProperty(globalThis, 'localStorage', {
 })
 
 const { wrapPosterText, dataUrlToPngBlob } = await server.ssrLoadModule('/src/core/lyricPoster.ts')
-const { getPersonalFm, getSongChorus } = await server.ssrLoadModule('/src/api/catalog.ts')
-const { getHistoryRecommendDates, getHistoryRecommendSongs } = await server.ssrLoadModule('/src/api/library.ts')
-const { parseListeningReportBundle, secondsOrMsToMinutes } = await server.ssrLoadModule('/src/api/listeningReport.ts')
+const { getPersonalFm, getSearchBestMatch, getSongChorus } = await server.ssrLoadModule('/src/api/catalog.ts')
+const { areBpmsCompatible, areModesHarmonic, planSmartAutoMix } = await server.ssrLoadModule('/src/core/smartAutomix.ts')
+const {
+  getHistoryRecommendDates,
+  getHistoryRecommendSongs,
+  reportPlayStart,
+  scrobblePlayRecord,
+} = await server.ssrLoadModule('/src/api/library.ts')
+const {
+  computePeriodRange,
+  getAvailableAnnualYears,
+  parseAnnualFootprintItem,
+  parseListeningReportBundle,
+  secondsOrMsToMinutes,
+} = await server.ssrLoadModule('/src/api/listeningReport.ts')
+const {
+  formatVipBadgeLabel,
+  parseAccountQualityRights,
+  parseUserBadgeSummary,
+  parseVipDetail,
+} = await server.ssrLoadModule('/src/api/user.ts')
 const { usePlayerStore } = await server.ssrLoadModule('/src/store/playerStore.ts')
 
 beforeEach(() => {
@@ -188,4 +206,244 @@ test('parseListeningReportBundle handles durations, weekflow timeline, annual ca
     totalRes: { code: 301 },
   })
   assert.equal(unauth.needLogin, true)
+})
+
+test('VIP 详情、徽章标签与年度/周月足迹解析准确', () => {
+  const now = new Date(2026, 11, 31, 12, 0, 0).getTime()
+  const future = new Date(2027, 0, 12, 12, 0, 0).getTime()
+
+  assert.equal(formatVipBadgeLabel('svip', 7), 'SVIP·柒')
+  assert.equal(formatVipBadgeLabel('vip', 3), 'VIP·叁')
+  assert.equal(formatVipBadgeLabel('package', 2), '音乐包')
+  assert.equal(formatVipBadgeLabel('none', 0), '')
+
+  const vip = parseVipDetail({
+    now,
+    vipRaw: {
+      code: 200,
+      data: {
+        redVipLevel: 7,
+        redplus: { expireTime: future },
+        associator: { expireTime: future },
+        redVipAnnualCount: 1292,
+      },
+    },
+    growthRaw: {
+      code: 200,
+      data: { growthPoint: 33039, nextGrowthPoint: 40000, assetCount: 109 },
+    },
+    tasksRaw: {
+      code: 200,
+      data: {
+        taskList: [
+          { taskItems: [{ unGetIds: ['t1_7'], taskInfo: { action: '每日听歌' }, growthPoint: 10 }] },
+        ],
+      },
+    },
+    benefitsRaw: {
+      code: 200,
+      data: {
+        unreceivedCount: 5,
+        benefits: [{ name: '超清母带', subTitle: '限时体验', btnText: '领取' }],
+      },
+    },
+  })
+  assert.equal(vip.isSvip, true)
+  assert.equal(vip.badgeLabel, 'SVIP·柒')
+  assert.equal(vip.growthPoint, 33039)
+  assert.equal(vip.assetCount, 109)
+  assert.equal(vip.continuousDays, 1292)
+  assert.equal(vip.unclaimedPerkCount, 5)
+  assert.equal(vip.unclaimedTasks?.[0]?.id, 't1_7')
+  assert.equal(vip.perks?.[0]?.title, '超清母带')
+
+  const badge = parseUserBadgeSummary(
+    {
+      userId: 1,
+      nickname: 'Test',
+      avatarUrl: '',
+      expertTags: ['电音迷', 'house爱好者'],
+      allAuthTypes: [{ desc: '音乐达人', tags: ['电音迷'] }],
+    },
+    { code: 200, data: { totalCount: 27 } },
+  )
+  assert.equal(badge.medalCount, 27)
+  assert.equal(badge.identityTag, '音乐达人')
+  assert.deepEqual(badge.tags, ['电音迷', 'house爱好者'])
+
+  const years = getAvailableAnnualYears(now)
+  assert.equal(years[0], 2026)
+  assert.ok(years.includes(2025))
+
+  const weekRange = computePeriodRange('week', 0, now)
+  assert.equal(weekRange.totalDays, 7)
+  assert.equal(weekRange.label, '12.27 - 1.2')
+  const reportEndDate = new Date(weekRange.reportEndMs)
+  assert.equal(reportEndDate.getHours(), 0)
+  assert.equal(reportEndDate.getMinutes(), 0)
+  assert.equal(reportEndDate.getSeconds(), 0)
+  assert.equal(secondsOrMsToMinutes(68_400_000, 86_400 * 1.1), 1140)
+
+  const nestedDuration = parseListeningReportBundle({
+    period: 'week',
+    periodOffset: 0,
+    nowMs: now,
+    annualYear: 2026,
+    reportRes: {
+      code: 200,
+      data: {
+        summary: { totalListenDuration: 133_200_000 },
+        listenData: { dayStats: [{ dayTimestamp: now, playDuration: 3_600_000 }] },
+      },
+    },
+  })
+  assert.equal(nestedDuration.periodDurationMinutes, 2220)
+  assert.equal(nestedDuration.dailyBars.find((b) => b.isToday)?.minutes, 60)
+
+  const annual = parseAnnualFootprintItem(2026, {
+    code: 200,
+    data: {
+      title: '2026年度听歌报告',
+      summary: {
+        totalListenDuration: 1545 * 3600,
+        totalListenCount: 6852,
+        favoriteArtist: { artistName: 'Artist X' },
+      },
+    },
+  })
+  assert.equal(annual?.year, 2026)
+  assert.equal(annual?.durationMinutes, 1545 * 60)
+  assert.equal(annual?.songCount, 6852)
+  assert.equal(annual?.topArtistName, 'Artist X')
+
+  const withBars = parseListeningReportBundle({
+    period: 'week',
+    periodOffset: 0,
+    nowMs: now,
+    annualYear: 2026,
+    reportRes: {
+      code: 200,
+      data: {
+        listenDuration: 37 * 3600,
+        dailyList: [{ date: now, listenDuration: 19 * 3600 }],
+      },
+    },
+  })
+  assert.equal(withBars.dailyBars.length, 7)
+  assert.equal(withBars.listenedDays, 1)
+  assert.equal(withBars.dailyBars.find((b) => b.isToday)?.minutes, 19 * 60)
+})
+
+test('weblog reporting, personal FM payload, server VIP clock, and quality rights match protocol', async () => {
+  const eapiCalls = []
+  globalThis.window = {
+    electronAPI: {
+      neteaseEapiPost: async (host, apiPath, payload, headerOverride) => {
+        eapiCalls.push({ host, apiPath, payload, headerOverride })
+        return { code: 200, data: [] }
+      },
+    },
+  }
+
+  assert.equal(await reportPlayStart(186016, ''), true)
+  const startLog = JSON.parse(eapiCalls[0].payload.logs)[0]
+  assert.equal(eapiCalls[0].host, 'clientlog.music.163.com')
+  assert.equal(eapiCalls[0].headerOverride.os, 'osx')
+  assert.equal(startLog.json.id, 186016)
+  assert.equal(startLog.json.content, '')
+
+  assert.equal(await scrobblePlayRecord(186016, '99', 42), true)
+  const playLog = JSON.parse(eapiCalls[1].payload.logs)[0]
+  assert.equal(playLog.json.id, 186016)
+  assert.equal(playLog.json.content, 'id=99')
+  assert.equal(playLog.json.time, 42)
+
+  await getPersonalFm('DEFAULT', 3)
+  assert.equal(eapiCalls[2].payload.imageFm, 1)
+  assert.equal(eapiCalls[2].payload.mode, 'DEFAULT')
+  assert.equal('subMode' in eapiCalls[2].payload, false)
+
+  const serverNow = Date.UTC(2027, 0, 10)
+  const vip = parseVipDetail({
+    vipRaw: {
+      code: 200,
+      data: {
+        now: serverNow,
+        redplus: { expireTime: serverNow - 1000 },
+        associator: { expireTime: serverNow + 86_400_000 },
+      },
+    },
+  })
+  assert.equal(vip.isSvip, false)
+  assert.equal(vip.tier, 'vip')
+
+  const rights = parseAccountQualityRights(
+    {
+      code: 200,
+      data: [
+        { resourceType: 33, resourceId: 0, canUse: true, expireTime: serverNow + 60_000, userSrc: 1 },
+        { resourceType: 32, resourceId: 0, canUse: false, expireTime: serverNow + 60_000 },
+        { resourceType: 31, resourceId: 0, canUse: true, expireTime: serverNow - 1000 },
+      ],
+    },
+    serverNow,
+  )
+  assert.deepEqual(rights.allowedLevels, ['jyeffect'])
+  assert.deepEqual(rights.deniedLevels, ['sky'])
+  assert.equal(rights.complete, false)
+})
+
+test('smartAutomix plans rhythm, vocal, silence, blocked genres, and bestmatch parses DTOs', async () => {
+  assert.equal(areModesHarmonic('C:Major', 'G:Major'), true)
+  assert.equal(areModesHarmonic('bG:Major', 'Db:Major'), true)
+  assert.equal(areModesHarmonic('C:Major', 'F#:Major'), false)
+  assert.equal(areBpmsCompatible(120, 126), true)
+  assert.equal(areBpmsCompatible(128, 64), true)
+  assert.equal(areBpmsCompatible(120, 150), false)
+
+  const rhythm = planSmartAutoMix(
+    { songId: 1, bpm: 120, mode: 'C:Major', lengthMs: 180_000, vocalTime: { start: 5000, end: 173_000 } },
+    { songId: 2, bpm: 122, mode: 'G:Major', lengthMs: 190_000, vocalTime: { start: 7000, end: 180_000 }, silenceTime: { start: 500, end: 189_000 } },
+  )
+  assert.equal(rhythm.strategy, 'rhythm')
+  assert.equal(rhythm.beatSync, true)
+
+  const blocked = planSmartAutoMix(
+    { songId: 1, bpm: 120, genre: '古典', lengthMs: 180_000 },
+    { songId: 2, bpm: 120, lengthMs: 180_000 },
+  )
+  assert.equal(blocked.strategy, 'none')
+
+  const vocal = planSmartAutoMix(
+    { songId: 1, bpm: 90, mode: 'C:Major', lengthMs: 180_000, vocalTime: { start: 3000, end: 176_000 } },
+    { songId: 2, bpm: 140, mode: 'F#:Major', lengthMs: 180_000, vocalTime: { start: 4000, end: 170_000 } },
+  )
+  assert.equal(vocal.strategy, 'vocal')
+
+  const calls = []
+  globalThis.window = {
+    electronAPI: {
+      neteaseXeapiPost: async () => {
+        calls.push('xeapi')
+        throw new Error('offline')
+      },
+      neteaseEapiPost: async (_host, apiPath) => {
+        calls.push(apiPath)
+        return {
+          code: 200,
+          data: {
+            resDTOList: [
+              {
+                resourceType: 'artist',
+                resourceDTO: { resourceId: 7, baseInfo: { artistDTO: { id: 7, name: 'Test Artist', picUrl: 'https://img/a.jpg' } } },
+              },
+            ],
+          },
+        }
+      },
+    },
+  }
+  const best = await getSearchBestMatch('Test')
+  assert.deepEqual(calls, ['xeapi', '/eapi/search/bestmatch/get'])
+  assert.equal(best.artists[0]?.name, 'Test Artist')
 })

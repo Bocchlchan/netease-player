@@ -18,7 +18,7 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder
 type Aes128EcbEnc = ecb::Encryptor<Aes128>;
 
 const PC_APP_VER_WEAPI: &str = "2.10.11.201538";
-const PC_APP_VER_EAPI: &str = "3.1.44.205670";
+pub(crate) const PC_APP_VER_EAPI: &str = "3.1.44.205670";
 const PC_OS_VER: &str = "Microsoft-Windows-10-Home-China-build-22621-64bit";
 const PC_CLIENT_SIGN: &str = "A0:29:42:EA:F5:F6@@@303030305F303030305F303030305F303030315F363437395F413741305F464132305F304430462@@@@@@916b3d6e-c58d-47f7-a316-8f753e2a075a31244077e6f6945327b380d9d975dbb7";
 const PC_DEFAULT_DEVICE_ID: &str = "85AB8BCFA09AAC6B2AB29B93E50D6106B4F62F1D00FF20E0DCB8";
@@ -66,7 +66,7 @@ fn to_signed_8(n: i32) -> i8 {
     ((n & 0xff) as u8) as i8
 }
 
-fn generate_watchman_token() -> String {
+pub(crate) fn generate_watchman_token() -> String {
     let ms = now_ms();
     let hi = (ms >> 32) as i32;
     let lo = (ms & 0xffff_ffff) as i32;
@@ -230,6 +230,52 @@ fn apply_set_cookies_to_map(
         }
     }
     changed
+}
+
+pub(crate) fn persist_set_cookies_pub(
+    state: &AppState,
+    headers: &reqwest::header::HeaderMap,
+    only_if_changed: bool,
+) {
+    persist_set_cookies(state, headers, only_if_changed);
+}
+
+pub(crate) fn build_pc_eapi_header_and_cookies(
+    state: &AppState,
+    anti_cheat_token: &str,
+) -> (serde_json::Map<String, Value>, String) {
+    let jar_snapshot = state.cookies.lock().unwrap().clone();
+    let device_id = jar_snapshot
+        .get("deviceId")
+        .filter(|s| !s.is_empty())
+        .cloned()
+        .unwrap_or_else(|| get_or_create_device_id(state));
+    let pc_req_id = format!("{}", 10_000_000 + (rand::thread_rng().next_u32() % 90_000_000));
+    let mut eapi_header = serde_json::Map::new();
+    eapi_header.insert("os".into(), json!("pc"));
+    eapi_header.insert("appver".into(), json!(PC_APP_VER_EAPI));
+    eapi_header.insert("deviceId".into(), json!(device_id));
+    eapi_header.insert("requestId".into(), json!(pc_req_id));
+    eapi_header.insert("clientSign".into(), json!(PC_CLIENT_SIGN));
+    eapi_header.insert("osver".into(), json!(PC_OS_VER));
+    eapi_header.insert("Nm-GCore-Status".into(), json!("1"));
+    if !anti_cheat_token.is_empty() {
+        eapi_header.insert("X-antiCheatToken".into(), json!(anti_cheat_token));
+    }
+    if let Some(u) = jar_snapshot.get("MUSIC_U").filter(|s| !s.is_empty()) {
+        eapi_header.insert("MUSIC_U".into(), json!(u));
+    }
+    if let Some(c) = jar_snapshot.get("__csrf").filter(|s| !s.is_empty()) {
+        eapi_header.insert("__csrf".into(), json!(c));
+    }
+    let mut custom = HashMap::new();
+    custom.insert("os".into(), "pc".into());
+    custom.insert("appver".into(), PC_APP_VER_EAPI.into());
+    custom.insert("osver".into(), PC_OS_VER.into());
+    custom.insert("deviceId".into(), device_id.clone());
+    let cookie_header =
+        cookie_header_string(&build_pc_cookies(&jar_snapshot, &device_id, Some(&custom)));
+    (eapi_header, cookie_header)
 }
 
 fn persist_set_cookies(state: &AppState, headers: &reqwest::header::HeaderMap, only_if_changed: bool) {
@@ -611,6 +657,101 @@ async fn verify_and_persist_cookie(
     Ok(data)
 }
 
+pub(crate) async fn verify_and_persist_cookie_with_meta(
+    state: &AppState,
+    music: &str,
+    csrf: Option<&str>,
+    music_r_u: Option<&str>,
+    device_id_override: Option<&str>,
+) -> Result<Value, String> {
+    let data = verify_and_persist_cookie(
+        state,
+        music,
+        csrf,
+        NETEASE_ACCOUNT_API_URL,
+        String::new(),
+    )
+    .await?;
+    let mut jar = state.cookies.lock().unwrap();
+    let mut changed = false;
+    if let Some(ru) = music_r_u.filter(|s| !s.is_empty()) {
+        jar.insert("MUSIC_R_U".into(), ru.to_string());
+        changed = true;
+    }
+    if let Some(dev) = device_id_override.filter(|s| !s.is_empty()) {
+        jar.insert("deviceId".into(), dev.to_string());
+        changed = true;
+    }
+    if changed {
+        save_cookies_map(&state.data_dir, &jar);
+    }
+    Ok(data)
+}
+
+#[tauri::command]
+pub async fn netease_refresh_login_token(state: State<'_, AppState>) -> Result<bool, String> {
+    let has_login = state
+        .cookies
+        .lock()
+        .unwrap()
+        .get("MUSIC_U")
+        .is_some_and(|s| !s.is_empty());
+    if !has_login {
+        return Ok(false);
+    }
+    let res = netease_eapi_post_internal(
+        &state,
+        "interface.music.163.com",
+        "/eapi/login/token/refresh",
+        json!({}),
+        Some(EapiHeaderOverride {
+            os: Some("pc".into()),
+            ..Default::default()
+        }),
+    )
+    .await?;
+    Ok(res.get("code").and_then(Value::as_i64) == Some(200))
+}
+
+#[tauri::command]
+pub async fn netease_upload_image_nos(
+    state: State<'_, AppState>,
+    object_key: String,
+    nos_token: String,
+    mime: String,
+    data_base64: String,
+) -> Result<bool, String> {
+    if object_key.trim().is_empty() || nos_token.trim().is_empty() {
+        return Err("缺少 NOS 上传凭证".into());
+    }
+    let raw_b64 = data_base64
+        .split_once(',')
+        .map(|(_, b)| b)
+        .unwrap_or(&data_base64)
+        .trim();
+    let bytes = BASE64
+        .decode(raw_b64)
+        .map_err(|_| "无效的图片数据".to_string())?;
+    let encoded_key = utf8_percent_encode(object_key.trim(), NON_ALPHANUMERIC);
+    let url = format!(
+        "https://nosup-hz1.127.net/yyimgs/{encoded_key}?offset=0&complete=true&version=1.0"
+    );
+    let client = state.http.read().unwrap().clone();
+    let resp = client
+        .post(&url)
+        .timeout(Duration::from_secs(20))
+        .header("x-nos-token", nos_token.trim())
+        .header("Content-Type", if mime.trim().is_empty() { "image/jpeg" } else { mime.trim() })
+        .body(bytes)
+        .send()
+        .await
+        .map_err(|e| format!("上传图片失败: {e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!("图片上传失败: HTTP {}", resp.status()));
+    }
+    Ok(true)
+}
+
 #[tauri::command]
 pub fn netease_export_cookie(state: State<'_, AppState>) -> Result<String, String> {
     let jar = state.cookies.lock().unwrap();
@@ -979,6 +1120,7 @@ pub async fn netease_eapi_post_internal(
         let cookie_header = cookie_header_string(&merged);
 
         let mut enc_payload = base_payload;
+        enc_payload.insert("e_r".into(), json!(false));
         enc_payload.insert(
             "header".into(),
             Value::String(Value::Object(eapi_header).to_string()),

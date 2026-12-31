@@ -5,7 +5,6 @@ import type { ViewMode } from '../../types/view'
 
 export type StartupPlayMode = 'remember' | 'always' | 'never'
 
-// Keep the on-disk keys stable across versions.
 const keys = {
   quality: 'quality_level',
   downloadQuality: 'download_quality_level',
@@ -44,7 +43,6 @@ function write(key: string, value: string) {
     localStorage.setItem('netease_player_' + key, value)
     return true
   } catch {
-    // Playback must still work when storage is unavailable or full.
     return false
   }
 }
@@ -59,7 +57,6 @@ function readLyricSources(): LyricScrapeSources {
   try {
     sources = JSON.parse(read('lyric_scrape_sources') ?? '{}') ?? {}
   } catch {
-    // Fall back to all providers when a saved value is invalid.
   }
   return {
     local: sources.local !== false,
@@ -129,7 +126,6 @@ export function savePreference<K extends keyof typeof keys>(key: K, value: Playe
 }
 
 function historyKey(userId?: number | null) {
-  // Legacy history has no reliable account owner. Leave it intact and unassigned.
   return userId === undefined ? 'recent_history' : `recent_history_${userId ?? 'guest'}`
 }
 
@@ -264,7 +260,6 @@ export function clearLastSession(): void {
 export function saveLastSession(song: Song, queue: Song[], currentIndex = queue.indexOf(song)): void {
   if (song.id <= 0) return
   try {
-    // Preserve the whole order, without storing large API responses for every item.
     const compact = queue.filter((item) => item.id > 0).map(compactSong)
     const current = compactSong(song)
     const index = queue[currentIndex]?.id === song.id
@@ -274,7 +269,6 @@ export function saveLastSession(song: Song, queue: Song[], currentIndex = queue.
       song: current, queue: items, currentIndex: items.indexOf(compact[index]),
     }))
     if (save(compact)) return
-    // Under storage pressure retain the current track and its neighbours.
     const sliceAround = (radius: number) => {
       const start = Math.max(0, Math.min(index - radius, compact.length - radius * 2))
       return compact.slice(start, start + radius * 2)
@@ -283,7 +277,6 @@ export function saveLastSession(song: Song, queue: Song[], currentIndex = queue.
     if (save(sliceAround(10))) return
     save([current])
   } catch {
-    // A malformed response should not prevent the track from playing.
   }
 }
 
@@ -295,7 +288,6 @@ export function loadLastSession(): { song: Song; queue: Song[]; currentIndex: nu
     const song = parsed?.song
     if (song && song.id > 0) {
       const queue = Array.isArray(parsed.queue) ? parsed.queue.filter((item) => item?.id > 0) : []
-      // Older versions stored only the first 100 tracks.
       if (!queue.some((item) => item.id === song.id)) queue.unshift(song)
       const index = parsed.currentIndex ?? -1
       const currentIndex = queue[index]?.id === song.id ? index : queue.findIndex((item) => item.id === song.id)

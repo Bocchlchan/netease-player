@@ -103,7 +103,6 @@ export function useListenTogether(
   const [chatMessages, setChatMessages] = useState<MultiChatMessage[]>([])
   const [currentRoomSong, setCurrentRoomSong] = useState<Song | null>(null)
 
-  // Async room requests can finish after leaving or switching rooms.
   const activeRoom = useRef<{
     id: string
     userId: number

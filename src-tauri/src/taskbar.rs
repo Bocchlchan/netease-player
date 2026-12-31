@@ -37,7 +37,6 @@ mod imp {
     }
 
     static APP_HANDLE: OnceLock<AppHandle> = OnceLock::new();
-    // Read lock-free on every Win32 message to avoid drag lag and re-entrant deadlocks.
     static ORIG_WNDPROC: AtomicIsize = AtomicIsize::new(0);
     static STATE: Mutex<Option<ThumbarSnapshot>> = Mutex::new(None);
 

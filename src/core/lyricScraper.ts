@@ -602,21 +602,6 @@ function evaluateExternalCandidates(
   return matches
 }
 
-export async function fetchExternalLyricCandidates(
-  song: Song,
-  durationSec: number,
-  sources: Pick<LyricScrapeSources, ExternalLyricSourceId>,
-): Promise<ExternalLyricMatch[]> {
-  if (!hasExternalSources(sources)) return []
-  const queryPlan = buildTrackQueryPlan(song)
-  const effectiveDurSec =
-    getSongDurationMs(song) > 0
-      ? Math.round(getSongDurationMs(song) / 1000)
-      : Math.round(durationSec)
-  const neteaseId = song.id > 0 ? song.id : song.neteaseId && song.neteaseId > 0 ? song.neteaseId : 0
-  return fetchExternalMatchesByPlan(queryPlan, effectiveDurSec, sources, neteaseId)
-}
-
 function dedupeExternalCandidates(
   list: ExternalLyricCandidatePayload[],
 ): ExternalLyricCandidatePayload[] {
@@ -915,7 +900,6 @@ export async function scrapeLyricsForSong(
     }
   }
 
-  // A managed download may keep the original song ID even without embedded lyrics.
   let neteaseIdFallback: LyricScrapeResult | null = null
   if (sources.netease && song.id < 0 && song.neteaseId && song.neteaseId > 0) {
     const data = await getLyric(song.neteaseId).catch(() => null)
@@ -968,7 +952,6 @@ export async function scrapeLyricsForSong(
 
   let finalResult = winner?.result ?? localFallback ?? neteaseIdFallback ?? null
   if (finalResult) {
-    // Preserve translations/romaji from existing lyrics or other matched candidates when missing.
     let merged = finalResult.lyrics
     const auxSources = [
       ...(existingLyrics?.length ? [existingLyrics] : []),

@@ -15,8 +15,6 @@ import { showToastMessage } from '../store/toastStore'
 type DownloadSource = { url: string | null; fileName: string; metadata?: DownloadMetadata }
 type Task = { requestId: string; stopResolving?: () => void }
 
-// Keep a task alive from the first click, including the URL lookup. A late reply
-// or progress event from a cancelled request cannot mutate a replacement task.
 export function createDownloadManager(
   update: (id: number, payload?: DownloadProgressPayload) => void,
   setLibrary: (dir: string, files: DownloadedFileInfo[]) => void,
@@ -54,13 +52,11 @@ export function createDownloadManager(
       return
     }
     try {
-      // The asynchronous download command may still be entering the Rust task registry.
       const api = window.electronAPI
       if (await api?.cancelDownload(id, task.requestId)) return
       await new Promise((resolve) => window.setTimeout(resolve, 100))
       if (active.get(id) !== task || await api?.cancelDownload(id, task.requestId)) return
     } catch {
-      // Leave the task visible so the user can try again.
     }
     if (active.get(id) === task) showToastMessage('取消下载未生效，请稍后重试')
   }

@@ -4,12 +4,14 @@ import {
   createPlaylist,
   manipulatePlaylistTracks,
   normalizeImgUrl,
+  updatePlaylistCover,
   updatePlaylistMeta,
   type PlaylistDetail,
   type PlaylistSummary,
   type Song,
   type UserProfile,
 } from '../api/netease'
+import { cropImageToSquareDataUrl } from '../core/imageCrop'
 import { useAnimatedPresence } from '../hooks/useAnimatedPresence'
 import { showToastMessage } from '../store/toastStore'
 import { SmoothHeight } from './SmoothHeight'
@@ -251,6 +253,7 @@ export function PlaylistEditorModal({
   const [tagsText, setTagsText] = useState('')
   const [privacy, setPrivacy] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [uploadingCover, setUploadingCover] = useState(false)
   const [cachedMode, setCachedMode] = useState(mode)
   const [cachedPlaylist, setCachedPlaylist] = useState(playlist)
   if (mode && mode !== cachedMode) setCachedMode(mode)
@@ -324,6 +327,23 @@ export function PlaylistEditorModal({
     }
   }
 
+  const handleCoverFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file || !activePlaylist || uploadingCover) return
+    setUploadingCover(true)
+    try {
+      const { dataUrl, ext, size } = await cropImageToSquareDataUrl(file, 200, 640)
+      await updatePlaylistCover(activePlaylist.id, dataUrl, ext, size, 0, 0)
+      showToastMessage('歌单封面已更新')
+      onSaved()
+    } catch (err) {
+      showToastMessage(err instanceof Error ? err.message : '更新封面失败')
+    } finally {
+      setUploadingCover(false)
+    }
+  }
+
   return (
     <div
       onClick={handleClose}
@@ -382,6 +402,20 @@ export function PlaylistEditorModal({
             </label>
           ) : (
             <>
+              {activePlaylist && window.electronAPI?.uploadImageNos && (
+                <div className="flex items-center gap-3">
+                  <SmoothImage
+                    src={normalizeImgUrl(activePlaylist.coverImgUrl ?? activePlaylist.picUrl, '120y120')}
+                    alt={activePlaylist.name}
+                    wrapperClassName="w-12 h-12 rounded-lg ring-1 ring-[var(--am-border)] shrink-0"
+                    className="w-full h-full object-cover"
+                  />
+                  <label className="h-7 px-3 rounded-md bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-[11.5px] font-medium text-[var(--am-text-primary)] inline-flex items-center cursor-pointer">
+                    <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => void handleCoverFile(e)} />
+                    <span>{uploadingCover ? '上传中…' : '更换封面'}</span>
+                  </label>
+                </div>
+              )}
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-[var(--am-text-muted)]">
                   歌单标签（空格分隔，最多 3 个）

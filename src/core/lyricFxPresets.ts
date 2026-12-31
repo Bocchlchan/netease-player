@@ -219,11 +219,6 @@ export function markEngineSeen(currentHistory: readonly FxEngine[], engine: FxEn
 
 const RECENT_BLOCK_COUNT = Math.floor(ALL_FX_ENGINES.length / 2)
 
-/**
- * Picks a random GLSL engine that has not been seen yet.
- * - When `group` is specified, draws strictly inside that group and rolls over only that group's history.
- * - Otherwise draws across all 600 engines, preferring a different warp/group family from `avoidId`.
- */
 export function drawNextUnseenEngine(
   currentHistory: readonly FxEngine[],
   avoidId?: FxEngine | null,
@@ -451,7 +446,6 @@ export function mapCoverPaletteToEngineUniforms(
     }
   }
 
-  // melt
   return {
     c0: scaleRgb(p0, 0.14, 0.18),
     c1: liftRgb(p0, 0.42, 0.84),

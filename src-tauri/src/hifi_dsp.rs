@@ -244,8 +244,6 @@ pub enum PackFormat {
     F32,
 }
 
-// Symphonia normalizes integer PCM by powers of two. f64 preserves all 32 bits.
-// Restore the same scale, saturating positive full scale instead of wrapping.
 #[inline]
 pub fn pack_f64_sample(sample: f64, fmt: PackFormat, dst: &mut Vec<u8>) {
     let s = if sample.is_finite() {
@@ -342,7 +340,6 @@ impl SpectrumAnalyzer {
         let nyquist = sample_rate * 0.5;
         let scale = 4.0 / FFT_SIZE as f32;
 
-        // Convert FFT magnitudes to perceptual dB-mapped 0..1 bins (matching Web Audio AnalyserNode).
         let mut bins = vec![0.0_f32; bin_count];
         for i in 0..bin_count {
             let mag = (self.scratch[i].norm() * scale).max(1e-7);
@@ -350,7 +347,6 @@ impl SpectrumAnalyzer {
             bins[i] = ((db + 88.0) / 76.0).clamp(0.0, 1.0);
         }
 
-        // Output energy (45–6000 Hz)
         let e_lo = ((45.0 / nyquist) * bin_count as f32).floor().max(1.0) as usize;
         let e_hi = ((6000.0 / nyquist) * bin_count as f32)
             .ceil()
@@ -360,7 +356,6 @@ impl SpectrumAnalyzer {
             / (e_hi - e_lo).max(1) as f32)
             .sqrt();
 
-        // Bass energy (35–220 Hz)
         let b_lo = ((35.0 / nyquist) * bin_count as f32).floor().max(1.0) as usize;
         let b_hi = ((220.0 / nyquist) * bin_count as f32)
             .ceil()
@@ -390,7 +385,6 @@ impl SpectrumAnalyzer {
                 .powf(1.45)
         };
 
-        // 64 logarithmic bars (50 Hz – 14.5 kHz)
         let min_freq = 50.0_f32;
         let max_freq = (nyquist * 0.85).min(14500.0).max(min_freq * 2.0);
         let ratio = max_freq / min_freq;
@@ -879,11 +873,9 @@ mod tests {
                 }
             }
         }
-        // Slowed consumes ~0.85 * 12000 ~= 10200 frames and produces a lush reverb tail.
         assert!(consumed > 10000 && consumed < 10400, "consumed={consumed}");
         assert!(energy_tail > 2.0, "energy_tail={energy_tail}");
 
-        // Independent reverb works at normal 1.0x speed too.
         let mut fx_orig_rev = FxProcessor::new(48000.0, 2);
         fx_orig_rev.set_params(AudioFxMode::Off, true);
         let mut orig_consumed = 0usize;
@@ -911,10 +903,8 @@ mod tests {
                 Some([0.2, -0.2])
             });
         }
-        // Nightcore consumes ~1.22 * 1000 ~= 1220 frames.
         assert!(nc_consumed > 1200 && nc_consumed < 1250, "nc_consumed={nc_consumed}");
 
-        // Slowed without reverb has zero lingering tail after the burst finishes.
         let mut fx_slow_dry = FxProcessor::new(48000.0, 2);
         fx_slow_dry.set_params(AudioFxMode::SlowedReverb, false);
         let mut dry_consumed = 0usize;

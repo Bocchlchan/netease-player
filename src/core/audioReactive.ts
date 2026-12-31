@@ -259,8 +259,6 @@ export function generateReverbImpulseChannel(
   const sr = Math.max(8000, sampleRate || 48000)
   const length = Math.floor(sr * 2.4)
   const data = new Float32Array(length)
-  // Band-limit the tail (140 Hz–3.2 kHz) independently of sample rate so bass stays tight
-  // and high frequencies decay warmly like the Rust Schroeder reverb.
   const lpAlpha = 1 - Math.exp((-2 * Math.PI * 3200) / sr)
   const hpAlpha = 1 - Math.exp((-2 * Math.PI * 140) / sr)
   let lp = 0
@@ -276,8 +274,6 @@ export function generateReverbImpulseChannel(
     data[i] = v
     sumSq += v * v
   }
-  // Normalize to predictable music-band loudness across 44.1 / 48 / 96 / 192 kHz instead of
-  // relying on ConvolverNode's default -58 dB GainCalibration scaling.
   const norm = sumSq > 0 ? Math.sqrt(44100 / sr) / Math.sqrt(sumSq) : 1
   for (let i = 0; i < length; i++) {
     data[i] *= norm
@@ -388,7 +384,6 @@ function ensureMixerContext(): boolean {
       fxDryGain = audioCtx.createGain()
       fxWetGain = audioCtx.createGain()
       fxConvolver = audioCtx.createConvolver()
-      // Disable built-in W3C GainCalibration normalization so wet energy matches WASAPI reverb.
       fxConvolver.normalize = false
       fxConvolver.buffer = buildReverbImpulse(audioCtx)
       const fxMerge = audioCtx.createGain()

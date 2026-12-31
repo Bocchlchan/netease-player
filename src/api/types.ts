@@ -261,6 +261,8 @@ export interface UserProfile {
   followed?: boolean
   mutual?: boolean
   playlistCount?: number
+  expertTags?: string[] | null
+  allAuthTypes?: Array<{ type?: number; desc?: string; tags?: string[] | null }>
 }
 
 export interface SavedAccountSummary {
@@ -270,11 +272,44 @@ export interface SavedAccountSummary {
   active: boolean
 }
 
+export interface VipTaskItem {
+  id: string
+  title: string
+  subtitle?: string
+  points?: number
+}
+
+export interface VipPerkItem {
+  title: string
+  subtitle?: string
+  status?: string
+  url?: string
+}
+
 export interface UserVipInfo {
   isVip: boolean
+  isSvip?: boolean
+  tier?: 'svip' | 'vip' | 'package' | 'none'
   label: string
+  badgeLabel?: string
   expireTime?: number
+  svipExpireTime?: number
+  vipExpireTime?: number
+  packageExpireTime?: number
   redVipLevel?: number
+  growthPoint?: number
+  nextGrowthPoint?: number
+  continuousDays?: number
+  assetCount?: number
+  unclaimedPerkCount?: number
+  unclaimedTasks?: VipTaskItem[]
+  perks?: VipPerkItem[]
+}
+
+export interface UserBadgeSummary {
+  medalCount: number
+  tags: string[]
+  identityTag?: string
 }
 
 export interface AccountBindingItem {
@@ -309,6 +344,8 @@ export interface UserDetailInfo {
   level?: number
   listenSongs?: number
   profile?: UserProfile
+  createDays?: number
+  createTime?: number
 }
 
 export interface UserLevelInfo {
@@ -459,6 +496,96 @@ export interface AudioStreamInfo {
   sr: number
   bitDepth?: number
   isPreview?: boolean
+  source?: string
+}
+
+export interface UnblockResult {
+  id: number
+  url: string
+  level: string
+  br: number
+  type: string
+  source: string
+}
+
+export interface AccountQualityRights {
+  allowedLevels: AudioQualityLevel[]
+  deniedLevels: AudioQualityLevel[]
+  complete: boolean
+}
+
+export interface RegionCity {
+  id: number
+  name: string
+}
+
+export interface RegionProvince {
+  id: number
+  name: string
+  cities: RegionCity[]
+}
+
+export interface RegionTable {
+  version: string
+  provinces: RegionProvince[]
+}
+
+export interface NicknameCheckResult {
+  duplicated: boolean
+  nickname: string
+  candidates: string[]
+}
+
+export interface SearchBestMatchResult {
+  artists: Artist[]
+  albums: Album[]
+  playlists: PlaylistSummary[]
+  songs: Song[]
+}
+
+export interface AudioMatchItem {
+  song: Song
+  startTimeMs: number
+}
+
+export interface FeatureSpan {
+  start: number
+  end: number
+}
+
+export interface SongAudioFeature {
+  songId: number
+  bpm: number
+  repBpm?: number
+  mode?: string
+  genre?: string
+  genreId?: number
+  lengthMs: number
+  vocalTime?: FeatureSpan
+  drumTime?: FeatureSpan
+  musicTime?: FeatureSpan
+  silenceTime?: FeatureSpan
+}
+
+export interface OfficialSoundEffectItem {
+  id: number
+  name: string
+  description: string
+  brief: string
+  link: string
+  md5: string
+  featured: boolean
+  vipType: number
+  canUse: boolean
+}
+
+export interface DecodedSoundEffect {
+  eqGains: number[]
+  preamp: number
+  bass: number
+  treble: number
+  reverb: boolean
+  kind: number
 }
 
 export interface RecentPlayItem {

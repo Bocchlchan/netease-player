@@ -51,7 +51,6 @@ fn read_file(
     let options = ParseOptions::new()
         .read_properties(properties)
         .read_cover_art(pictures);
-    // Download copies have a .part suffix. Probe the contents even for named files.
     Probe::open(path)?
         .guess_file_type()?
         .options(options)
@@ -83,7 +82,6 @@ fn lyrics(tag: &Tag) -> Option<&str> {
 }
 
 fn cover(file: &TaggedFile) -> Option<(&'static str, &[u8])> {
-    // A tag can contain a URL, a bogus MIME type, or several images.
     tags(file)
         .flat_map(Tag::pictures)
         .filter(|pic| pic.data().len() <= MAX_COVER_BYTES)
@@ -105,7 +103,6 @@ fn cover(file: &TaggedFile) -> Option<(&'static str, &[u8])> {
 }
 
 pub fn parse_audio_metadata(file_path: &Path) -> AudioMeta {
-    // A damaged frame can prevent reading properties even when the tags are intact.
     let Ok(file) = read_file(file_path, true, true).or_else(|_| read_file(file_path, false, true))
     else {
         return AudioMeta::default();
@@ -160,7 +157,6 @@ pub fn read_lyrics(path: &Path) -> Option<String> {
     Some(text.to_owned())
 }
 
-// Only write to a private copy. The caller publishes it once every step succeeds.
 pub fn write_audio_metadata(
     path: &Path,
     info: &DownloadMetadata,
@@ -195,7 +191,6 @@ pub fn write_audio_metadata(
         tag.set_track(track);
     }
     if info.song_id > 0 {
-        // Comments are supported by ID3, Vorbis and MP4. Keep the existing text.
         let mut lines: Vec<_> = tag
             .get_strings(ItemKey::Comment)
             .flat_map(str::lines)
@@ -219,7 +214,6 @@ pub fn write_audio_metadata(
         tag.remove_picture_type(PictureType::CoverFront);
         tag.push_picture(picture);
     }
-    // Save the primary tag alone, leaving any legacy tags intact.
     tag.save_to_path(path, WriteOptions::new().use_id3v23(true))
         .map_err(|err| err.to_string())
 }
@@ -238,7 +232,6 @@ mod tests {
     }
 
     fn flac() -> Vec<u8> {
-        // STREAMINFO for one second of 44.1 kHz stereo, 16 bits per sample.
         let mut data = b"fLaC\x80\0\0\x22\x10\0\x10\0\0\0\0\0\0\0".to_vec();
         let info: u64 = (44100 << 44) | (1 << 41) | (15 << 36) | 44100;
         data.extend_from_slice(&info.to_be_bytes());
@@ -269,7 +262,6 @@ mod tests {
         assert!(!parse_audio_metadata(&path).has_cover);
         assert_eq!(parse_audio_metadata(&path).title, info.title);
         write_audio_metadata(&path, &info, Some(&png)).unwrap();
-        // A later partial update must not erase the existing lyrics or picture.
         let update = DownloadMetadata {
             song_id: 1234,
             ..Default::default()

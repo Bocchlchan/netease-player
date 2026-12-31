@@ -10,6 +10,7 @@ import {
   getHistoryRecommendSongs,
   getPersonalFm,
   getPlaylistDetail,
+  getSearchBestMatch,
   getSongArtists,
   searchMulti,
   trashFmSong,
@@ -53,6 +54,7 @@ import {
   ProfileSettingsModal,
   ProfileView,
   QueueDrawer,
+  RecognizeModal,
   RecordView,
   SearchView,
   SettingsView,
@@ -62,6 +64,7 @@ import {
   SongTable,
   SublistView,
   VinylCheckinModal,
+  VipModal,
 } from './lazyComponents'
 import { ContextMenu } from './components/ContextMenu'
 import { ChristmasAtmosphere } from './components/ChristmasAtmosphere'
@@ -72,6 +75,7 @@ import { TopNavBar } from './components/TopNavBar'
 import { UpdateBanner } from './components/UpdateBanner'
 import { useAutoCheckin } from './hooks/useAutoCheckin'
 import { useAutoUpdater } from './hooks/useAutoUpdater'
+import { useBackgroundFm } from './hooks/useBackgroundFm'
 import { useDesktopIntegration } from './hooks/useDesktopIntegration'
 import { useDownloads } from './hooks/useDownloads'
 import { useListenTogether } from './hooks/useListenTogether'
@@ -153,11 +157,24 @@ export default function App() {
     lineIndex: 0,
   })
   const [showLyrics, setShowLyrics] = useState(false)
+  const [showRecognize, setShowRecognize] = useState(false)
+  const [miniMode, setMiniMode] = useState(false)
   const closeLyrics = useCallback(() => setShowLyrics(false), [])
+
+  useEffect(() => {
+    return window.electronAPI?.onMiniModeChange?.(setMiniMode)
+  }, [])
+
+  const toggleMiniMode = useCallback(() => {
+    const next = !miniMode
+    setMiniMode(next)
+    void window.electronAPI?.setMiniMode?.(next)
+  }, [miniMode])
 
   const {
     user, userDetail, userPlaylists, playlistLoadFailed, refreshPlaylists, showLogin, openLogin, closeLogin,
     showProfileSettings, openProfileSettings, closeProfileSettings,
+    showVipModal, openVipModal, closeVipModal,
     showLevelModal, openLevelModal, closeLevelModal,
     showVinylCard, openVinylCard, closeVinylCard, applyProfileUpdate,
     profileTabTarget, loadUserSession, logout, switchAccount,
@@ -188,6 +205,7 @@ export default function App() {
   })
   useAutoUpdater()
   useAutoCheckin(user?.userId ?? null)
+  useBackgroundFm(user?.userId ?? null)
   const listenTogether = useListenTogether(user, openLogin)
 
   const currentSong = usePlayerStore((s) => s.currentSong)
@@ -545,8 +563,11 @@ export default function App() {
     await runLoader('search', async () => {
       setSearchInput(q)
       setSearchTab(t)
-      const result = await searchMulti(q, t)
-      return () => setSearchResults(result)
+      const [result, bestMatch] = await Promise.all([
+        searchMulti(q, t),
+        t === 1 ? getSearchBestMatch(q).catch(() => undefined) : Promise.resolve(undefined),
+      ])
+      return () => setSearchResults({ ...result, bestMatch })
     }, `${t}:${q}`)
   }
 
@@ -869,8 +890,12 @@ export default function App() {
             profilePlayTimeMap={profileHasRealTimestamps ? profileRecent.playTimeMap : undefined}
             currentUserId={user.userId}
             onViewAllRecords={() => handleNavigate('record')}
+            onNavigate={handleNavigate}
+            onOpenVip={openVipModal}
+            onOpenLevel={openLevelModal}
             onPlaySong={(s) => void playSong(s, [s])}
             onOpenAlbum={handleOpenAlbum}
+            onOpenPodcast={handleOpenPodcast}
             onOpenPlaylist={handleOpenPlaylist}
             onOpenUserProfile={handleOpenUserProfile}
             onOpenComments={setDrawer}
@@ -928,8 +953,10 @@ export default function App() {
           <SettingsView
             downloadDir={downloadDir}
             desktopLyricOpen={desktopLyricOpen}
+            isLoggedIn={Boolean(user)}
             onChooseDownloadDir={chooseDownloadDir}
             onToggleDesktopLyric={handleToggleDesktopLyric}
+            onOpenLogin={openLogin}
           />
         )
       case 'daily':
@@ -1148,10 +1175,15 @@ export default function App() {
         onOpenMemory={
           currentSong && currentSong.id > 0 ? () => setMemorySong(currentSong) : undefined
         }
+        onOpenRecognize={() => setShowRecognize(true)}
+        miniMode={miniMode}
+        onToggleMiniMode={toggleMiniMode}
         isLiked={currentSong ? likedIds.has(currentSong.id) : false}
         onToggleLike={currentSong ? () => void handleToggleLike(currentSong) : undefined}
       />
 
+      {!miniMode && (
+      <>
       {view !== 'tuning' && <TopNavBar
         view={view}
         canGoBack={canGoBack}
@@ -1163,6 +1195,7 @@ export default function App() {
         onForward={handleNavForward}
         onNavigate={handleNavigate}
         onOpenProfile={openProfile}
+        onOpenVip={openVipModal}
         onOpenLevel={openLevelModal}
         onOpenVinylCard={openVinylCard}
         onOpenProfileSettings={openProfileSettings}
@@ -1375,6 +1408,20 @@ export default function App() {
           onSaved={applyProfileUpdate}
         />
       </DeferredOverlay>
+      <DeferredOverlay active={showVipModal}>
+        <VipModal
+          open={showVipModal}
+          user={user}
+          onClose={closeVipModal}
+        />
+      </DeferredOverlay>
+      <DeferredOverlay active={showRecognize}>
+        <RecognizeModal
+          open={showRecognize}
+          onClose={() => setShowRecognize(false)}
+          onPlaySong={(s, q) => void playSong(s, q)}
+        />
+      </DeferredOverlay>
       <DeferredOverlay active={showLevelModal}>
         <LevelModal
           open={showLevelModal}
@@ -1414,10 +1461,12 @@ export default function App() {
             松开以播放本地音频
           </div>
           <div className="text-xs text-[var(--am-text-muted)] mt-1">
-            支持 MP3、FLAC、M4A、MP4、WAV、AAC、OGG、EC3、EAC3
+            支持 MP3、FLAC、M4A、MP4、WAV、AAC、OGG、EC3、EAC3、NCM
           </div>
         </div>
       </div>
+      </>
+      )}
     </div>
   )
 }

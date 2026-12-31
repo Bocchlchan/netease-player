@@ -1,7 +1,5 @@
 import { create } from 'zustand'
 import {
-  getAudioFxOption,
-  getAudioFxRate,
   nextAudioFxMode,
   normalizeAudioFxMode,
   type AudioFxMode,
@@ -43,7 +41,6 @@ function persistAndApplyMode(mode: AudioFxMode, reverbEnabled: boolean) {
     localStorage.setItem(STORAGE_KEY, mode)
     localStorage.setItem(REVERB_KEY, String(reverbEnabled))
   } catch {
-    // Session-only fallback
   }
   applyLiveState(mode, reverbEnabled)
 }
@@ -101,8 +98,6 @@ export const useAudioFxStore = create<AudioFxStore>((set, get) => ({
   suspendForListenTogether: () => {
     const current = get().mode
     if (current === 'off') return null
-    // Do not overwrite localStorage so closing the app in a room preserves user's preference.
-    // Reverb does not alter playback speed so it stays intact during Listen Together.
     applyLiveState('off', get().reverbEnabled)
     set({ mode: 'off', roomSuspendedMode: current })
     return current
@@ -116,11 +111,3 @@ export const useAudioFxStore = create<AudioFxStore>((set, get) => ({
     return saved
   },
 }))
-
-export function selectAudioFxRate(state: AudioFxStore): number {
-  return getAudioFxRate(state.mode)
-}
-
-export function selectAudioFxLabel(state: AudioFxStore): string {
-  return getAudioFxOption(state.mode).label
-}

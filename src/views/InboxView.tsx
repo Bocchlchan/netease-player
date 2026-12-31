@@ -37,6 +37,7 @@ import {
   type InboxReadState,
 } from '../core/privateMsg'
 import { showToastMessage } from '../store/toastStore'
+import { openExternalUrl } from '../tauriBridge'
 
 type InboxTab = 'private' | 'comments' | 'at'
 
@@ -46,14 +47,6 @@ function formatTime(ms: number): string {
   return `${d.getMonth() + 1}-${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(
     d.getMinutes(),
   ).padStart(2, '0')}`
-}
-
-function openExternalUrl(url: string) {
-  if (window.electronAPI?.openExternal) {
-    void window.electronAPI.openExternal(url)
-  } else {
-    window.open(url, '_blank', 'noopener,noreferrer')
-  }
 }
 
 export function InboxView({
@@ -247,7 +240,6 @@ export function InboxView({
       const id = activePeer.userId
       await sendPrivateMsg(id, draft.trim())
       setDrafts((prev) => prev[id] === draft ? { ...prev, [id]: '' } : prev)
-      // Only the selected peer's effect may publish its response.
       setRevisions((prev) => ({ ...prev, [id]: (prev[id] ?? 0) + 1 }))
     } catch (err) {
       showToastMessage(err instanceof Error ? err.message : '发送私信失败')

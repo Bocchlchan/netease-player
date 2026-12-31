@@ -17,7 +17,6 @@ function includeTarget(ids: number[], target: number) {
   return ids.includes(target) ? ids : [target, ...ids]
 }
 
-// One session per two-person room. Remote playback changes must not be reported back as user input.
 export function createLegacyRoomSync(roomId: string, userId: number) {
   let closed = false
   let clientSeq = 0

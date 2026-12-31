@@ -18,7 +18,6 @@ interface QrSession {
 const scan = '请使用网易云音乐 App 扫码登录'
 const expired = '二维码已过期，请点击刷新'
 
-// One session per QR code. A cancelled session can never publish a late response.
 export function startQrLogin({ getKey, draw, check, account, update, success }: QrSession) {
   const controller = new AbortController()
   const { signal } = controller

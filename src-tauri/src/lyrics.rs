@@ -658,7 +658,6 @@ async fn scrape_kugou(
                 continue;
             }
 
-            // Try word-by-word KRC first, then fall back to plain LRC.
             let krc_url = format!(
                 "https://lyrics.kugou.com/download?ver=1&client=pc&id={}&accesskey={}&fmt=krc&charset=utf8",
                 enc_param(&id),
@@ -1125,7 +1124,6 @@ pub fn lyric_read_local_lrc(
         .file_stem()
         .and_then(|s| s.to_str())
         .unwrap_or("");
-    // Prefer word-by-word sidecar formats before plain LRC.
     const EXTS: &[(&str, &str)] = &[
         ("ttml", "ttml"),
         ("yrc", "yrc"),

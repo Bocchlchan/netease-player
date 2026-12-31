@@ -35,7 +35,6 @@ function readStoredSeenHistory(): FxEngine[] {
       return normalizeSeenHistory(parsed)
     }
   } catch {
-    // ignore storage errors
   }
   return []
 }
@@ -44,7 +43,6 @@ function writeStoredSeenHistory(history: FxEngine[]): void {
   try {
     localStorage.setItem(SEEN_STORAGE_KEY, JSON.stringify(history))
   } catch {
-    // ignore storage errors
   }
 }
 
@@ -67,7 +65,6 @@ export const useLyricFxStore = create<LyricFxState>((set, get) => ({
     try {
       localStorage.setItem(STORAGE_KEY, normalized)
     } catch {
-      // ignore storage errors
     }
     if (isConcreteFxId(normalized)) {
       const nextHistory = markEngineSeen(get().seenHistory, normalized)

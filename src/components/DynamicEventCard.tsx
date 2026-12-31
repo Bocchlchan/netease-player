@@ -98,7 +98,6 @@ export function DynamicEventCard({
   try {
     parsed = JSON.parse(ev.json) as typeof parsed
   } catch {
-    // ignore malformed json
   }
   let forwardedMsg = ''
   let forwardedNick = ''
@@ -108,7 +107,6 @@ export function DynamicEventCard({
       const inner = JSON.parse(parsed.event.json) as { msg?: string }
       forwardedMsg = typeof inner.msg === 'string' ? inner.msg : ''
     } catch {
-      // ignore malformed forwarded json
     }
   }
   const hasVisibleBody = Boolean(

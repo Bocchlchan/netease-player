@@ -234,7 +234,6 @@ function extractKrcAuxLines(krcText: string): { translations: string[]; romajis:
       }
     }
   } catch {
-    // Ignore malformed [language:...] metadata.
   }
   return { translations, romajis }
 }
@@ -415,8 +414,6 @@ function parseKuwoLrcx(text: string): LyricLine[] {
     })
   }
 
-  // Bilingual Kuwo lrcx files interleave `<0,0>` translation lines directly after each
-  // timed original line (usually stamped at the preceding line's end / next line's start).
   const hasTimedOriginal = rawEntries.some(
     (entry) => entry.hasMarkers && !entry.allZero && entry.words.length > 0,
   )
@@ -471,7 +468,6 @@ function parseTtml(xml: string): LyricLine[] {
     let romaji = ''
     let prevEndIdx = 0
 
-    // Walk top-level <span> tags, keeping inter-span whitespace attached to the preceding word.
     let depth = 0
     let spanStartIdx = -1
     let spanAttrs = ''
@@ -532,7 +528,6 @@ function parseTtml(xml: string): LyricLine[] {
       }
     }
 
-    // Fallback when a <p> has no timed top-level spans (line-synced TTML).
     let text = words.map((w) => w.text).join('').trim()
     if (!text) {
       const cleaned = inner.replace(spanRe, (full, sAttrs: string) => {
@@ -588,14 +583,11 @@ function alignAuxLines(
   const auxLines = parseAuxLines(auxText)
   if (auxLines.length === 0) return baseLines
 
-  // Both lists are sorted. Consume each match once and reserve a closer match
-  // for the following lyric when a translation is missing.
   const distanceMs = (a: LyricLine, b: LyricLine) => Math.round(Math.abs(a.time - b.time) * 1000)
   let aIdx = 0
   let nextIdx = 0
   return baseLines.map((line, i) => {
     if (line[field]) return line
-    // Look through simultaneous vocals without discarding equal matches.
     for (let j = aIdx + 1; j < auxLines.length && auxLines[j - 1].time < line.time; j++) {
       if (distanceMs(auxLines[j], line) < distanceMs(auxLines[aIdx], line)) aIdx = j
     }
@@ -643,7 +635,6 @@ function transferAuxByTextOrTime(
 
   const out = targetLines.slice()
 
-  // Pass 1: exact text-key matches first so nearby unmatched lines cannot steal them.
   for (let t = 0; t < out.length; t++) {
     const line = out[t]
     if (line[field]?.trim()) continue
@@ -666,7 +657,6 @@ function transferAuxByTextOrTime(
     }
   }
 
-  // Pass 2: timestamp fallback for remaining lines.
   for (let t = 0; t < out.length; t++) {
     const line = out[t]
     if (line[field]?.trim()) continue
@@ -753,12 +743,10 @@ export function parseRichLyric(
     else if (/<\d{2,}:\d{2}(?:\.\d{2,3})?>/.test(rawText)) baseLines = parseEnhancedLrc(rawText)
     else baseLines = parseLrc(rawText)
 
-    // Fall back to line-based LRC if a specialized parser yielded nothing.
     if (baseLines.length === 0 && fmt !== 'lrc') {
       baseLines = parseLrc(rawText)
     }
   }
-  // Netease tlyric/romalrc are timestamped against `lrc`, which often drifts >450ms from `yrc`.
   if (usedYrc && rawText && (tlyricText || romalrcText)) {
     let lrcWithAux = parseLrc(rawText)
     if (lrcWithAux.length > 0) {

@@ -60,14 +60,24 @@ impl DecodedTrack {
         let mut hint = Hint::new();
         let (mss, stream_handle): (MediaSourceStream, Option<StreamHandle>) = if is_local {
             let path = Path::new(source);
-            if let Some(ext) = path.extension().and_then(|s| s.to_str()) {
-                hint.with_extension(ext);
+            if crate::ncm_file::is_ncm_path(path) {
+                let reader = crate::ncm_file::NcmReader::open(path)
+                    .map_err(|e| format!("无法解密 NCM 文件: {e}"))?;
+                hint.with_extension(reader.format_ext());
+                (
+                    MediaSourceStream::new(Box::new(reader), Default::default()),
+                    None,
+                )
+            } else {
+                if let Some(ext) = path.extension().and_then(|s| s.to_str()) {
+                    hint.with_extension(ext);
+                }
+                let file = File::open(path).map_err(|e| format!("无法打开本地文件: {e}"))?;
+                (
+                    MediaSourceStream::new(Box::new(file), Default::default()),
+                    None,
+                )
             }
-            let file = File::open(path).map_err(|e| format!("无法打开本地文件: {e}"))?;
-            (
-                MediaSourceStream::new(Box::new(file), Default::default()),
-                None,
-            )
         } else {
             let parsed = url::Url::parse(source).map_err(|_| "无效的音频地址".to_string())?;
             if !matches!(parsed.scheme(), "http" | "https") {
@@ -157,7 +167,6 @@ impl DecodedTrack {
                 Err(err) => err,
             };
 
-        // Fallback: Windows Media Foundation (supports OEM Dolby Digital Plus / Atmos JOC).
         let mf_err = match MfTrack::open(source) {
             Ok(mf) => {
                 let sample_rate = mf.sample_rate;
@@ -375,9 +384,6 @@ fn is_integer_lossless(cp: &symphonia::core::codecs::CodecParameters) -> bool {
         )
 }
 
-// ITU-R BS.775 / Dolby Lo/Ro downmix (matches FFmpeg / PotPlayer default matrix):
-// keep front L/R at unity gain with a soft peak ceiling above 0.92 to avoid clipping
-// instead of dividing the whole mix by the channel weight sum (~-9 to -11 dB).
 fn downmix(layout: Channels, samples: &[f64]) -> [f64; 2] {
     use std::f64::consts::FRAC_1_SQRT_2 as K;
     let mut mix = [0.0; 2];
@@ -503,7 +509,6 @@ mod pcm_tests {
 
     #[test]
     fn direct_playback_respects_mute_and_appends_without_padding() {
-        // Stereo PCM WAV with three identical frames. No audio device required.
         let mut wav = b"RIFF0\0\0\0WAVEfmt \x10\0\0\0\x01\0\x02\0\x44\xac\0\0\x10\xb1\x02\0\x04\0\x10\0data\x0c\0\0\0".to_vec();
         for _ in 0..3 {
             wav.extend_from_slice(&[0, 64, 0, 192]);

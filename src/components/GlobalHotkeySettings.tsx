@@ -3,6 +3,7 @@ import { RotateCcw, X } from '../icons'
 import type { HotkeyConfig, HotkeyStatus } from '../api/types'
 import { formatHotkeyEvent } from '../core/audioFx'
 import { showToastMessage } from '../store/toastStore'
+import { Switch } from './Switch'
 
 type HotkeyField = Exclude<keyof HotkeyConfig, 'enabled'>
 
@@ -118,28 +119,17 @@ export function GlobalHotkeySettings() {
               <RotateCcw className="w-3 h-3" />
               <span>恢复默认</span>
             </button>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={cfg.enabled}
-              aria-label="启用全局热键"
+            <Switch
+              checked={cfg.enabled}
+              label="启用全局热键"
               disabled={saving}
-              onClick={() =>
+              onToggle={() =>
                 void save(
                   { ...cfg, enabled: !cfg.enabled },
                   !cfg.enabled ? '已启用全局热键' : '已禁用全局热键',
                 )
               }
-              className={`relative inline-flex h-[22px] w-10 shrink-0 rounded-full p-0.5 transition-colors duration-200 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(var(--am-accent-rgb),0.55)] ${
-                cfg.enabled ? 'bg-[var(--am-accent)]' : 'bg-[var(--am-switch-off)]'
-              }`}
-            >
-              <span
-                className={`block h-[18px] w-[18px] rounded-full bg-white shadow-sm transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                  cfg.enabled ? 'translate-x-[18px]' : 'translate-x-0'
-                }`}
-              />
-            </button>
+            />
           </div>
         </div>
 

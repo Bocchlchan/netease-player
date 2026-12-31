@@ -1,4 +1,3 @@
-// Lyric decryption helpers for Kugou KRC, QQ Music QRC, and Kuwo LRCX.
 // The custom QQ Music DES tables/permutation follow WXRIW/QQMusicDecoder (MIT License).
 
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -16,7 +15,6 @@ const KUWO_XOR_KEY: &[u8] = b"yeelion";
 const DES_ENCRYPT: u32 = 1;
 const DES_DECRYPT: u32 = 0;
 
-// QQ Music uses non-standard S-box entries (sbox2[23] = 15, sbox4[53] = 10).
 const SBOX: [[u8; 64]; 8] = [
     [
         14, 4, 13, 1, 2, 15, 11, 8, 3, 10, 6, 12, 5, 9, 0, 7, 0, 15, 7, 4, 14, 2, 13, 1, 10, 6,

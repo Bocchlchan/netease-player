@@ -163,6 +163,70 @@ export function SearchView({
         </div>
       ) : (
         <>
+          {searchResults.bestMatch &&
+            (searchResults.bestMatch.artists.length > 0 ||
+              searchResults.bestMatch.albums.length > 0 ||
+              searchResults.bestMatch.playlists.length > 0) && (
+              <div className="mb-5 flex flex-wrap gap-3">
+                {searchResults.bestMatch.artists.slice(0, 1).map((a) => (
+                  <button
+                    key={`bm-ar-${a.id}`}
+                    type="button"
+                    onClick={() => onOpenArtist(a.id)}
+                    className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-[var(--am-bg-card)] border border-[var(--am-border-subtle)] hover:bg-[var(--am-bg-surface-hover)] text-left cursor-pointer transition min-w-[200px]"
+                  >
+                    <SmoothImage
+                      src={normalizeImgUrl(a.picUrl, '96y96')}
+                      alt={a.name}
+                      wrapperClassName="w-10 h-10 rounded-full ring-1 ring-[var(--am-border)] shrink-0"
+                      className="w-full h-full object-cover"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-[10px] text-[var(--am-text-faint)]">最佳匹配 · 歌手</div>
+                      <div className="text-[13px] font-semibold text-[var(--am-text-primary)] truncate">{a.name}</div>
+                    </div>
+                  </button>
+                ))}
+                {searchResults.bestMatch.albums.slice(0, 1).map((al) => (
+                  <button
+                    key={`bm-al-${al.id}`}
+                    type="button"
+                    onClick={() => onOpenAlbum(al.id)}
+                    className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-[var(--am-bg-card)] border border-[var(--am-border-subtle)] hover:bg-[var(--am-bg-surface-hover)] text-left cursor-pointer transition min-w-[200px]"
+                  >
+                    <SmoothImage
+                      src={normalizeImgUrl(al.picUrl, '96y96')}
+                      alt={al.name}
+                      wrapperClassName="w-10 h-10 rounded-lg ring-1 ring-[var(--am-border)] shrink-0"
+                      className="w-full h-full object-cover"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-[10px] text-[var(--am-text-faint)]">最佳匹配 · 专辑</div>
+                      <div className="text-[13px] font-semibold text-[var(--am-text-primary)] truncate">{al.name}</div>
+                    </div>
+                  </button>
+                ))}
+                {searchResults.bestMatch.playlists.slice(0, 1).map((pl) => (
+                  <button
+                    key={`bm-pl-${pl.id}`}
+                    type="button"
+                    onClick={() => onOpenPlaylist(pl.id)}
+                    className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-[var(--am-bg-card)] border border-[var(--am-border-subtle)] hover:bg-[var(--am-bg-surface-hover)] text-left cursor-pointer transition min-w-[200px]"
+                  >
+                    <SmoothImage
+                      src={normalizeImgUrl(pl.coverImgUrl, '96y96')}
+                      alt={pl.name}
+                      wrapperClassName="w-10 h-10 rounded-lg ring-1 ring-[var(--am-border)] shrink-0"
+                      className="w-full h-full object-cover"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-[10px] text-[var(--am-text-faint)]">最佳匹配 · 歌单</div>
+                      <div className="text-[13px] font-semibold text-[var(--am-text-primary)] truncate">{pl.name}</div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
           {searchTab === 1 && renderSongList(searchResults.songs)}
           {searchTab === 10 && <AlbumGrid items={searchResults.albums} onSelect={onOpenAlbum} />}
           {searchTab === 100 && <ArtistGrid items={searchResults.artists} onSelect={onOpenArtist} />}

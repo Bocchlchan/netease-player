@@ -22,8 +22,8 @@ export interface EqConfig {
   preGain: number | null
 }
 export type ResponsePoint = [number, number]
-export const EQ_MIN_DB = -18
-export const EQ_MAX_DB = 12
+const EQ_MIN_DB = -18
+const EQ_MAX_DB = 12
 export const MAX_BANDS = 32
 export const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 const round = (value: number, digits: number) => Number(value.toFixed(digits))

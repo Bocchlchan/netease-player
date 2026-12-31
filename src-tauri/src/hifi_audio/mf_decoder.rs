@@ -231,8 +231,6 @@ pub(super) struct MfTrack {
     _mf: MfGuard,
 }
 
-// Both the loader and engine join the same MTA. Only the reader moves between
-// them, with exclusive access. Each thread retains its own COM guard.
 unsafe impl Send for MfTrack {}
 
 impl Drop for MfTrack {

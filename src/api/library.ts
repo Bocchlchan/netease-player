@@ -1,4 +1,4 @@
-import { sendPlaybackWeblog, weapiPost } from './client'
+import { clientApiPost, sendPlaybackWeblog, uploadNosImage, weapiPost } from './client'
 import type {
   Album,
   Artist,
@@ -37,7 +37,6 @@ async function collectPages<T extends { id?: number; songId?: number; simpleSong
       items.push(row)
     }
     offset += rows.length
-    // Some servers ignore offset and keep returning the same page.
     if (previous === items.length) break
     const more = page.hasMore ?? page.more ??
       (page.count != null ? offset < page.count : rows.length === limit)
@@ -332,11 +331,11 @@ export async function reportPlayStart(id: number, sourceId = ''): Promise<boolea
   return sendPlaybackWeblog({
     action: 'startplay',
     json: {
-      id: String(id),
+      id,
       type: 'song',
       mainsite: '1',
       mainsiteWeb: '1',
-      content: `id=${sourceId}`,
+      content: sourceId ? `id=${sourceId}` : '',
     },
   })
 }
@@ -352,7 +351,7 @@ export async function scrobblePlayRecord(
     json: {
       download: 0,
       end: 'playend',
-      id: String(id),
+      id,
       source: 'list',
       sourceId,
       time: Math.max(1, Math.round(timeSec)),
@@ -360,7 +359,7 @@ export async function scrobblePlayRecord(
       wifi: 0,
       mainsite: '1',
       mainsiteWeb: '1',
-      content: `id=${sourceId}`,
+      content: sourceId ? `id=${sourceId}` : '',
     },
   })
 }
@@ -468,11 +467,11 @@ export async function manipulatePlaylistTracks(
   return true
 }
 
-export async function trashFmSong(songId: number): Promise<boolean> {
+export async function trashFmSong(songId: number, timeSec = 25): Promise<boolean> {
   const data = await weapiPost<{ code: number }>('/weapi/radio/trash/add', {
     songId,
     alg: 'RT',
-    time: 25,
+    time: timeSec > 0 ? Math.round(timeSec) : 25,
   })
   if (data.code === 301) throw new Error('NEED_LOGIN')
   return data.code === 200
@@ -505,4 +504,52 @@ export async function matchCloudSong(
     throw new Error(data.message || data.msg || '匹配云盘歌曲失败')
   }
   return true
+}
+
+export async function updatePlaylistOrder(playlistIds: number[]): Promise<boolean> {
+  const data = await clientApiPost<{ code?: number; message?: string }>(
+    '/api/playlist/order/update',
+    { ids: JSON.stringify(playlistIds) },
+  )
+  if (data.code === 301) throw new Error('NEED_LOGIN')
+  return data.code === 200
+}
+
+export async function updatePlaylistTrackOrder(
+  playlistId: number,
+  trackIds: number[],
+): Promise<boolean> {
+  const data = await clientApiPost<{ code?: number; message?: string }>(
+    '/api/v1/playlist/manipulate/tracks',
+    { pid: playlistId, trackIds: JSON.stringify(trackIds), op: 'update' },
+  )
+  if (data.code === 301) throw new Error('NEED_LOGIN')
+  return data.code === 200
+}
+
+export async function updatePlaylistCover(
+  playlistId: number,
+  dataUrl: string,
+  ext: 'jpg' | 'png',
+  imgSize: number,
+  imgX = 0,
+  imgY = 0,
+): Promise<string> {
+  const docId = await uploadNosImage('cover', dataUrl, ext)
+  const op = `${Math.round(imgX)}y${Math.round(imgY)}y${Math.round(imgSize)}y${Math.round(imgSize)}`
+  const opRes = await weapiPost<{ code?: number; id?: string | number; url?: string }>(
+    `/weapi/upload/img/op?id=${encodeURIComponent(docId)}&op=${op}`,
+    { id: docId, op },
+    { os: 'pc' },
+  )
+  if (opRes?.code !== 200) throw new Error('裁切封面失败')
+  const imgId = String(opRes.id ?? docId)
+  const commit = await clientApiPost<{
+    code?: number
+    message?: string
+    data?: { url?: string }
+  }>('/api/playlist/cover/update', { id: playlistId, coverImgId: imgId })
+  if (commit?.code === 301) throw new Error('NEED_LOGIN')
+  if (commit?.code !== 200) throw new Error(commit?.message || '更新歌单封面失败')
+  return commit.data?.url || opRes.url || ''
 }

@@ -142,7 +142,6 @@ mod imp {
     use tauri::Emitter;
     use wasapi::*;
 
-    // The guard is thread-affine, even though a decoded track can move between MTA threads.
     struct ComGuard(std::marker::PhantomData<*mut ()>);
 
     impl ComGuard {
@@ -190,7 +189,6 @@ mod imp {
 
     type Loading = Receiver<Result<DecodedTrack, String>>;
 
-    // Only the latest receiver is retained. Superseded loads cannot start playback.
     fn load_track(client: reqwest::Client, source: String, local: bool, id: String) -> Loading {
         let (tx, rx) = mpsc::channel();
         tauri::async_runtime::spawn_blocking(move || {
@@ -451,7 +449,6 @@ mod imp {
                     next_format = Some(next);
                     break;
                 }
-                // Finish this very buffer with the next track, without inserting silence.
                 *track = next;
                 changed = true;
             }
@@ -591,7 +588,6 @@ mod imp {
         let _ = std::fs::remove_file(path);
         assert!(decoded.unwrap());
         assert_eq!(samples.len(), 6);
-        // Dropping the reader must not have uninitialized the engine's MTA.
         assert_eq!(initialize_mta().0, 1); // S_FALSE (already initialized)
         unsafe { deinitialize() };
     }
@@ -706,10 +702,8 @@ pub fn hifi_resume(app: AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn hifi_stop(app: AppHandle) -> Result<(), String> {
-    // The WebView must wait for the device to be released, not just the command to queue.
     let (released, done) = tokio::sync::oneshot::channel();
     imp::send(&app, EngineCmd::Stop(released))?;
-    // If no engine exists the sender is dropped and there is nothing to release.
     let _ = done.await;
     Ok(())
 }

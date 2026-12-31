@@ -94,7 +94,6 @@ export function FontSettings() {
       const pinned = commonFonts.filter((name) => names.delete(name))
       setFamilies([...pinned, ...Array.from(names).sort((a, b) => a.localeCompare(b, 'zh-CN'))])
     }).catch(() => {
-      // The file picker remains available when font enumeration isn't supported.
     })
   }, [])
 

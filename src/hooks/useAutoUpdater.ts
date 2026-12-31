@@ -26,7 +26,6 @@ export function useAutoUpdater() {
         if (!autoCheckEnabled) return
         await useUpdateStore.getState().checkUpdate({ silent: true })
       } catch {
-        // Ignore silent background update check failures
       }
     }
 
