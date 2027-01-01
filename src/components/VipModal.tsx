@@ -117,7 +117,7 @@ function VipModalBody({ user }: { user: UserProfile }) {
         <button
           type="button"
           onClick={() => void load(false)}
-          className="h-8 px-4 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-primary)] cursor-pointer"
+          className="h-8 px-4 rounded-lg border border-[var(--am-border)] bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-primary)] cursor-pointer"
         >
           重新加载
         </button>
@@ -157,8 +157,8 @@ function VipModalBody({ user }: { user: UserProfile }) {
   const perks = info.perks ?? []
 
   return (
-    <div className="text-left divide-y divide-[var(--am-border-subtle)]">
-      <div className="px-5 py-3 flex items-center justify-between gap-3">
+    <div className="mt-4 space-y-4 text-left">
+      <div className="flex items-center justify-between gap-3">
         <SegmentedTabs<VipTab>
           items={[
             { value: 'svip', label: '黑胶 SVIP' },
@@ -179,16 +179,18 @@ function VipModalBody({ user }: { user: UserProfile }) {
         </button>
       </div>
 
-      <div className="bg-[var(--am-bg-surface)]">
-        <div className="px-5 py-3.5 flex items-center justify-between gap-3">
+      <div className="rounded-xl bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)] overflow-hidden">
+        <div className="px-4 py-3.5 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2 min-w-0">
               <span className="text-[15px] font-semibold text-[var(--am-text-primary)] truncate">
                 {user.nickname}
               </span>
               <span
-                className={`text-[11px] font-semibold shrink-0 ${
-                  tabActive ? 'text-[var(--am-accent)]' : 'text-[var(--am-text-faint)]'
+                className={`px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0 border ${
+                  tabActive
+                    ? 'bg-[rgba(var(--am-accent-rgb),0.12)] border-[rgba(var(--am-accent-rgb),0.28)] text-[var(--am-accent)]'
+                    : 'bg-[var(--am-bg-main)] border-[var(--am-border-subtle)] text-[var(--am-text-faint)]'
                 }`}
               >
                 {tabBadge}
@@ -199,7 +201,7 @@ function VipModalBody({ user }: { user: UserProfile }) {
           <button
             type="button"
             onClick={() => openExternalUrl('https://music.163.com/member')}
-            className="h-7 px-3.5 rounded-full bg-[var(--am-accent)] hover:brightness-110 text-[11.5px] font-medium text-[var(--am-accent-fg)] am-press cursor-pointer shrink-0 transition"
+            className="h-7 px-3 rounded-full bg-[var(--am-accent)] hover:brightness-110 text-[11.5px] font-medium text-[var(--am-accent-fg)] am-press cursor-pointer shrink-0 transition"
           >
             {tabActive ? '续费' : '开通'}
           </button>
@@ -221,7 +223,7 @@ function VipModalBody({ user }: { user: UserProfile }) {
         </div>
 
         {growthPct !== null && (
-          <div className="px-5 py-2.5 border-t border-[var(--am-border-subtle)] space-y-1.5">
+          <div className="px-4 py-2.5 border-t border-[var(--am-border-subtle)] space-y-1.5">
             <div className="flex items-center justify-between text-[11px] text-[var(--am-text-muted)] tabular-nums">
               <span>成长进度</span>
               <span>
@@ -237,7 +239,7 @@ function VipModalBody({ user }: { user: UserProfile }) {
           </div>
         )}
         {qualityRights && qualityRights.allowedLevels.length > 0 && (
-          <div className="px-5 py-2 border-t border-[var(--am-border-subtle)] flex items-center justify-between gap-2 text-[11px] text-[var(--am-text-muted)]">
+          <div className="px-4 py-2 border-t border-[var(--am-border-subtle)] flex items-center justify-between gap-2 text-[11px] text-[var(--am-text-muted)]">
             <span>已解锁高阶音质</span>
             <span className="text-[var(--am-text-primary)] truncate">
               {qualityRights.allowedLevels
@@ -249,8 +251,8 @@ function VipModalBody({ user }: { user: UserProfile }) {
       </div>
 
       {tasks.length > 0 && (
-        <div>
-          <div className="px-5 py-2.5 border-b border-[var(--am-border-subtle)] flex items-center justify-between gap-2">
+        <div className="rounded-xl bg-[var(--am-bg-card)] border border-[var(--am-border-subtle)] overflow-hidden">
+          <div className="px-4 py-2.5 border-b border-[var(--am-border-subtle)] flex items-center justify-between gap-2">
             <span className="text-[12px] font-semibold text-[var(--am-text-primary)]">
               待领取成长值 ({tasks.length})
             </span>
@@ -267,7 +269,7 @@ function VipModalBody({ user }: { user: UserProfile }) {
           </div>
           <div className="divide-y divide-[var(--am-border-subtle)]">
             {tasks.slice(0, 6).map((task) => (
-              <div key={task.id} className="px-5 py-2.5 flex items-center justify-between gap-3">
+              <div key={task.id} className="px-4 py-2.5 flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <div className="text-[12.5px] font-medium text-[var(--am-text-primary)] truncate">
                     {task.title}
@@ -284,7 +286,7 @@ function VipModalBody({ user }: { user: UserProfile }) {
                   type="button"
                   disabled={claimingId !== null}
                   onClick={() => void handleClaim([task.id], task.id)}
-                  className="h-6 px-3 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[11px] font-medium text-[var(--am-text-primary)] cursor-pointer shrink-0 disabled:opacity-45"
+                  className="h-6 px-2.5 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-[11px] font-medium text-[var(--am-text-primary)] cursor-pointer shrink-0 disabled:opacity-45"
                 >
                   {claimingId === task.id ? '领取中' : '领取'}
                 </button>
@@ -294,8 +296,8 @@ function VipModalBody({ user }: { user: UserProfile }) {
         </div>
       )}
 
-      <div>
-        <div className="px-5 py-2.5 border-b border-[var(--am-border-subtle)] flex items-center justify-between gap-2">
+      <div className="rounded-xl bg-[var(--am-bg-card)] border border-[var(--am-border-subtle)] overflow-hidden">
+        <div className="px-4 py-2.5 border-b border-[var(--am-border-subtle)] flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[var(--am-text-primary)]">
             <Crown className="w-3.5 h-3.5 text-[var(--am-accent)]" />
             <span>会员权益</span>
@@ -307,13 +309,13 @@ function VipModalBody({ user }: { user: UserProfile }) {
           ) : null}
         </div>
         {perks.length > 0 ? (
-          <div className="p-2 space-y-0.5 max-h-[220px] overflow-y-auto">
+          <div className="divide-y divide-[var(--am-border-subtle)] max-h-[220px] overflow-y-auto">
             {perks.slice(0, 12).map((perk, idx) => (
               <button
                 key={`${perk.title}-${idx}`}
                 type="button"
                 onClick={() => openExternalUrl(perk.url || 'https://music.163.com/member')}
-                className="w-full px-3 py-2 am-item flex items-center justify-between gap-3 text-left hover:bg-[var(--am-bg-surface)] transition cursor-pointer"
+                className="w-full px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-[var(--am-bg-surface)] transition cursor-pointer"
               >
                 <div className="min-w-0 flex-1">
                   <div className="text-[12.5px] font-medium text-[var(--am-text-primary)] truncate">
@@ -333,7 +335,7 @@ function VipModalBody({ user }: { user: UserProfile }) {
             ))}
           </div>
         ) : (
-          <div className="px-5 py-5 flex items-center justify-between gap-3 text-[12px] text-[var(--am-text-muted)]">
+          <div className="px-4 py-5 flex items-center justify-between gap-3 text-[12px] text-[var(--am-text-muted)]">
             <span>前往网易云音乐查看完整权益、专属福利与等级礼包</span>
             <button
               type="button"
@@ -364,27 +366,23 @@ export function VipModal({ open, user, onClose }: VipModalProps) {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`w-full max-w-lg am-shell overflow-hidden bg-[var(--am-bg-modal)] relative ${
+        className={`w-full max-w-lg rounded-2xl bg-[var(--am-bg-modal)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] p-6 relative ${
           closing ? 'am-modal-card-exit' : 'am-modal-card'
         }`}
       >
-        <div className="am-shell-header px-5 py-4 flex items-start justify-between gap-3">
-          <div>
-            <h2 className="text-base font-bold text-[var(--am-text-primary)]">会员中心</h2>
-            <p className="text-xs text-[var(--am-text-muted)] mt-0.5">
-              黑胶 SVIP / VIP 等级、成长值与权益概览
-            </p>
-          </div>
-          <button
-            type="button"
-            aria-label="关闭会员中心"
-            onClick={onClose}
-            className="w-7 h-7 rounded-full inline-flex items-center justify-center hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] am-press cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-        <SmoothHeight duration={260}>
+        <button
+          type="button"
+          aria-label="关闭会员中心"
+          onClick={onClose}
+          className="absolute top-4 right-4 p-1.5 rounded-full hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] am-press cursor-pointer"
+        >
+          <X className="w-4 h-4" />
+        </button>
+        <h2 className="text-lg font-bold text-[var(--am-text-primary)]">会员中心</h2>
+        <p className="text-xs text-[var(--am-text-muted)] mt-1">
+          黑胶 SVIP / VIP 等级、成长值与权益概览
+        </p>
+        <SmoothHeight duration={260} className="-mx-1" innerClassName="px-1">
           <VipModalBody key={activeUser.userId} user={activeUser} />
         </SmoothHeight>
       </div>

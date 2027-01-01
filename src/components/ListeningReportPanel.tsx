@@ -108,8 +108,8 @@ function DailyBarChart({
                   className="group relative flex-1 h-full flex items-end justify-center cursor-pointer focus:outline-none"
                 >
                   <span
-                    className={`w-full transition-all duration-300 ease-out rounded-t-full ${
-                      isMonth ? 'max-w-[10px]' : 'max-w-[28px]'
+                    className={`w-full transition-all duration-300 ease-out ${
+                      isMonth ? 'max-w-[10px] rounded-t-full' : 'max-w-[30px] rounded-t-full rounded-b-[4px]'
                     } ${
                       bar.minutes <= 0
                         ? 'bg-[var(--am-border-subtle)] opacity-60'
@@ -223,7 +223,7 @@ export function ListeningReportPanel({
 
   if (!user) {
     return (
-      <div className="am-plate bg-[var(--am-bg-card)] p-12 text-center space-y-3">
+      <div className="rounded-2xl bg-[var(--am-bg-card)] border border-[var(--am-border-subtle)] p-12 text-center space-y-3">
         <Disc3 className="w-8 h-8 text-[var(--am-text-faint)] mx-auto opacity-70" />
         <h3 className="text-[15px] font-semibold text-[var(--am-text-primary)]">
           登录查看听歌足迹
@@ -257,12 +257,12 @@ export function ListeningReportPanel({
 
   if (activeError && !report) {
     return (
-      <div className="am-plate bg-[var(--am-bg-card)] p-8 text-center space-y-3">
+      <div className="rounded-2xl bg-[var(--am-bg-card)] border border-[var(--am-border-subtle)] p-8 text-center space-y-3">
         <p className="text-[12.5px] text-[var(--am-text-secondary)]">{activeError}</p>
         <button
           type="button"
           onClick={() => setReloadNonce((n) => n + 1)}
-          className="inline-flex items-center gap-1.5 h-8 px-4 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-primary)] cursor-pointer"
+          className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-medium text-[var(--am-text-primary)] cursor-pointer"
         >
           <RefreshCw className="w-3.5 h-3.5" />
           <span>重试</span>
@@ -273,7 +273,7 @@ export function ListeningReportPanel({
 
   if (!report || report.needLogin) {
     return (
-      <div className="am-plate bg-[var(--am-bg-card)] p-10 text-center space-y-3">
+      <div className="rounded-2xl bg-[var(--am-bg-card)] border border-[var(--am-border-subtle)] p-10 text-center space-y-3">
         <p className="text-sm font-medium text-[var(--am-text-primary)]">登录状态已过期</p>
         <button
           type="button"
@@ -339,7 +339,7 @@ export function ListeningReportPanel({
             onClick={() => setReloadNonce((n) => n + 1)}
             title="刷新足迹"
             aria-label="刷新听歌足迹"
-            className="w-8 h-8 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] inline-flex items-center justify-center text-[var(--am-text-secondary)] am-press cursor-pointer disabled:opacity-45"
+            className="w-8 h-8 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border-subtle)] inline-flex items-center justify-center text-[var(--am-text-secondary)] am-press cursor-pointer disabled:opacity-45"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
           </button>
@@ -371,7 +371,7 @@ export function ListeningReportPanel({
             </button>
           </div>
 
-          <section className="am-plate bg-[var(--am-bg-card)] px-6 py-5">
+          <section className="rounded-2xl bg-[var(--am-bg-card)] border border-[var(--am-border-subtle)] px-6 py-5">
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
                 <div className="text-[12px] font-medium text-[var(--am-text-muted)]">
@@ -436,9 +436,12 @@ export function ListeningReportPanel({
               正在读取历年听歌足迹…
             </div>
           ) : annualList.length > 0 ? (
-            <div className="am-plate bg-[var(--am-bg-card)] divide-y divide-[var(--am-border-subtle)]">
+            <div className="space-y-4">
               {annualList.map((item) => (
-                <div key={item.year}>
+                <div
+                  key={item.year}
+                  className="rounded-2xl bg-[var(--am-bg-card)] border border-[var(--am-border-subtle)] overflow-hidden"
+                >
                   <div className="px-6 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div className="text-[34px] font-bold tracking-[-0.03em] leading-none text-[var(--am-accent)] tabular-nums">
                       {item.year}
@@ -465,7 +468,7 @@ export function ListeningReportPanel({
                     </div>
                   </div>
 
-                  <div className="px-6 py-3 border-t border-[var(--am-border-subtle)]/60 bg-[var(--am-bg-surface)]/50 flex flex-wrap items-center justify-between gap-3">
+                  <div className="px-6 py-3.5 border-t border-[var(--am-border-subtle)] flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0">
                       <div className="text-[13px] font-medium text-[var(--am-text-primary)] truncate">
                         {item.title}
@@ -483,7 +486,7 @@ export function ListeningReportPanel({
                       <button
                         type="button"
                         onClick={() => onPlaySongs(item.topSong!, [item.topSong!])}
-                        className="inline-flex items-center gap-2 h-8 px-3.5 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[12px] font-medium text-[var(--am-text-primary)] cursor-pointer shrink-0 transition"
+                        className="inline-flex items-center gap-2 h-8 px-3 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border-subtle)] text-[12px] font-medium text-[var(--am-text-primary)] cursor-pointer shrink-0 transition"
                       >
                         <Play className="w-3 h-3 fill-current text-[var(--am-accent)]" />
                         <span className="max-w-[160px] truncate">{item.topSong.name}</span>
@@ -494,7 +497,7 @@ export function ListeningReportPanel({
               ))}
             </div>
           ) : (
-            <div className="am-plate bg-[var(--am-bg-card)] px-6 py-10 text-center text-[12px] text-[var(--am-text-faint)]">
+            <div className="rounded-2xl bg-[var(--am-bg-card)] border border-[var(--am-border-subtle)] px-6 py-10 text-center text-[12px] text-[var(--am-text-faint)]">
               暂无可用的年度听歌足迹数据
             </div>
           )}
@@ -502,7 +505,7 @@ export function ListeningReportPanel({
       )}
 
       {report.highlights.length > 0 && (
-        <div className="am-plate bg-[var(--am-bg-card)] grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[var(--am-border-subtle)]">
+        <div className="rounded-xl bg-[var(--am-bg-card)] border border-[var(--am-border-subtle)] grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[var(--am-border-subtle)]">
           {report.highlights.slice(0, 3).map((card, idx) => (
             <div key={`${card.label}-${idx}`} className="px-4 py-3.5 min-w-0">
               <div className="text-[11px] text-[var(--am-text-muted)]">{card.label}</div>
@@ -520,7 +523,7 @@ export function ListeningReportPanel({
       )}
 
       {report.todaySongs.length > 0 && (
-        <section className="am-plate bg-[var(--am-bg-card)] overflow-hidden">
+        <section className="rounded-xl bg-[var(--am-bg-card)] border border-[var(--am-border-subtle)] overflow-hidden">
           <div className="px-5 py-3 border-b border-[var(--am-border-subtle)] flex items-center justify-between gap-3">
             <div className="flex items-baseline gap-2.5">
               <h2 className="text-[13px] font-semibold text-[var(--am-text-primary)]">
@@ -540,15 +543,16 @@ export function ListeningReportPanel({
               全部播放
             </button>
           </div>
-          <div className="p-1.5 space-y-0.5">
+          <div className="py-1">
             {report.todaySongs.slice(0, 10).map((entry, idx) => (
               <div key={`${entry.song.id}-${idx}`}>
+                {idx > 0 && <div className="ml-[68px] mr-5 h-px bg-[var(--am-border-subtle)]" />}
                 <button
                   type="button"
                   onClick={() => onPlaySongs(entry.song, todaySongList)}
-                  className="group w-full px-3.5 h-[52px] am-item flex items-center gap-3 text-left hover:bg-[var(--am-bg-surface)] transition-colors cursor-pointer"
+                  className="group w-full px-5 h-[52px] flex items-center gap-3 text-left hover:bg-[var(--am-bg-surface)] transition-colors cursor-pointer"
                 >
-                  <div className="relative w-9 h-9 rounded-[8px] overflow-hidden shrink-0">
+                  <div className="relative w-9 h-9 rounded-[6px] overflow-hidden shrink-0 border border-[var(--am-border-subtle)]">
                     <SmoothImage
                       src={getSongCover(entry.song, '100y100')}
                       alt={entry.song.name}
@@ -582,7 +586,7 @@ export function ListeningReportPanel({
       )}
 
       {rankPreview.length > 0 && (
-        <section className="am-plate bg-[var(--am-bg-card)] overflow-hidden">
+        <section className="rounded-xl bg-[var(--am-bg-card)] border border-[var(--am-border-subtle)] overflow-hidden">
           <div className="px-5 py-3 border-b border-[var(--am-border-subtle)] flex items-center justify-between gap-3">
             <h2 className="text-[13px] font-semibold text-[var(--am-text-primary)]">
               {period === 'week' && report.weekTopSongs.length > 0 ? '近一周高频单曲' : '最常听'}
@@ -595,18 +599,19 @@ export function ListeningReportPanel({
               全部播放
             </button>
           </div>
-          <div className="p-1.5 space-y-0.5">
+          <div className="py-1">
             {rankPreview.slice(0, 12).map((item, idx) => (
               <div key={`${item.song.id}-${idx}`}>
+                {idx > 0 && <div className="ml-[92px] mr-5 h-px bg-[var(--am-border-subtle)]" />}
                 <button
                   type="button"
                   onClick={() => onPlaySongs(item.song, rankSongs)}
-                  className="group w-full px-3.5 h-[52px] am-item flex items-center gap-3 text-left hover:bg-[var(--am-bg-surface)] transition-colors cursor-pointer"
+                  className="group w-full px-5 h-[52px] flex items-center gap-3 text-left hover:bg-[var(--am-bg-surface)] transition-colors cursor-pointer"
                 >
                   <span className="w-5 text-right text-[12px] tabular-nums text-[var(--am-text-faint)] shrink-0">
                     {idx + 1}
                   </span>
-                  <div className="relative w-9 h-9 rounded-[8px] overflow-hidden shrink-0">
+                  <div className="relative w-9 h-9 rounded-[6px] overflow-hidden shrink-0 border border-[var(--am-border-subtle)]">
                     <SmoothImage
                       src={getSongCover(item.song, '100y100')}
                       alt={item.song.name}
@@ -640,14 +645,14 @@ export function ListeningReportPanel({
       )}
 
       {report.topArtists.length > 0 && (
-        <section className="space-y-2.5">
+        <section className="space-y-3">
           <div className="flex items-center justify-between px-1">
             <h2 className="text-[13px] font-semibold text-[var(--am-text-primary)]">常听歌手</h2>
             <span className="text-[11px] text-[var(--am-text-faint)]">
               {report.topArtists[0]?.fromOfficialReport ? '来自云端报告' : `来自${periodLabel}排行`}
             </span>
           </div>
-          <div className="am-plate bg-[var(--am-bg-card)] p-2 grid grid-cols-2 sm:grid-cols-4 gap-1">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {report.topArtists.map((ar, idx) => (
               <button
                 key={`${ar.id}-${ar.name}-${idx}`}
@@ -656,17 +661,17 @@ export function ListeningReportPanel({
                 onClick={() => {
                   if (ar.id > 0) onOpenArtist(ar.id)
                 }}
-                className="flex items-center gap-3 px-3 py-2.5 am-item hover:bg-[var(--am-bg-surface)] text-left am-press cursor-pointer disabled:cursor-default transition"
+                className="flex items-center gap-3 p-3 rounded-xl bg-[var(--am-bg-card)] hover:bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)] text-left am-press cursor-pointer disabled:cursor-default transition"
               >
                 {ar.picUrl ? (
                   <SmoothImage
                     src={normalizeImgUrl(ar.picUrl, '100y100')}
                     alt={ar.name}
-                    wrapperClassName="w-10 h-10 rounded-full shrink-0"
+                    wrapperClassName="w-10 h-10 rounded-full border border-[var(--am-border-subtle)] shrink-0"
                     className="w-full h-full object-cover"
                   />
                 ) : (
-                  <div className="w-10 h-10 rounded-full bg-[var(--am-bg-surface)] flex items-center justify-center text-[var(--am-text-muted)] shrink-0">
+                  <div className="w-10 h-10 rounded-full bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)] flex items-center justify-center text-[var(--am-text-muted)] shrink-0">
                     <UserIcon className="w-4 h-4" />
                   </div>
                 )}
@@ -685,7 +690,7 @@ export function ListeningReportPanel({
       )}
 
       {report.timeline.length > 0 && (
-        <section className="am-plate bg-[var(--am-bg-card)] overflow-hidden">
+        <section className="rounded-xl bg-[var(--am-bg-card)] border border-[var(--am-border-subtle)] overflow-hidden">
           <div className="px-5 py-3 border-b border-[var(--am-border-subtle)]">
             <h2 className="text-[13px] font-semibold text-[var(--am-text-primary)]">周报时间轴</h2>
           </div>

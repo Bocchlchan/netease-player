@@ -83,7 +83,7 @@ function LevelModalBody({
         <button
           type="button"
           onClick={load}
-          className="h-8 px-4 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-primary)] cursor-pointer"
+          className="h-8 px-4 rounded-lg border border-[var(--am-border)] bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-primary)] cursor-pointer"
         >
           重新加载
         </button>
@@ -103,11 +103,11 @@ function LevelModalBody({
     .filter(Boolean)
 
   return (
-    <div className="text-left divide-y divide-[var(--am-border-subtle)]">
-      <div className="bg-[var(--am-bg-surface)] px-5 py-4 space-y-3">
-        <div className="flex items-baseline justify-between gap-2">
-          <div className="flex items-baseline gap-2.5">
-            <span className="text-xl font-bold text-[var(--am-accent)] tabular-nums leading-none">
+    <div className="mt-4 space-y-4 text-left">
+      <div className="rounded-xl bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)] p-4 space-y-3">
+        <div className="flex items-end justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="px-2.5 py-1 rounded-lg bg-[rgba(var(--am-accent-rgb),0.16)] text-[var(--am-accent)] text-base font-bold tabular-nums leading-none">
               <AnimatedNumber value={level} prefix="Lv." duration={420} />
             </span>
             <span className="text-xs text-[var(--am-text-muted)]">
@@ -118,7 +118,7 @@ function LevelModalBody({
             <AnimatedNumber value={percent} suffix="%" duration={560} />
           </span>
         </div>
-        <div className="h-1.5 rounded-full bg-[var(--am-slider-track)] overflow-hidden">
+        <div className="h-2 rounded-full bg-[var(--am-bg-main)] overflow-hidden">
           <div
             className="h-full rounded-full bg-[var(--am-accent)] transition-all duration-500"
             style={{ width: `${percent}%` }}
@@ -127,8 +127,8 @@ function LevelModalBody({
       </div>
 
       {!info.full && (
-        <div className="grid grid-cols-2 divide-x divide-[var(--am-border-subtle)]">
-          <div className="px-5 py-3.5 space-y-2">
+        <div className="grid grid-cols-2 gap-3">
+          <div className="rounded-xl bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)] p-3 space-y-2">
             <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--am-text-secondary)]">
               <Headphones className="w-3.5 h-3.5 text-[var(--am-accent)] shrink-0" />
               <span>听歌数量</span>
@@ -140,7 +140,7 @@ function LevelModalBody({
                 / {info.nextPlayCount}
               </span>
             </div>
-            <div className="h-1.5 rounded-full bg-[var(--am-slider-track)] overflow-hidden">
+            <div className="h-1.5 rounded-full bg-[var(--am-bg-main)] overflow-hidden">
               <div
                 className="h-full rounded-full bg-[var(--am-accent)] transition-all duration-500"
                 style={{ width: `${playPct}%` }}
@@ -157,7 +157,7 @@ function LevelModalBody({
             </div>
           </div>
 
-          <div className="px-5 py-3.5 space-y-2">
+          <div className="rounded-xl bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)] p-3 space-y-2">
             <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--am-text-secondary)]">
               <CalendarDays className="w-3.5 h-3.5 text-[var(--am-accent)] shrink-0" />
               <span>登录天数</span>
@@ -169,7 +169,7 @@ function LevelModalBody({
                 / {info.nextLoginCount}
               </span>
             </div>
-            <div className="h-1.5 rounded-full bg-[var(--am-slider-track)] overflow-hidden">
+            <div className="h-1.5 rounded-full bg-[var(--am-bg-main)] overflow-hidden">
               <div
                 className="h-full rounded-full bg-[var(--am-accent)] transition-all duration-500"
                 style={{ width: `${loginPct}%` }}
@@ -189,7 +189,7 @@ function LevelModalBody({
       )}
 
       {privileges.length > 0 && (
-        <div className="px-5 py-4 space-y-2">
+        <div className="rounded-xl bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)] p-3.5 space-y-2">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--am-text-primary)]">
             <Award className="w-3.5 h-3.5 text-[var(--am-accent)] shrink-0" />
             <span>当前等级特权</span>
@@ -223,27 +223,23 @@ export function LevelModal({ open, user, fallbackLevel, onClose }: LevelModalPro
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`w-full max-w-md am-shell overflow-hidden bg-[var(--am-bg-modal)] relative ${
+        className={`w-full max-w-md rounded-2xl bg-[var(--am-bg-modal)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] p-6 relative ${
           closing ? 'am-modal-card-exit' : 'am-modal-card'
         }`}
       >
-        <div className="am-shell-header px-5 py-4 flex items-start justify-between gap-3">
-          <div>
-            <h2 className="text-base font-bold text-[var(--am-text-primary)]">我的等级</h2>
-            <p className="text-xs text-[var(--am-text-muted)] mt-0.5">
-              {activeUser.nickname} 的累计听歌与登录升级进度
-            </p>
-          </div>
-          <button
-            type="button"
-            aria-label="关闭等级详情"
-            onClick={onClose}
-            className="w-7 h-7 rounded-full inline-flex items-center justify-center hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] am-press cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-        <SmoothHeight duration={260}>
+        <button
+          type="button"
+          aria-label="关闭等级详情"
+          onClick={onClose}
+          className="absolute top-4 right-4 p-1.5 rounded-full hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] am-press cursor-pointer"
+        >
+          <X className="w-4 h-4" />
+        </button>
+        <h2 className="text-lg font-bold text-[var(--am-text-primary)]">我的等级</h2>
+        <p className="text-xs text-[var(--am-text-muted)] mt-1">
+          {activeUser.nickname} 的累计听歌与登录升级进度
+        </p>
+        <SmoothHeight duration={260} className="-mx-1" innerClassName="px-1">
           <LevelModalBody key={activeUser.userId} fallbackLevel={fallbackLevel} />
         </SmoothHeight>
       </div>

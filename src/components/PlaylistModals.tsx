@@ -134,11 +134,11 @@ export function AddToPlaylistModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`w-full max-w-[420px] am-shell bg-[var(--am-bg-modal)] overflow-hidden ${
+        className={`w-full max-w-[420px] rounded-2xl bg-[var(--am-bg-modal)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] overflow-hidden ${
           closing ? 'am-modal-card-exit' : 'am-modal-card'
         }`}
       >
-        <div className="am-shell-header px-5 py-3.5 flex items-center justify-between">
+        <div className="px-5 py-3.5 border-b border-[var(--am-border-subtle)] flex items-center justify-between">
           <div className="flex items-center gap-2 text-sm font-semibold text-[var(--am-text-primary)]">
             <ListPlus className="w-4 h-4 text-[var(--am-accent)]" />
             <span>收藏到歌单（{activeSongs.length} 首）</span>
@@ -146,18 +146,18 @@ export function AddToPlaylistModal({
           <button
             type="button"
             onClick={onClose}
-            className="w-7 h-7 rounded-full inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] cursor-pointer"
+            className="w-7 h-7 rounded-md inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         <SmoothHeight duration={240}>
-          <div className="p-2 pb-4 max-h-[62vh] overflow-y-auto no-scrollbar space-y-1 am-fade-y-tight">
+          <div className="px-3 pt-3 pb-6 space-y-2 max-h-[62vh] overflow-y-auto no-scrollbar am-fade-y-tight">
           {showCreate ? (
             <form
               onSubmit={(e) => void handleQuickCreate(e)}
-              className="p-2.5 am-item bg-[var(--am-bg-surface)] flex items-center gap-2"
+              className="p-2.5 rounded-xl bg-[var(--am-bg-surface)] border border-[var(--am-border)] flex items-center gap-2"
             >
               <input
                 type="text"
@@ -166,12 +166,12 @@ export function AddToPlaylistModal({
                 placeholder="输入新歌单标题..."
                 maxLength={40}
                 autoFocus
-                className="flex-1 h-8 bg-[var(--am-bg-main)] am-field px-3 text-xs text-[var(--am-text-primary)] focus:outline-none"
+                className="flex-1 h-8 bg-[var(--am-bg-main)] border border-[var(--am-border)] rounded-lg px-2.5 text-xs text-[var(--am-text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--am-accent)]"
               />
               <button
                 type="submit"
                 disabled={creating || !newName.trim()}
-                className="h-8 px-3.5 rounded-full bg-[var(--am-accent)] text-[var(--am-accent-fg)] text-xs font-semibold cursor-pointer disabled:opacity-50"
+                className="h-8 px-3 rounded-lg bg-[var(--am-accent)] text-[var(--am-accent-fg)] text-xs font-semibold cursor-pointer disabled:opacity-50"
               >
                 {creating ? '...' : '创建并添加'}
               </button>
@@ -180,9 +180,11 @@ export function AddToPlaylistModal({
             <button
               type="button"
               onClick={() => setShowCreate(true)}
-              className="w-full px-3 py-2.5 am-item bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] flex items-center gap-3 text-left transition cursor-pointer"
+              className="w-full px-3 py-2.5 rounded-xl border border-dashed border-[var(--am-border)] hover:border-[var(--am-accent)] hover:bg-[var(--am-bg-surface-hover)] flex items-center gap-3 text-left transition cursor-pointer"
             >
-              <Plus className="w-4 h-4 text-[var(--am-accent)] shrink-0" />
+              <div className="w-10 h-10 rounded-lg bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)] flex items-center justify-center shrink-0">
+                <Plus className="w-5 h-5" />
+              </div>
               <div className="text-[13px] font-semibold text-[var(--am-text-primary)]">
                 新建歌单并收藏
               </div>
@@ -204,12 +206,12 @@ export function AddToPlaylistModal({
                 type="button"
                 disabled={busyId !== null}
                 onClick={() => void handleAdd(pl)}
-                className="w-full px-3 py-2 am-item hover:bg-[var(--am-bg-surface-hover)] flex items-center gap-3 text-left transition cursor-pointer disabled:opacity-60"
+                className="w-full px-3 py-2 rounded-xl hover:bg-[var(--am-bg-surface-hover)] flex items-center gap-3 text-left transition cursor-pointer disabled:opacity-60"
               >
                 <SmoothImage
                   src={normalizeImgUrl(pl.coverImgUrl ?? pl.picUrl, '100y100')}
                   alt={pl.name}
-                  wrapperClassName="w-10 h-10 rounded-[8px] overflow-hidden shrink-0"
+                  wrapperClassName="w-10 h-10 rounded-lg ring-1 ring-[var(--am-border)] shrink-0"
                   className="w-full h-full object-cover"
                 />
                 <div className="min-w-0 flex-1">
@@ -351,11 +353,11 @@ export function PlaylistEditorModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`w-full max-w-[430px] am-shell bg-[var(--am-bg-modal)] overflow-hidden ${
+        className={`w-full max-w-[430px] rounded-2xl bg-[var(--am-bg-modal)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] overflow-hidden ${
           closing ? 'am-modal-card-exit' : 'am-modal-card'
         }`}
       >
-        <div className="am-shell-header px-5 py-3.5 flex items-center justify-between">
+        <div className="px-5 py-3.5 border-b border-[var(--am-border-subtle)] flex items-center justify-between">
           <div className="flex items-center gap-2 text-sm font-semibold text-[var(--am-text-primary)]">
             {activeMode === 'create' ? (
               <FolderPlus className="w-4 h-4 text-[var(--am-accent)]" />
@@ -367,93 +369,91 @@ export function PlaylistEditorModal({
           <button
             type="button"
             onClick={handleClose}
-            className="w-7 h-7 rounded-full inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] cursor-pointer"
+            className="w-7 h-7 rounded-md inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <form onSubmit={(e) => void handleSubmit(e)}>
-          <div className="p-5 space-y-4">
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-[var(--am-text-muted)]">歌单名称</label>
-              <input
-                type="text"
-                value={activeMode === 'edit' ? currentName : name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="请输入歌单标题..."
-                maxLength={40}
-                autoFocus
-                className="w-full h-9 bg-[var(--am-bg-surface)] am-field px-3.5 text-xs text-[var(--am-text-primary)] focus:outline-none"
-              />
-            </div>
-
-            {activeMode === 'create' ? (
-              <label className="flex items-center gap-2 text-xs text-[var(--am-text-secondary)] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={privacy}
-                  onChange={(e) => setPrivacy(e.target.checked)}
-                  className="accent-[var(--am-accent)]"
-                />
-                <Lock className="w-3.5 h-3.5 text-[var(--am-text-muted)]" />
-                <span>设为隐私歌单（仅自己可见）</span>
-              </label>
-            ) : (
-              <>
-                {activePlaylist && window.electronAPI?.uploadImageNos && (
-                  <div className="flex items-center gap-3">
-                    <SmoothImage
-                      src={normalizeImgUrl(activePlaylist.coverImgUrl ?? activePlaylist.picUrl, '120y120')}
-                      alt={activePlaylist.name}
-                      wrapperClassName="w-12 h-12 rounded-[10px] overflow-hidden shrink-0"
-                      className="w-full h-full object-cover"
-                    />
-                    <label className="h-7 px-3.5 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[11.5px] font-medium text-[var(--am-text-primary)] inline-flex items-center cursor-pointer">
-                      <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => void handleCoverFile(e)} />
-                      <span>{uploadingCover ? '上传中…' : '更换封面'}</span>
-                    </label>
-                  </div>
-                )}
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-[var(--am-text-muted)]">
-                    歌单标签（空格分隔，最多 3 个）
-                  </label>
-                  <input
-                    type="text"
-                    value={currentTags}
-                    onChange={(e) => setTagsText(e.target.value)}
-                    placeholder="例如：华语 流行 夜晚"
-                    className="w-full h-9 bg-[var(--am-bg-surface)] am-field px-3.5 text-xs text-[var(--am-text-primary)] focus:outline-none"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-[var(--am-text-muted)]">歌单简介</label>
-                  <textarea
-                    value={currentDesc}
-                    onChange={(e) => setDesc(e.target.value)}
-                    rows={3}
-                    maxLength={300}
-                    placeholder="介绍一下这个歌单..."
-                    className="w-full am-field bg-[var(--am-bg-surface)] px-3.5 py-2 text-xs text-[var(--am-text-primary)] resize-none focus:outline-none"
-                  />
-                </div>
-              </>
-            )}
+        <form onSubmit={(e) => void handleSubmit(e)} className="p-5 space-y-4">
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-[var(--am-text-muted)]">歌单名称</label>
+            <input
+              type="text"
+              value={activeMode === 'edit' ? currentName : name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="请输入歌单标题..."
+              maxLength={40}
+              autoFocus
+              className="w-full h-9 bg-[var(--am-bg-main)] border border-[var(--am-border)] rounded-lg px-3 text-xs text-[var(--am-text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--am-accent)]"
+            />
           </div>
 
-          <div className="px-5 py-3.5 border-t border-[var(--am-border-subtle)] flex items-center justify-end gap-2">
+          {activeMode === 'create' ? (
+            <label className="flex items-center gap-2 text-xs text-[var(--am-text-secondary)] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={privacy}
+                onChange={(e) => setPrivacy(e.target.checked)}
+                className="rounded accent-[var(--am-accent)]"
+              />
+              <Lock className="w-3.5 h-3.5 text-[var(--am-text-muted)]" />
+              <span>设为隐私歌单（仅自己可见）</span>
+            </label>
+          ) : (
+            <>
+              {activePlaylist && window.electronAPI?.uploadImageNos && (
+                <div className="flex items-center gap-3">
+                  <SmoothImage
+                    src={normalizeImgUrl(activePlaylist.coverImgUrl ?? activePlaylist.picUrl, '120y120')}
+                    alt={activePlaylist.name}
+                    wrapperClassName="w-12 h-12 rounded-lg ring-1 ring-[var(--am-border)] shrink-0"
+                    className="w-full h-full object-cover"
+                  />
+                  <label className="h-7 px-3 rounded-md bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-[11.5px] font-medium text-[var(--am-text-primary)] inline-flex items-center cursor-pointer">
+                    <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => void handleCoverFile(e)} />
+                    <span>{uploadingCover ? '上传中…' : '更换封面'}</span>
+                  </label>
+                </div>
+              )}
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-[var(--am-text-muted)]">
+                  歌单标签（空格分隔，最多 3 个）
+                </label>
+                <input
+                  type="text"
+                  value={currentTags}
+                  onChange={(e) => setTagsText(e.target.value)}
+                  placeholder="例如：华语 流行 夜晚"
+                  className="w-full h-9 bg-[var(--am-bg-main)] border border-[var(--am-border)] rounded-lg px-3 text-xs text-[var(--am-text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--am-accent)]"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-[var(--am-text-muted)]">歌单简介</label>
+                <textarea
+                  value={currentDesc}
+                  onChange={(e) => setDesc(e.target.value)}
+                  rows={3}
+                  maxLength={300}
+                  placeholder="介绍一下这个歌单..."
+                  className="w-full rounded-xl bg-[var(--am-bg-main)] border border-[var(--am-border)] px-3 py-2 text-xs text-[var(--am-text-primary)] resize-none focus:outline-none focus:ring-1 focus:ring-[var(--am-accent)]"
+                />
+              </div>
+            </>
+          )}
+
+          <div className="flex items-center justify-end gap-2 pt-1">
             <button
               type="button"
               onClick={handleClose}
-              className="h-8 px-4 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-secondary)] cursor-pointer transition"
+              className="h-8 px-3.5 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-medium text-[var(--am-text-secondary)] cursor-pointer"
             >
               取消
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="h-8 px-5 rounded-full bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] cursor-pointer disabled:opacity-60 transition"
+              className="h-8 px-4 rounded-lg bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] cursor-pointer disabled:opacity-60"
             >
               {submitting ? '保存中...' : activeMode === 'create' ? '创建' : '保存修改'}
             </button>

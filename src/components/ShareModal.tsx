@@ -101,11 +101,11 @@ export function ShareModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`w-full max-w-[440px] am-shell bg-[var(--am-bg-modal)] overflow-hidden ${
+        className={`w-full max-w-[440px] rounded-2xl bg-[var(--am-bg-modal)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] overflow-hidden ${
           closing ? 'am-modal-card-exit' : 'am-modal-card'
         }`}
       >
-        <div className="am-shell-header px-5 py-3.5 flex items-center justify-between">
+        <div className="px-5 py-3.5 border-b border-[var(--am-border-subtle)] flex items-center justify-between">
           <div className="flex items-center gap-2 text-sm font-semibold text-[var(--am-text-primary)]">
             <Share2 className="w-4 h-4 text-[var(--am-accent)]" />
             <span>分享{TYPE_LABEL[activeTarget.type]}</span>
@@ -113,36 +113,36 @@ export function ShareModal({
           <button
             type="button"
             onClick={handleClose}
-            className="w-7 h-7 rounded-full inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] cursor-pointer"
+            className="w-7 h-7 rounded-md inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="flex items-center gap-3 px-5 py-3.5 bg-[var(--am-bg-surface)] border-b border-[var(--am-border-subtle)]">
-          {activeTarget.cover ? (
-            <SmoothImage
-              src={normalizeImgUrl(activeTarget.cover, '120y120')}
-              alt={activeTarget.title}
-              wrapperClassName="w-12 h-12 rounded-[10px] overflow-hidden shrink-0"
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <div className="w-12 h-12 rounded-[10px] bg-[var(--am-bg-main)] flex items-center justify-center text-[var(--am-text-muted)] shrink-0">
-              <Share2 className="w-5 h-5" />
-            </div>
-          )}
-          <div className="min-w-0 flex-1">
-            <div className="text-[13px] font-semibold text-[var(--am-text-primary)] truncate">
-              {activeTarget.title}
-            </div>
-            <div className="text-xs text-[var(--am-text-muted)] truncate mt-0.5">
-              {activeTarget.subtitle || TYPE_LABEL[activeTarget.type]}
+        <div className="p-5 space-y-4">
+          <div className="flex items-center gap-3 p-3 rounded-xl bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)]">
+            {activeTarget.cover ? (
+              <SmoothImage
+                src={normalizeImgUrl(activeTarget.cover, '120y120')}
+                alt={activeTarget.title}
+                wrapperClassName="w-12 h-12 rounded-lg shrink-0 ring-1 ring-[var(--am-border)]"
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <div className="w-12 h-12 rounded-lg bg-[var(--am-bg-main)] flex items-center justify-center text-[var(--am-text-muted)] shrink-0">
+                <Share2 className="w-5 h-5" />
+              </div>
+            )}
+            <div className="min-w-0 flex-1">
+              <div className="text-[13px] font-semibold text-[var(--am-text-primary)] truncate">
+                {activeTarget.title}
+              </div>
+              <div className="text-xs text-[var(--am-text-muted)] truncate mt-0.5">
+                {activeTarget.subtitle || TYPE_LABEL[activeTarget.type]}
+              </div>
             </div>
           </div>
-        </div>
 
-        <div className="p-5 space-y-4">
           <div className="space-y-1.5">
             <div className="text-xs font-medium text-[var(--am-text-muted)] flex items-center gap-1.5">
               <Link2 className="w-3.5 h-3.5" />
@@ -154,12 +154,12 @@ export function ShareModal({
                 readOnly
                 value={activeTarget.url}
                 onFocus={(e) => e.currentTarget.select()}
-                className="flex-1 h-9 bg-[var(--am-bg-surface)] am-field px-3.5 text-xs font-mono text-[var(--am-text-secondary)] focus:outline-none"
+                className="flex-1 h-9 bg-[var(--am-bg-main)] border border-[var(--am-border)] rounded-lg px-3 text-xs font-mono text-[var(--am-text-secondary)] focus:outline-none"
               />
               <button
                 type="button"
                 onClick={() => void handleCopy()}
-                className="h-9 px-4 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-semibold text-[var(--am-text-primary)] inline-flex items-center gap-1.5 am-press cursor-pointer shrink-0"
+                className="h-9 px-3.5 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-semibold text-[var(--am-text-primary)] inline-flex items-center gap-1.5 am-press cursor-pointer shrink-0"
               >
                 {copied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
                 <span>{copied ? '已复制' : '复制链接'}</span>
@@ -168,7 +168,7 @@ export function ShareModal({
           </div>
 
           {canForwardDynamic && (
-            <form onSubmit={(e) => void handleShareDynamic(e)} className="space-y-2.5 pt-3 border-t border-[var(--am-border-subtle)]">
+            <form onSubmit={(e) => void handleShareDynamic(e)} className="space-y-2.5 pt-1 border-t border-[var(--am-border-subtle)]">
               <div className="text-xs font-medium text-[var(--am-text-muted)]">转发到网易云动态</div>
               <textarea
                 value={msg}
@@ -176,7 +176,7 @@ export function ShareModal({
                 rows={3}
                 maxLength={140}
                 placeholder="说点什么吧（可选，最多 140 字）..."
-                className="w-full am-field bg-[var(--am-bg-surface)] px-3.5 py-2 text-xs text-[var(--am-text-primary)] placeholder:text-[var(--am-text-faint)] resize-none focus:outline-none"
+                className="w-full rounded-xl bg-[var(--am-bg-main)] border border-[var(--am-border)] px-3 py-2 text-xs text-[var(--am-text-primary)] placeholder:text-[var(--am-text-faint)] resize-none focus:outline-none focus:ring-1 focus:ring-[var(--am-accent)]"
               />
               <div className="flex items-center justify-between">
                 <span className="text-[11px] text-[var(--am-text-faint)] tabular-nums">
@@ -185,7 +185,7 @@ export function ShareModal({
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="h-8 px-4 rounded-full bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] inline-flex items-center gap-1.5 am-press cursor-pointer disabled:opacity-60"
+                  className="h-8 px-4 rounded-lg bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] inline-flex items-center gap-1.5 am-press cursor-pointer disabled:opacity-60"
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>{submitting ? '发布中...' : '发布动态'}</span>

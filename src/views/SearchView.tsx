@@ -102,9 +102,9 @@ export function SearchView({
       </div>
 
       {hasErrorNotice || showEmptyNotice ? (
-        <div className="max-w-lg mx-auto my-12 p-6 am-plate bg-[var(--am-bg-card)] text-center space-y-3">
+        <div className="max-w-lg mx-auto my-12 p-6 rounded-2xl bg-[var(--am-bg-card)] border border-[var(--am-border)] text-center space-y-3">
           <div
-            className={`w-10 h-10 mx-auto rounded-full flex items-center justify-center ${
+            className={`w-11 h-11 mx-auto rounded-full flex items-center justify-center ${
               hasErrorNotice
                 ? 'bg-amber-500/12 text-amber-500'
                 : 'bg-[var(--am-bg-surface)] text-[var(--am-text-muted)]'
@@ -122,8 +122,10 @@ export function SearchView({
               : `未找到相关${tabLabel}`}
           </h2>
           {hasErrorNotice && typeof searchResults.errorCode === 'number' && (
-            <div className="text-amber-600 dark:text-amber-400 text-[11px] font-mono tabular-nums">
-              错误码 {searchResults.errorCode}
+            <div>
+              <span className="inline-block px-2 py-0.5 rounded-full bg-amber-500/12 text-amber-600 dark:text-amber-400 text-[11px] font-mono tabular-nums">
+                错误码 {searchResults.errorCode}
+              </span>
             </div>
           )}
           <p className="text-[13px] leading-relaxed text-[var(--am-text-muted)]">
@@ -134,7 +136,7 @@ export function SearchView({
                 : '可尝试更换关键词或切换其他分类。'}
           </p>
           {(showDesktopDownload || onRetry) && (
-            <div className="pt-1 flex flex-wrap items-center justify-center gap-2">
+            <div className="pt-1 flex flex-wrap items-center justify-center gap-2.5">
               {showDesktopDownload && (
                 <a
                   href={DESKTOP_DOWNLOAD_URL}
@@ -150,7 +152,7 @@ export function SearchView({
                 <button
                   type="button"
                   onClick={onRetry}
-                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-medium bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-primary)] am-press cursor-pointer transition"
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-medium bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-hover)] text-[var(--am-text-primary)] border border-[var(--am-border)] am-press cursor-pointer transition"
                 >
                   <RotateCw className="w-3.5 h-3.5" />
                   重新尝试
@@ -165,18 +167,18 @@ export function SearchView({
             (searchResults.bestMatch.artists.length > 0 ||
               searchResults.bestMatch.albums.length > 0 ||
               searchResults.bestMatch.playlists.length > 0) && (
-              <div className="mb-5 inline-flex flex-wrap gap-1 p-1.5 am-plate bg-[var(--am-bg-card)]">
+              <div className="mb-5 flex flex-wrap gap-3">
                 {searchResults.bestMatch.artists.slice(0, 1).map((a) => (
                   <button
                     key={`bm-ar-${a.id}`}
                     type="button"
                     onClick={() => onOpenArtist(a.id)}
-                    className="flex items-center gap-3 px-3.5 py-2 am-item hover:bg-[var(--am-bg-surface-hover)] text-left cursor-pointer transition min-w-[200px]"
+                    className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-[var(--am-bg-card)] border border-[var(--am-border-subtle)] hover:bg-[var(--am-bg-surface-hover)] text-left cursor-pointer transition min-w-[200px]"
                   >
                     <SmoothImage
                       src={normalizeImgUrl(a.picUrl, '96y96')}
                       alt={a.name}
-                      wrapperClassName="w-10 h-10 rounded-full shrink-0"
+                      wrapperClassName="w-10 h-10 rounded-full ring-1 ring-[var(--am-border)] shrink-0"
                       className="w-full h-full object-cover"
                     />
                     <div className="min-w-0">
@@ -190,12 +192,12 @@ export function SearchView({
                     key={`bm-al-${al.id}`}
                     type="button"
                     onClick={() => onOpenAlbum(al.id)}
-                    className="flex items-center gap-3 px-3.5 py-2 am-item hover:bg-[var(--am-bg-surface-hover)] text-left cursor-pointer transition min-w-[200px]"
+                    className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-[var(--am-bg-card)] border border-[var(--am-border-subtle)] hover:bg-[var(--am-bg-surface-hover)] text-left cursor-pointer transition min-w-[200px]"
                   >
                     <SmoothImage
                       src={normalizeImgUrl(al.picUrl, '96y96')}
                       alt={al.name}
-                      wrapperClassName="w-10 h-10 rounded-[8px] overflow-hidden shrink-0"
+                      wrapperClassName="w-10 h-10 rounded-lg ring-1 ring-[var(--am-border)] shrink-0"
                       className="w-full h-full object-cover"
                     />
                     <div className="min-w-0">
@@ -209,12 +211,12 @@ export function SearchView({
                     key={`bm-pl-${pl.id}`}
                     type="button"
                     onClick={() => onOpenPlaylist(pl.id)}
-                    className="flex items-center gap-3 px-3.5 py-2 am-item hover:bg-[var(--am-bg-surface-hover)] text-left cursor-pointer transition min-w-[200px]"
+                    className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-[var(--am-bg-card)] border border-[var(--am-border-subtle)] hover:bg-[var(--am-bg-surface-hover)] text-left cursor-pointer transition min-w-[200px]"
                   >
                     <SmoothImage
                       src={normalizeImgUrl(pl.coverImgUrl, '96y96')}
                       alt={pl.name}
-                      wrapperClassName="w-10 h-10 rounded-[8px] overflow-hidden shrink-0"
+                      wrapperClassName="w-10 h-10 rounded-lg ring-1 ring-[var(--am-border)] shrink-0"
                       className="w-full h-full object-cover"
                     />
                     <div className="min-w-0">
@@ -233,33 +235,31 @@ export function SearchView({
           )}
           {searchTab === 1004 && <MvGrid items={searchResults.mvs} onSelect={onOpenMv} />}
           {searchTab === 1006 && (
-            <div>
+            <div className="space-y-3">
               {searchResults.lyricSongs.length === 0 ? (
                 <p className="text-sm text-[var(--am-text-faint)] py-14 text-center">未找到匹配歌词</p>
               ) : (
-                <div className="am-plate bg-[var(--am-bg-card)] p-1.5 space-y-0.5">
-                  {searchResults.lyricSongs.map((s) => (
-                    <div
-                      key={s.id}
-                      onClick={() => onPlaySong(s, searchResults.lyricSongs)}
-                      className="p-3.5 am-item hover:bg-[var(--am-bg-surface)] cursor-pointer transition space-y-2"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="text-sm font-semibold text-[var(--am-text-primary)] truncate">
-                          {s.name}
-                        </div>
-                        <span className="text-xs text-[var(--am-text-muted)] shrink-0">
-                          {(s.ar ?? s.artists ?? []).map((a) => a.name).join(' / ')}
-                        </span>
+                searchResults.lyricSongs.map((s) => (
+                  <div
+                    key={s.id}
+                    onClick={() => onPlaySong(s, searchResults.lyricSongs)}
+                    className="p-4 rounded-xl bg-[var(--am-bg-card)] border border-[var(--am-border)] hover:border-[var(--am-accent)]/40 cursor-pointer transition space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-sm font-semibold text-[var(--am-text-primary)] truncate">
+                        {s.name}
                       </div>
-                      {s.lyrics?.txt && (
-                        <p className="text-xs text-[var(--am-text-muted)] whitespace-pre-line line-clamp-4 leading-relaxed">
-                          {s.lyrics.txt}
-                        </p>
-                      )}
+                      <span className="text-xs text-[var(--am-text-muted)] shrink-0">
+                        {(s.ar ?? s.artists ?? []).map((a) => a.name).join(' / ')}
+                      </span>
                     </div>
-                  ))}
-                </div>
+                    {s.lyrics?.txt && (
+                      <p className="text-xs text-[var(--am-text-muted)] whitespace-pre-line line-clamp-4 leading-relaxed">
+                        {s.lyrics.txt}
+                      </p>
+                    )}
+                  </div>
+                ))
               )}
             </div>
           )}
@@ -276,7 +276,7 @@ export function SearchView({
                     onClick={() => onOpenUserProfile(u.userId)}
                     className="group text-center cursor-pointer"
                   >
-                    <div className="aspect-square rounded-full overflow-hidden bg-[var(--am-bg-surface)] mb-2 mx-auto transition-transform group-hover:scale-[1.03]">
+                    <div className="aspect-square rounded-full overflow-hidden bg-[var(--am-bg-surface)] mb-2 ring-1 ring-[var(--am-border)] group-hover:ring-[var(--am-accent)] transition mx-auto">
                       <SmoothImage
                         src={normalizeImgUrl(u.avatarUrl, '160y160')}
                         alt={u.nickname}

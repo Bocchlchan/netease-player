@@ -195,187 +195,189 @@ function ProfileSettingsForm({
   const cities = selectedProvince?.cities ?? []
 
   return (
-    <form onSubmit={(e) => void handleSubmit(e)} className="text-left">
-      <div className="p-5 space-y-4">
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-full overflow-hidden bg-[var(--am-bg-surface)] shrink-0">
-            {avatarPreview && (
-              <img src={avatarPreview} alt={user.nickname} className="w-full h-full object-cover" />
-            )}
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="text-[12px] font-medium text-[var(--am-text-primary)] truncate">
-              {user.nickname}
-            </div>
-            {window.electronAPI?.uploadImageNos && (
-              <label className="inline-flex items-center gap-1 text-[11px] text-[var(--am-accent)] hover:underline cursor-pointer mt-0.5">
-                <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => void handleAvatarFile(e)} />
-                <span>{uploadingAvatar ? '上传中…' : '更换头像（自动居中裁剪）'}</span>
-              </label>
-            )}
-          </div>
-        </div>
-
-        <div className="space-y-1">
-          <div className="flex items-center justify-between gap-2">
-            <label className="text-xs text-[var(--am-text-muted)]">昵称</label>
-            <button
-              type="button"
-              onClick={() => void handleCheckNickname()}
-              className="text-[11px] text-[var(--am-accent)] hover:underline cursor-pointer"
-            >
-              检测重名
-            </button>
-          </div>
-          <input
-            type="text"
-            maxLength={30}
-            value={nickname}
-            onChange={(e) => {
-              setNickname(e.target.value)
-              setNicknameHint('')
-            }}
-            placeholder="请输入昵称"
-            className="w-full h-9 bg-[var(--am-bg-surface)] am-field px-3.5 text-xs text-[var(--am-text-primary)] focus:outline-none"
-          />
-          {nicknameHint && (
-            <p className="text-[11px] text-[var(--am-text-muted)]">{nicknameHint}</p>
+    <form onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-4 text-left">
+      <div className="flex items-center gap-3">
+        <div className="w-12 h-12 rounded-full overflow-hidden bg-[var(--am-bg-surface)] ring-1 ring-[var(--am-border)] shrink-0">
+          {avatarPreview && (
+            <img src={avatarPreview} alt={user.nickname} className="w-full h-full object-cover" />
           )}
         </div>
-
-        <div className="space-y-1">
-          <div className="flex items-center justify-between">
-            <label className="text-xs text-[var(--am-text-muted)]">个人简介</label>
-            <span className="text-[11px] text-[var(--am-text-faint)] tabular-nums">
-              {signature.length}/300
-            </span>
+        <div className="min-w-0 flex-1">
+          <div className="text-[12px] font-medium text-[var(--am-text-primary)] truncate">
+            {user.nickname}
           </div>
-          <textarea
-            rows={3}
-            maxLength={300}
-            value={signature}
-            onChange={(e) => setSignature(e.target.value)}
-            placeholder="写点什么介绍自己…"
-            className="w-full bg-[var(--am-bg-surface)] am-field px-3.5 py-2 text-xs text-[var(--am-text-primary)] resize-none focus:outline-none"
-          />
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1">
-            <label className="text-xs text-[var(--am-text-muted)] block">性别</label>
-            <SegmentedTabs<number>
-              items={[
-                { value: 0, label: '保密' },
-                { value: 1, label: '男' },
-                { value: 2, label: '女' },
-              ]}
-              value={gender}
-              onChange={setGender}
-              size="sm"
-              ariaLabel="性别"
-            />
-          </div>
-          <div className="space-y-1">
-            <label className="text-xs text-[var(--am-text-muted)] block">生日</label>
-            <input
-              type="date"
-              value={birthdayStr}
-              onChange={(e) => setBirthdayStr(e.target.value)}
-              className="w-full h-8 bg-[var(--am-bg-surface)] am-field px-3 text-xs text-[var(--am-text-primary)] focus:outline-none"
-            />
-          </div>
-        </div>
-
-        {regions.provinces.length > 0 && (
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <label className="text-xs text-[var(--am-text-muted)] block">省份 / 地区</label>
-              <select
-                value={baseRegion.province}
-                onChange={(e) => {
-                  const nextProv = Number(e.target.value)
-                  const firstCity = regions.provinces.find((p) => p.id === nextProv)?.cities[0]?.id ?? 0
-                  setBaseRegion((prev) => ({ ...prev, province: nextProv, city: firstCity }))
-                }}
-                className="w-full h-8 bg-[var(--am-bg-surface)] am-field px-3 text-xs text-[var(--am-text-primary)] focus:outline-none"
-              >
-                <option value={0}>未选择</option>
-                {regions.provinces.map((p) => (
-                  <option key={p.id} value={p.id}>{p.name}</option>
-                ))}
-              </select>
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs text-[var(--am-text-muted)] block">城市</label>
-              <select
-                value={baseRegion.city}
-                onChange={(e) => setBaseRegion((prev) => ({ ...prev, city: Number(e.target.value) }))}
-                className="w-full h-8 bg-[var(--am-bg-surface)] am-field px-3 text-xs text-[var(--am-text-primary)] focus:outline-none"
-              >
-                <option value={0}>未选择</option>
-                {cities.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-        )}
-
-        <div className="pt-3 border-t border-[var(--am-border-subtle)] space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs text-[var(--am-text-muted)] inline-flex items-center gap-1.5">
-              <Link2 className="w-3.5 h-3.5" />
-              已绑定社交账号（只读）
-            </span>
-            <button
-              type="button"
-              onClick={() => openExternalUrl('https://music.163.com/user/binding')}
-              className="text-[11px] text-[var(--am-accent)] hover:underline inline-flex items-center gap-1 cursor-pointer"
-            >
-              <span>网页管理</span>
-              <ExternalLink className="w-3 h-3" />
-            </button>
-          </div>
-
-          {bindingsError ? (
-            <p className="text-[11px] text-[var(--am-text-faint)]">{bindingsError}</p>
-          ) : !bindings ? (
-            <div className="inline-flex items-center gap-1.5 text-[11px] text-[var(--am-text-faint)]">
-              <Loader2 className="w-3 h-3 animate-spin" />
-              正在读取绑定状态…
-            </div>
-          ) : bindings.length === 0 ? (
-            <p className="text-[11px] text-[var(--am-text-faint)]">未查询到已绑定账号</p>
-          ) : (
-            <div className="flex flex-wrap gap-x-4 gap-y-1.5">
-              {bindings.map((item) => (
-                <span
-                  key={item.type}
-                  className="text-[11px] inline-flex items-center gap-1.5 text-[var(--am-text-secondary)]"
-                >
-                  <span>{item.label}</span>
-                  <span className={item.expired ? 'text-amber-400' : 'text-[var(--am-accent)] font-medium'}>
-                    {item.expired ? '已过期' : '已绑定'}
-                  </span>
-                </span>
-              ))}
-            </div>
+          {window.electronAPI?.uploadImageNos && (
+            <label className="inline-flex items-center gap-1 text-[11px] text-[var(--am-accent)] hover:underline cursor-pointer mt-0.5">
+              <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => void handleAvatarFile(e)} />
+              <span>{uploadingAvatar ? '上传中…' : '更换头像（自动居中裁剪）'}</span>
+            </label>
           )}
         </div>
       </div>
 
-      <div className="px-5 py-3.5 border-t border-[var(--am-border-subtle)] flex items-center justify-end gap-2">
+      <div className="space-y-1">
+        <div className="flex items-center justify-between gap-2">
+          <label className="text-xs text-[var(--am-text-muted)]">昵称</label>
+          <button
+            type="button"
+            onClick={() => void handleCheckNickname()}
+            className="text-[11px] text-[var(--am-accent)] hover:underline cursor-pointer"
+          >
+            检测重名
+          </button>
+        </div>
+        <input
+          type="text"
+          maxLength={30}
+          value={nickname}
+          onChange={(e) => {
+            setNickname(e.target.value)
+            setNicknameHint('')
+          }}
+          placeholder="请输入昵称"
+          className="w-full h-9 bg-[var(--am-bg-main)] border border-[var(--am-border)] rounded-lg px-3 text-xs text-[var(--am-text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--am-accent)]"
+        />
+        {nicknameHint && (
+          <p className="text-[11px] text-[var(--am-text-muted)]">{nicknameHint}</p>
+        )}
+      </div>
+
+      <div className="space-y-1">
+        <div className="flex items-center justify-between">
+          <label className="text-xs text-[var(--am-text-muted)]">个人简介</label>
+          <span className="text-[11px] text-[var(--am-text-faint)] tabular-nums">
+            {signature.length}/300
+          </span>
+        </div>
+        <textarea
+          rows={3}
+          maxLength={300}
+          value={signature}
+          onChange={(e) => setSignature(e.target.value)}
+          placeholder="写点什么介绍自己…"
+          className="w-full bg-[var(--am-bg-main)] border border-[var(--am-border)] rounded-lg px-3 py-2 text-xs text-[var(--am-text-primary)] resize-none focus:outline-none focus:ring-1 focus:ring-[var(--am-accent)]"
+        />
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-1">
+          <label className="text-xs text-[var(--am-text-muted)] block">性别</label>
+          <SegmentedTabs<number>
+            items={[
+              { value: 0, label: '保密' },
+              { value: 1, label: '男' },
+              { value: 2, label: '女' },
+            ]}
+            value={gender}
+            onChange={setGender}
+            size="sm"
+            ariaLabel="性别"
+          />
+        </div>
+        <div className="space-y-1">
+          <label className="text-xs text-[var(--am-text-muted)] block">生日</label>
+          <input
+            type="date"
+            value={birthdayStr}
+            onChange={(e) => setBirthdayStr(e.target.value)}
+            className="w-full h-8 bg-[var(--am-bg-main)] border border-[var(--am-border)] rounded-lg px-2.5 text-xs text-[var(--am-text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--am-accent)]"
+          />
+        </div>
+      </div>
+
+      {regions.provinces.length > 0 && (
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-1">
+            <label className="text-xs text-[var(--am-text-muted)] block">省份 / 地区</label>
+            <select
+              value={baseRegion.province}
+              onChange={(e) => {
+                const nextProv = Number(e.target.value)
+                const firstCity = regions.provinces.find((p) => p.id === nextProv)?.cities[0]?.id ?? 0
+                setBaseRegion((prev) => ({ ...prev, province: nextProv, city: firstCity }))
+              }}
+              className="w-full h-8 bg-[var(--am-bg-main)] border border-[var(--am-border)] rounded-lg px-2.5 text-xs text-[var(--am-text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--am-accent)]"
+            >
+              <option value={0}>未选择</option>
+              {regions.provinces.map((p) => (
+                <option key={p.id} value={p.id}>{p.name}</option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs text-[var(--am-text-muted)] block">城市</label>
+            <select
+              value={baseRegion.city}
+              onChange={(e) => setBaseRegion((prev) => ({ ...prev, city: Number(e.target.value) }))}
+              className="w-full h-8 bg-[var(--am-bg-main)] border border-[var(--am-border)] rounded-lg px-2.5 text-xs text-[var(--am-text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--am-accent)]"
+            >
+              <option value={0}>未选择</option>
+              {cities.map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+      )}
+
+      <div className="pt-2 border-t border-[var(--am-border-subtle)] space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs text-[var(--am-text-muted)] inline-flex items-center gap-1.5">
+            <Link2 className="w-3.5 h-3.5" />
+            已绑定社交账号（只读）
+          </span>
+          <button
+            type="button"
+            onClick={() => openExternalUrl('https://music.163.com/user/binding')}
+            className="text-[11px] text-[var(--am-accent)] hover:underline inline-flex items-center gap-1 cursor-pointer"
+          >
+            <span>网页管理</span>
+            <ExternalLink className="w-3 h-3" />
+          </button>
+        </div>
+
+        {bindingsError ? (
+          <p className="text-[11px] text-[var(--am-text-faint)]">{bindingsError}</p>
+        ) : !bindings ? (
+          <div className="inline-flex items-center gap-1.5 text-[11px] text-[var(--am-text-faint)]">
+            <Loader2 className="w-3 h-3 animate-spin" />
+            正在读取绑定状态…
+          </div>
+        ) : bindings.length === 0 ? (
+          <p className="text-[11px] text-[var(--am-text-faint)]">未查询到已绑定账号</p>
+        ) : (
+          <div className="flex flex-wrap gap-1.5">
+            {bindings.map((item) => (
+              <span
+                key={item.type}
+                className={`px-2 py-1 rounded-md border text-[11px] inline-flex items-center gap-1.5 ${
+                  item.expired
+                    ? 'border-[var(--am-border-subtle)] bg-[var(--am-bg-main)] text-[var(--am-text-faint)]'
+                    : 'border-[var(--am-border)] bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)]'
+                }`}
+              >
+                <span>{item.label}</span>
+                <span className={item.expired ? 'text-amber-400' : 'text-[var(--am-accent)]'}>
+                  {item.expired ? '已过期' : '已绑定'}
+                </span>
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="pt-2 flex items-center justify-end gap-2">
         <button
           type="button"
           onClick={onClose}
-          className="h-8 px-4 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-secondary)] cursor-pointer transition"
+          className="h-8 px-3.5 rounded-lg border border-[var(--am-border)] bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-secondary)] cursor-pointer"
         >
           取消
         </button>
         <button
           type="submit"
           disabled={saving}
-          className="h-8 px-5 rounded-full bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 transition"
+          className="h-8 px-4 rounded-lg bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
         >
           {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
           <span>{saving ? '保存中…' : '保存'}</span>
@@ -406,27 +408,23 @@ export function ProfileSettingsModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`w-full max-w-md am-shell overflow-hidden bg-[var(--am-bg-modal)] relative ${
+        className={`w-full max-w-md rounded-2xl bg-[var(--am-bg-modal)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] p-6 relative ${
           closing ? 'am-modal-card-exit' : 'am-modal-card'
         }`}
       >
-        <div className="am-shell-header px-5 py-4 flex items-start justify-between gap-3">
-          <div>
-            <h2 className="text-base font-bold text-[var(--am-text-primary)]">个人信息设置</h2>
-            <p className="text-xs text-[var(--am-text-muted)] mt-0.5">
-              修改基础资料；社交绑定请前往网易云网页端调整
-            </p>
-          </div>
-          <button
-            type="button"
-            aria-label="关闭个人信息设置"
-            onClick={onClose}
-            className="w-7 h-7 rounded-full inline-flex items-center justify-center hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] am-press cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-        <SmoothHeight duration={240}>
+        <button
+          type="button"
+          aria-label="关闭个人信息设置"
+          onClick={onClose}
+          className="absolute top-4 right-4 p-1.5 rounded-full hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] am-press cursor-pointer"
+        >
+          <X className="w-4 h-4" />
+        </button>
+        <h2 className="text-lg font-bold text-[var(--am-text-primary)]">个人信息设置</h2>
+        <p className="text-xs text-[var(--am-text-muted)] mt-1">
+          修改基础资料；头像与社交绑定请前往网易云网页端调整
+        </p>
+        <SmoothHeight duration={240} className="-mx-1 -mb-1" innerClassName="px-1 pb-1">
           <ProfileSettingsForm
             key={activeUser.userId}
             user={activeUser}

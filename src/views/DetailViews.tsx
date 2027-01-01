@@ -30,7 +30,7 @@ export function PodcastDetailView({
         <SmoothImage
           src={normalizeImgUrl(activePodcast.radio.picUrl, '400y400')}
           alt={activePodcast.radio.name}
-          wrapperClassName="w-52 h-52 rounded-[16px] overflow-hidden shadow-[var(--am-shadow-card)] shrink-0"
+          wrapperClassName="w-52 h-52 rounded-xl ring-1 ring-[var(--am-border)] shrink-0"
           className="w-full h-full object-cover"
         />
         <div className="min-w-0 pb-1">
@@ -43,14 +43,14 @@ export function PodcastDetailView({
           <p className="text-xs text-[var(--am-text-muted)] mt-2 line-clamp-2 max-w-xl">
             {activePodcast.radio.desc || '暂无简介'}
           </p>
-          <div className="mt-5 flex flex-wrap items-center gap-2">
+          <div className="mt-5 flex flex-wrap items-center gap-3">
             <button
               onClick={() => {
                 if (activePodcast.episodes.length > 0) {
                   onPlaySongs(activePodcast.episodes[0], activePodcast.episodes)
                 }
               }}
-              className="inline-flex items-center gap-2 px-6 py-2 rounded-full bg-[var(--am-accent)] hover:brightness-110 text-[13px] font-semibold text-[var(--am-accent-fg)] cursor-pointer"
+              className="inline-flex items-center gap-2 px-6 py-2 rounded-lg bg-[var(--am-accent)] hover:brightness-110 text-[13px] font-semibold text-[var(--am-accent-fg)] cursor-pointer"
             >
               <Play className="w-3.5 h-3.5 fill-current" /> 播放全部 ({activePodcast.episodes.length}
               )
@@ -58,10 +58,10 @@ export function PodcastDetailView({
             <button
               onClick={() => onToggleSubscribePodcast(activePodcast.radio, isSub)}
               disabled={subBusy}
-              className={`inline-flex items-center gap-2 px-5 py-2 rounded-full text-[13px] font-semibold am-press cursor-pointer disabled:opacity-60 ${
+              className={`inline-flex items-center gap-2 px-5 py-2 rounded-lg text-[13px] font-semibold am-press cursor-pointer disabled:opacity-60 ${
                 isSub
-                  ? 'bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)]'
-                  : 'bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-secondary)]'
+                  ? 'bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)] border border-[rgba(var(--am-accent-rgb),0.3)]'
+                  : 'bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-[var(--am-text-secondary)]'
               }`}
             >
               <Heart className={`w-3.5 h-3.5 ${isSub ? 'fill-current' : ''}`} />
@@ -78,7 +78,7 @@ export function PodcastDetailView({
                   url: `https://music.163.com/#/djradio?id=${activePodcast.radio.id}`,
                 })
               }
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[13px] font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-[13px] font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer"
             >
               <Share2 className="w-3.5 h-3.5" /> 分享
             </button>
@@ -118,7 +118,7 @@ export function AlbumDetailView({
         <SmoothImage
           src={normalizeImgUrl(album.picUrl, '400y400')}
           alt={album.name}
-          wrapperClassName="w-52 h-52 rounded-[16px] overflow-hidden shadow-[var(--am-shadow-card)] shrink-0"
+          wrapperClassName="w-52 h-52 rounded-xl ring-1 ring-[var(--am-border)] shrink-0"
           className="w-full h-full object-cover"
         />
         <div className="min-w-0 pb-1">
@@ -159,24 +159,24 @@ export function AlbumDetailView({
             hideWhenEmpty
             className="mt-2 max-w-2xl block"
           />
-          <div className="mt-5 flex flex-wrap items-center gap-2">
+          <div className="mt-5 flex flex-wrap items-center gap-3">
             <button
               onClick={() => {
                 if (activeAlbum.songs.length > 0) {
                   onPlaySongs(activeAlbum.songs[0], activeAlbum.songs)
                 }
               }}
-              className="inline-flex items-center gap-2 px-6 py-2 rounded-full bg-[var(--am-accent)] hover:brightness-110 text-[13px] font-semibold text-[var(--am-accent-fg)] cursor-pointer"
+              className="inline-flex items-center gap-2 px-6 py-2 rounded-lg bg-[var(--am-accent)] hover:brightness-110 text-[13px] font-semibold text-[var(--am-accent-fg)] cursor-pointer"
             >
               <Play className="w-3.5 h-3.5 fill-current" /> 播放专辑
             </button>
             <button
               onClick={() => onToggleSubscribeAlbum(album, Boolean(activeAlbum.isSub))}
               disabled={albumSubBusy}
-              className={`inline-flex items-center gap-2 px-5 py-2 rounded-full text-[13px] font-semibold am-press cursor-pointer disabled:opacity-60 ${
+              className={`inline-flex items-center gap-2 px-5 py-2 rounded-lg text-[13px] font-semibold am-press cursor-pointer disabled:opacity-60 ${
                 activeAlbum.isSub
-                  ? 'bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)]'
-                  : 'bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-secondary)]'
+                  ? 'bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)] border border-[rgba(var(--am-accent-rgb),0.3)]'
+                  : 'bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-[var(--am-text-secondary)]'
               }`}
             >
               <Heart className={`w-3.5 h-3.5 ${activeAlbum.isSub ? 'fill-current' : ''}`} />
@@ -185,7 +185,7 @@ export function AlbumDetailView({
             <button
               onClick={() => onDownloadAll(activeAlbum.songs)}
               disabled={activeAlbum.songs.length === 0}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[13px] font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-[13px] font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer disabled:opacity-50"
             >
               <Download className="w-3.5 h-3.5" /> 下载全部
             </button>
@@ -200,7 +200,7 @@ export function AlbumDetailView({
                   url: `https://music.163.com/#/album?id=${album.id}`,
                 })
               }
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[13px] font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-[13px] font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer"
             >
               <Share2 className="w-3.5 h-3.5" /> 分享
             </button>
@@ -213,7 +213,7 @@ export function AlbumDetailView({
                   subtitle: album.artist?.name,
                 })
               }
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[13px] font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-[13px] font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer"
             >
               <MessageSquare className="w-3.5 h-3.5" /> 评论
             </button>

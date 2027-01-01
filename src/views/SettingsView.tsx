@@ -101,7 +101,7 @@ function SettingGroup({
           {label}
         </h3>
       )}
-      <div className="am-plate bg-[var(--am-bg-card)] divide-y divide-[var(--am-border-subtle)]">
+      <div className="rounded-xl bg-[var(--am-bg-card)] border border-[var(--am-border-subtle)] divide-y divide-[var(--am-border-subtle)]">
         {children}
       </div>
     </div>
@@ -712,9 +712,9 @@ export function SettingsView({
                 key={item.id}
                 type="button"
                 onClick={() => setSection(item.id)}
-                className={`h-9 px-3 am-item inline-flex items-center gap-2.5 text-[13px] whitespace-nowrap cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(var(--am-accent-rgb),0.55)] ${
+                className={`h-9 px-3 rounded-lg inline-flex items-center gap-2.5 text-[13px] whitespace-nowrap cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(var(--am-accent-rgb),0.55)] ${
                   active
-                    ? 'bg-[var(--am-bg-surface)] text-[var(--am-text-primary)] font-semibold'
+                    ? 'bg-[var(--am-seg-track)] text-[var(--am-text-primary)] font-semibold'
                     : 'text-[var(--am-text-muted)] font-medium hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface)]'
                 }`}
               >
@@ -769,24 +769,24 @@ export function SettingsView({
                           type="button"
                           onClick={() => onSelectThemeMode(preset.id)}
                           aria-pressed={active}
-                          className={`group am-item p-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--am-accent)] ${
+                          className={`group rounded-lg p-1.5 text-left transition-colors border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--am-accent)] ${
                             active
-                              ? 'bg-[var(--am-bg-surface)]'
-                              : 'bg-transparent hover:bg-[var(--am-bg-surface)]'
+                              ? 'border-[var(--am-accent)] bg-[var(--am-bg-surface)]'
+                              : 'border-[var(--am-border-subtle)] bg-transparent hover:bg-[var(--am-bg-surface)]'
                           }`}
                         >
                           <div
-                            className="relative h-14 rounded-[10px] overflow-hidden"
+                            className="relative h-14 rounded-md overflow-hidden border"
                             style={{
                               backgroundColor: preset.preview.bg,
                               backgroundImage: isChristmas
                                 ? 'radial-gradient(ellipse 70% 55% at 22% 0%, rgba(227,191,124,0.22) 0%, transparent 70%), radial-gradient(ellipse 65% 55% at 88% 8%, rgba(201,56,74,0.24) 0%, transparent 72%)'
                                 : undefined,
-                              boxShadow: active
-                                ? '0 0 0 1.5px var(--am-accent)'
-                                : isChristmas
-                                  ? '0 0 0 0.5px rgba(227,191,124,0.32)'
-                                  : '0 0 0 0.5px var(--am-shell-rim)',
+                              borderColor: isChristmas
+                                ? 'rgba(227,191,124,0.24)'
+                                : preset.base === 'light'
+                                  ? 'rgba(0,0,0,0.1)'
+                                  : 'rgba(255,255,255,0.1)',
                             }}
                           >
                             {isSystem ? (
@@ -846,9 +846,10 @@ export function SettingsView({
                                   <span className="absolute top-3 left-2 w-[2px] h-[2px] rounded-full bg-[#f7f1e7]/40" />
                                   <span className="absolute top-2 left-[58%] w-[3px] h-[3px] rounded-full bg-[#f7f1e7]/50" />
                                   <div
-                                    className="flex-1 h-full rounded-[5px] p-1.5 flex flex-col justify-center gap-1"
+                                    className="flex-1 h-full rounded-[4px] p-1.5 flex flex-col justify-center gap-1 border"
                                     style={{
                                       backgroundColor: 'rgba(26, 40, 35, 0.78)',
+                                      borderColor: 'rgba(227,191,124,0.12)',
                                     }}
                                   >
                                     <span
@@ -892,7 +893,7 @@ export function SettingsView({
                                 </div>
                                 <div className="flex-1 p-1.5 flex items-end gap-1.5">
                                   <div
-                                    className="flex-1 h-full rounded-[5px] p-1.5 flex flex-col justify-center gap-1"
+                                    className="flex-1 h-full rounded-[3px] p-1.5 flex flex-col justify-center gap-1"
                                     style={{ backgroundColor: preset.preview.card }}
                                   >
                                     <span
@@ -980,7 +981,7 @@ export function SettingsView({
                             resetAppearance()
                             showToastMessage('已恢复默认氛围光强度')
                           }}
-                          className="h-7 px-3 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[11px] font-medium text-[var(--am-text-secondary)] am-press cursor-pointer"
+                          className="h-7 px-2.5 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-[11px] font-medium text-[var(--am-text-secondary)] am-press cursor-pointer"
                         >
                           重置
                         </button>
@@ -1012,10 +1013,10 @@ export function SettingsView({
                                   : `界面缩放已设为 ${preset.label}`,
                               )
                             }}
-                            className={`h-7 px-3 rounded-full text-[11px] font-medium cursor-pointer transition-colors ${
+                            className={`h-7 px-2 rounded-md border text-[11px] font-medium cursor-pointer transition-colors ${
                               active
-                                ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)]'
-                                : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
+                                ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)] border-transparent'
+                                : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] border-[var(--am-border-subtle)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
                             }`}
                           >
                             {preset.label}
@@ -1104,14 +1105,14 @@ export function SettingsView({
                         可随机全部或按分组随机 · 切歌换 / 每10秒换 · 跟随封面取色与音频律动
                       </div>
                     </div>
-                    <div className="inline-flex flex-wrap items-center gap-1 p-0.5 rounded-full bg-[var(--am-bg-surface)] shrink-0">
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                       <button
                         type="button"
                         onClick={() => setLyricFxMode('off')}
-                        className={`h-7 px-3 rounded-full text-xs font-medium cursor-pointer transition-colors ${
+                        className={`h-7 px-3 rounded-full text-xs font-medium border cursor-pointer transition-colors ${
                           lyricFxMode === 'off'
-                            ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)]'
-                            : 'text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
+                            ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)] border-transparent'
+                            : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] border-[var(--am-border-subtle)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
                         }`}
                       >
                         关闭
@@ -1119,10 +1120,10 @@ export function SettingsView({
                       <button
                         type="button"
                         onClick={() => setLyricFxMode('random')}
-                        className={`h-7 px-3 rounded-full text-xs font-medium cursor-pointer transition-colors ${
+                        className={`h-7 px-3 rounded-full text-xs font-medium border cursor-pointer transition-colors ${
                           lyricFxMode === 'random'
-                            ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)]'
-                            : 'text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
+                            ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)] border-transparent'
+                            : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] border-[var(--am-border-subtle)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
                         }`}
                       >
                         随机全部
@@ -1130,10 +1131,10 @@ export function SettingsView({
                       <button
                         type="button"
                         onClick={() => setLyricFxMode('random_10s')}
-                        className={`h-7 px-3 rounded-full text-xs font-medium cursor-pointer transition-colors ${
+                        className={`h-7 px-3 rounded-full text-xs font-medium border cursor-pointer transition-colors ${
                           lyricFxMode === 'random_10s'
-                            ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)]'
-                            : 'text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
+                            ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)] border-transparent'
+                            : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] border-[var(--am-border-subtle)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
                         }`}
                       >
                         全部10秒
@@ -1162,10 +1163,10 @@ export function SettingsView({
                                 type="button"
                                 onClick={() => setLyricFxMode(groupMode)}
                                 aria-label={`随机${group}分组`}
-                                className={`h-5 px-2.5 rounded-full text-[10.5px] font-medium cursor-pointer transition-colors ${
+                                className={`h-5 px-2 rounded-full text-[10.5px] font-medium border cursor-pointer transition-colors ${
                                   isGroupRandom
-                                    ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)]'
-                                    : 'bg-[var(--am-bg-surface)] text-[var(--am-text-muted)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
+                                    ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)] border-transparent'
+                                    : 'bg-transparent text-[var(--am-text-muted)] border-[var(--am-border-subtle)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
                                 }`}
                               >
                                 随机
@@ -1174,10 +1175,10 @@ export function SettingsView({
                                 type="button"
                                 onClick={() => setLyricFxMode(group10sMode)}
                                 aria-label={`每10秒随机${group}分组`}
-                                className={`h-5 px-2.5 rounded-full text-[10.5px] font-medium cursor-pointer transition-colors ${
+                                className={`h-5 px-2 rounded-full text-[10.5px] font-medium border cursor-pointer transition-colors ${
                                   isGroup10s
-                                    ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)]'
-                                    : 'bg-[var(--am-bg-surface)] text-[var(--am-text-muted)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
+                                    ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)] border-transparent'
+                                    : 'bg-transparent text-[var(--am-text-muted)] border-[var(--am-border-subtle)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
                                 }`}
                               >
                                 10s
@@ -1192,10 +1193,10 @@ export function SettingsView({
                                   key={engine.id}
                                   type="button"
                                   onClick={() => setLyricFxMode(engine.id)}
-                                  className={`h-6 px-2.5 rounded-full text-[11.5px] font-medium cursor-pointer transition-colors ${
+                                  className={`h-6 px-2.5 rounded-full text-[11.5px] font-medium border cursor-pointer transition-colors ${
                                     active
-                                      ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)]'
-                                      : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
+                                      ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)] border-transparent'
+                                      : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] border-[var(--am-border-subtle)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
                                   }`}
                                 >
                                   {engine.label}
@@ -1270,7 +1271,7 @@ export function SettingsView({
                             <button
                               type="button"
                               onClick={() => updateLyricStyle({ fontSize: 26 }, '已恢复默认桌面歌词字号')}
-                              className="h-7 px-3 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[11px] font-medium text-[var(--am-text-secondary)] am-press cursor-pointer"
+                              className="h-7 px-2.5 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-[11px] font-medium text-[var(--am-text-secondary)] am-press cursor-pointer"
                             >
                               重置
                             </button>
@@ -1388,15 +1389,15 @@ export function SettingsView({
                           type="button"
                           aria-pressed={active}
                           onClick={() => onToggleLyricSource(opt.id, opt.label)}
-                          className={`h-7 px-3 rounded-full text-[11px] font-medium inline-flex items-center gap-1.5 am-press cursor-pointer transition ${
+                          className={`h-7 px-2.5 rounded-full text-[11px] font-medium inline-flex items-center gap-1 border am-press cursor-pointer transition ${
                             active
-                              ? 'bg-[rgba(var(--am-accent-rgb),0.16)] shadow-[inset_0_0_0_1px_rgba(var(--am-accent-rgb),0.45)] text-[var(--am-text-primary)]'
-                              : 'bg-[var(--am-bg-surface)] text-[var(--am-text-muted)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-secondary)]'
+                              ? 'bg-[var(--am-accent)]/16 border-[var(--am-accent)]/45 text-[var(--am-text-primary)]'
+                              : 'bg-[var(--am-bg-surface)] border-[var(--am-border)] text-[var(--am-text-tertiary)] hover:text-[var(--am-text-secondary)]'
                           }`}
                         >
                           <span>{opt.label}</span>
                           {opt.wordSync && (
-                            <span className="text-[9.5px] font-semibold text-[var(--am-accent)]">
+                            <span className="text-[9px] leading-none px-1 py-0.5 rounded bg-[var(--am-text-primary)]/10 text-[var(--am-text-secondary)]">
                               字
                             </span>
                           )}
@@ -1593,7 +1594,7 @@ export function SettingsView({
                         onClick={() => void refreshAudioDevices(true)}
                         title="刷新音频输出设备"
                         aria-label="刷新音频输出设备"
-                        className="w-8 h-8 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] inline-flex items-center justify-center text-[var(--am-text-secondary)] am-press cursor-pointer"
+                        className="w-8 h-8 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] inline-flex items-center justify-center text-[var(--am-text-secondary)] am-press cursor-pointer"
                       >
                         <RefreshCw className="w-3.5 h-3.5" />
                       </button>
@@ -1633,7 +1634,7 @@ export function SettingsView({
                           <button
                             type="button"
                             onClick={() => void window.electronAPI?.relaunchApp?.()}
-                            className="h-7 px-3 rounded-full bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] inline-flex items-center gap-1 am-press cursor-pointer"
+                            className="h-7 px-2.5 rounded-lg bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] inline-flex items-center gap-1 am-press cursor-pointer"
                           >
                             <RotateCw className="w-3 h-3" />
                             <span>重启生效</span>
@@ -1692,12 +1693,12 @@ export function SettingsView({
                   title="默认下载目录"
                   description={downloadDir || '未设置'}
                   control={
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-2">
                       {window.electronAPI?.chooseDownloadDir && (
                         <button
                           type="button"
                           onClick={onChooseDownloadDir}
-                          className="h-8 px-3.5 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-primary)] am-press cursor-pointer"
+                          className="h-8 px-3 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-medium text-[var(--am-text-primary)] am-press cursor-pointer"
                         >
                           更改目录
                         </button>
@@ -1706,7 +1707,7 @@ export function SettingsView({
                         <button
                           type="button"
                           onClick={() => void window.electronAPI?.openDownloadDir()}
-                          className="h-8 px-3.5 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-secondary)] inline-flex items-center gap-1.5 am-press cursor-pointer"
+                          className="h-8 px-3 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-medium text-[var(--am-text-secondary)] inline-flex items-center gap-1.5 am-press cursor-pointer"
                         >
                           <FolderOpen className="w-3.5 h-3.5" />
                           <span>打开</span>
@@ -1727,7 +1728,7 @@ export function SettingsView({
                         type="button"
                         onClick={() => void handleClearCache()}
                         disabled={clearingCache}
-                        className="h-8 px-3.5 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-secondary)] inline-flex items-center gap-1.5 am-press cursor-pointer disabled:opacity-50"
+                        className="h-8 px-3 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-medium text-[var(--am-text-secondary)] inline-flex items-center gap-1.5 am-press cursor-pointer disabled:opacity-50"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                         <span>{clearingCache ? '清理中...' : '清理缓存'}</span>
@@ -1779,7 +1780,7 @@ export function SettingsView({
                             }
                           })()
                         }}
-                        className="h-8 px-3.5 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-primary)] inline-flex items-center gap-1.5 am-press cursor-pointer"
+                        className="h-8 px-3 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-medium text-[var(--am-text-primary)] inline-flex items-center gap-1.5 am-press cursor-pointer"
                       >
                         <Copy className="w-3.5 h-3.5" />
                         <span>复制 Cookie</span>
@@ -1841,14 +1842,14 @@ export function SettingsView({
                   <img
                     src={appIcon}
                     alt="cTunes"
-                    className="w-14 h-14 rounded-[14px] shrink-0 select-none"
+                    className="w-14 h-14 rounded-2xl shrink-0 select-none"
                   />
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline gap-2.5 flex-wrap">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-[18px] font-bold tracking-tight text-[var(--am-text-primary)]">
                         cTunes
                       </span>
-                      <span className="text-[11.5px] font-mono text-[var(--am-text-muted)]">
+                      <span className="px-2 py-0.5 rounded-full bg-[var(--am-bg-surface)] border border-[var(--am-border)] text-[11px] font-mono text-[var(--am-text-muted)]">
                         v{APP_VERSION}
                       </span>
                     </div>
@@ -1864,14 +1865,14 @@ export function SettingsView({
                   <img
                     src={authorAvatar}
                     alt={AUTHOR_NAME}
-                    className="w-14 h-14 rounded-full object-cover shrink-0"
+                    className="w-14 h-14 rounded-full object-cover ring-2 ring-[var(--am-border)] shrink-0"
                   />
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline gap-2.5 flex-wrap">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-[15px] font-bold text-[var(--am-text-primary)]">
                         {AUTHOR_NAME}
                       </span>
-                      <span className="text-[11px] font-semibold text-[var(--am-accent)]">
+                      <span className="px-2 py-0.5 rounded-full bg-[rgba(var(--am-accent-rgb),0.14)] text-[10.5px] font-semibold text-[var(--am-accent)]">
                         作者 / Developer
                       </span>
                     </div>
@@ -1884,11 +1885,11 @@ export function SettingsView({
                   title="GitHub"
                   description={`${GITHUB_HANDLE} · github.com/Bocchlchan/netease-player`}
                   control={
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-2">
                       <button
                         type="button"
                         onClick={handleOpenGithub}
-                        className="h-8 px-3.5 rounded-full bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] inline-flex items-center gap-1.5 am-press cursor-pointer"
+                        className="h-8 px-3 rounded-lg bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] inline-flex items-center gap-1.5 am-press cursor-pointer"
                       >
                         <ExternalLink className="w-3.5 h-3.5" />
                         <span>访问 GitHub</span>
@@ -1896,7 +1897,7 @@ export function SettingsView({
                       <button
                         type="button"
                         onClick={() => void handleCopyGithub()}
-                        className="h-8 px-3.5 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-secondary)] inline-flex items-center gap-1.5 am-press cursor-pointer"
+                        className="h-8 px-3 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-medium text-[var(--am-text-secondary)] inline-flex items-center gap-1.5 am-press cursor-pointer"
                       >
                         <Copy className="w-3.5 h-3.5" />
                         <span>复制链接</span>
@@ -1987,13 +1988,13 @@ export function SettingsView({
                               : updateError || `当前版本 v${APP_VERSION}`
                     }
                     control={
-                      <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                      <div className="flex items-center gap-2 flex-wrap justify-end">
                         {updateInfo?.hasUpdate && updateInfo.downloadUrl && (
                           <button
                             type="button"
                             disabled={downloadingUpdate || installingUpdate}
                             onClick={() => void handleDownloadUpdate()}
-                            className="h-8 px-3.5 rounded-full bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] inline-flex items-center gap-1.5 am-press cursor-pointer disabled:opacity-50"
+                            className="h-8 px-3 rounded-lg bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] inline-flex items-center gap-1.5 am-press cursor-pointer disabled:opacity-50"
                           >
                             <Download className="w-3.5 h-3.5" />
                             <span>
@@ -2013,7 +2014,7 @@ export function SettingsView({
                           <button
                             type="button"
                             onClick={() => openExternalUrl(updateInfo.releaseUrl!)}
-                            className="h-8 px-3.5 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-secondary)] inline-flex items-center gap-1.5 am-press cursor-pointer"
+                            className="h-8 px-3 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-medium text-[var(--am-text-secondary)] inline-flex items-center gap-1.5 am-press cursor-pointer"
                           >
                             <ExternalLink className="w-3.5 h-3.5" />
                             <span>发布页</span>
@@ -2023,7 +2024,7 @@ export function SettingsView({
                           type="button"
                           disabled={checkingUpdate || downloadingUpdate || installingUpdate}
                           onClick={() => void handleCheckUpdate()}
-                          className="h-8 px-3.5 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-primary)] inline-flex items-center gap-1.5 am-press cursor-pointer disabled:opacity-50"
+                          className="h-8 px-3 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-medium text-[var(--am-text-primary)] inline-flex items-center gap-1.5 am-press cursor-pointer disabled:opacity-50"
                         >
                           <RotateCw className={`w-3.5 h-3.5 ${checkingUpdate ? 'animate-spin' : ''}`} />
                           <span>{checkingUpdate ? '检查中...' : '检查更新'}</span>

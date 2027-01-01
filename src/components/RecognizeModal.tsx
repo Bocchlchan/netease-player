@@ -153,29 +153,26 @@ export function RecognizeModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`w-full max-w-[400px] am-shell overflow-hidden bg-[var(--am-bg-modal)] relative ${
+        className={`w-full max-w-[400px] rounded-2xl bg-[var(--am-bg-modal)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] p-6 relative ${
           closing ? 'am-modal-card-exit' : 'am-modal-card'
         }`}
       >
-        <div className="am-shell-header px-5 py-4 flex items-start justify-between gap-3">
-          <div>
-            <h2 className="text-[16px] font-semibold text-[var(--am-text-primary)]">听歌识曲</h2>
-            <p className="text-xs text-[var(--am-text-muted)] mt-0.5">{message}</p>
-          </div>
-          <button
-            type="button"
-            aria-label="关闭听歌识曲"
-            onClick={() => {
-              stopCapture()
-              onClose()
-            }}
-            className="w-7 h-7 rounded-full inline-flex items-center justify-center hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] am-press cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+        <button
+          type="button"
+          aria-label="关闭听歌识曲"
+          onClick={() => {
+            stopCapture()
+            onClose()
+          }}
+          className="absolute top-4 right-4 p-1.5 rounded-full hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] am-press cursor-pointer"
+        >
+          <X className="w-4 h-4" />
+        </button>
 
-        <div className="py-6 px-5 flex flex-col items-center gap-3">
+        <h2 className="text-[17px] font-semibold text-[var(--am-text-primary)]">听歌识曲</h2>
+        <p className="text-xs text-[var(--am-text-muted)] mt-1">{message}</p>
+
+        <div className="mt-5 flex flex-col items-center gap-3">
           {phase === 'recording' ? (
             <button
               type="button"
@@ -186,14 +183,14 @@ export function RecognizeModal({
               <Square className="w-5 h-5 fill-current" />
             </button>
           ) : phase === 'matching' ? (
-            <div className="w-16 h-16 rounded-full bg-[var(--am-bg-surface)] inline-flex items-center justify-center text-[var(--am-text-muted)]">
+            <div className="w-16 h-16 rounded-full bg-[var(--am-bg-surface)] border border-[var(--am-border)] inline-flex items-center justify-center text-[var(--am-text-muted)]">
               <Loader2 className="w-6 h-6 animate-spin" />
             </div>
           ) : (
             <button
               type="button"
               onClick={() => void startRecognize()}
-              className="w-16 h-16 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-accent)] inline-flex items-center justify-center am-press cursor-pointer transition"
+              className="w-16 h-16 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-[var(--am-accent)] inline-flex items-center justify-center am-press cursor-pointer"
               aria-label="开始识曲"
             >
               <Mic2 className="w-6 h-6" />
@@ -205,7 +202,7 @@ export function RecognizeModal({
         </div>
 
         {matches.length > 0 && (
-          <div className="border-t border-[var(--am-border-subtle)] bg-[var(--am-bg-card)] p-2 space-y-0.5">
+          <div className="mt-5 rounded-xl border border-[var(--am-border-subtle)] bg-[var(--am-bg-card)] divide-y divide-[var(--am-border-subtle)] overflow-hidden">
             {matches.slice(0, 5).map((item) => (
               <button
                 key={item.song.id}
@@ -214,12 +211,12 @@ export function RecognizeModal({
                   onPlaySong(item.song, matches.map((m) => m.song))
                   onClose()
                 }}
-                className="w-full px-3 py-2 am-item flex items-center gap-3 text-left hover:bg-[var(--am-bg-surface-hover)] cursor-pointer transition"
+                className="w-full px-3.5 py-2.5 flex items-center gap-3 text-left hover:bg-[var(--am-bg-surface-hover)] cursor-pointer transition"
               >
                 <SmoothImage
                   src={getSongCover(item.song, '96y96')}
                   alt={item.song.name}
-                  wrapperClassName="w-10 h-10 rounded-[8px] overflow-hidden shrink-0"
+                  wrapperClassName="w-10 h-10 rounded-md ring-1 ring-[var(--am-border)] shrink-0"
                   className="w-full h-full object-cover"
                 />
                 <div className="min-w-0 flex-1">

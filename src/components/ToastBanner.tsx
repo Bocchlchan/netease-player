@@ -58,7 +58,7 @@ export function ToastBanner() {
             onMouseEnter={() => pause(toast.id)}
             onMouseLeave={() => resume(toast.id)}
             title="点击关闭"
-            className={`pointer-events-auto cursor-pointer text-left px-4 py-2 am-lozenge bg-[var(--am-bg-popover)] backdrop-blur-xl text-xs font-medium text-[var(--am-text-primary)] flex items-center gap-2 select-none ${
+            className={`pointer-events-auto cursor-pointer text-left px-4 py-2.5 rounded-xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] backdrop-blur-xl text-xs font-medium text-[var(--am-text-primary)] flex items-center gap-2 select-none ${
               toast.leaving
                 ? 'am-toast-exit'
                 : toast.pulseKey > 0
@@ -68,7 +68,7 @@ export function ToastBanner() {
           >
             <span className="leading-snug break-words">{toast.msg}</span>
             {toast.count > 1 && (
-              <span className="shrink-0 text-[11px] font-semibold text-[var(--am-accent)] tabular-nums leading-none">
+              <span className="shrink-0 px-1.5 py-0.5 rounded-full bg-[rgba(var(--am-accent-rgb),0.16)] text-[10px] font-semibold text-[var(--am-accent)] tabular-nums leading-none">
                 ×{toast.count}
               </span>
             )}

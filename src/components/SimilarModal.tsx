@@ -76,11 +76,11 @@ export function SimilarModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`w-full max-w-[540px] max-h-[78vh] am-shell bg-[var(--am-bg-modal)] flex flex-col overflow-hidden ${
+        className={`w-full max-w-[540px] max-h-[78vh] rounded-2xl bg-[var(--am-bg-modal)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] flex flex-col overflow-hidden ${
           closing ? 'am-modal-card-exit' : 'am-modal-card'
         }`}
       >
-        <div className="am-shell-header px-5 py-3.5 flex items-center justify-between shrink-0">
+        <div className="px-5 py-3.5 border-b border-[var(--am-border-subtle)] flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <Sparkles className="w-4 h-4 text-[var(--am-accent)] shrink-0" />
             <span className="text-sm font-semibold text-[var(--am-text-primary)] truncate">
@@ -90,26 +90,26 @@ export function SimilarModal({
           <button
             type="button"
             onClick={onClose}
-            className="w-7 h-7 rounded-full inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] cursor-pointer"
+            className="w-7 h-7 rounded-md inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         <SmoothHeight duration={260}>
-          <div className="max-h-[calc(78vh-54px)] overflow-y-auto no-scrollbar divide-y divide-[var(--am-border-subtle)] am-fade-y-tight">
+          <div className="max-h-[calc(78vh-54px)] overflow-y-auto no-scrollbar px-5 pt-4 pb-7 space-y-6 am-fade-y-tight">
           {loading ? (
             <div className="py-12 text-center text-xs text-[var(--am-text-muted)]">正在寻找相似歌曲...</div>
           ) : (
             <>
-              <section className="pt-3.5 pb-2">
-                <h3 className="px-5 pb-2 text-[11px] font-semibold text-[var(--am-text-muted)] uppercase tracking-wider">
+              <section className="space-y-2">
+                <h3 className="text-xs font-semibold text-[var(--am-text-muted)] uppercase tracking-wider">
                   相似歌曲
                 </h3>
                 {songs.length === 0 ? (
-                  <p className="px-5 text-xs text-[var(--am-text-faint)] py-4">暂无相似歌曲</p>
+                  <p className="text-xs text-[var(--am-text-faint)] py-4">暂无相似歌曲</p>
                 ) : (
-                  <div className="px-2 space-y-0.5">
+                  <div className="space-y-1">
                     {songs.map((s) => (
                       <div
                         key={s.id}
@@ -117,12 +117,12 @@ export function SimilarModal({
                           onPlaySong(s, songs)
                           onClose()
                         }}
-                        className="group flex items-center gap-3 px-3 py-2 am-item hover:bg-[var(--am-bg-surface-hover)] cursor-pointer transition"
+                        className="group flex items-center gap-3 p-2 rounded-xl hover:bg-[var(--am-bg-surface-hover)] cursor-pointer transition"
                       >
                         <SmoothImage
                           src={getSongCover(s, '80y80')}
                           alt={s.name}
-                          wrapperClassName="w-10 h-10 rounded-[8px] overflow-hidden shrink-0"
+                          wrapperClassName="w-10 h-10 rounded-lg ring-1 ring-[var(--am-border)] shrink-0"
                           className="w-full h-full object-cover"
                         />
                         <div className="min-w-0 flex-1">
@@ -141,11 +141,11 @@ export function SimilarModal({
               </section>
 
               {playlists.length > 0 && (
-                <section className="pt-3.5">
-                  <h3 className="px-5 pb-2 text-[11px] font-semibold text-[var(--am-text-muted)] uppercase tracking-wider">
+                <section className="space-y-2.5">
+                  <h3 className="text-xs font-semibold text-[var(--am-text-muted)] uppercase tracking-wider">
                     包含这首歌的歌单
                   </h3>
-                  <div className="grid grid-cols-2 gap-1.5 px-3 pb-3">
+                  <div className="grid grid-cols-2 gap-2.5">
                     {playlists.map((pl) => (
                       <button
                         key={pl.id}
@@ -154,12 +154,12 @@ export function SimilarModal({
                           onClose()
                           onOpenPlaylist(pl.id)
                         }}
-                        className="flex items-center gap-2.5 p-2 am-item hover:bg-[var(--am-bg-surface-hover)] text-left cursor-pointer transition"
+                        className="flex items-center gap-2.5 p-2 rounded-xl bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border-subtle)] text-left cursor-pointer transition"
                       >
                         <SmoothImage
                           src={normalizeImgUrl(pl.coverImgUrl ?? pl.picUrl, '100y100')}
                           alt={pl.name}
-                          wrapperClassName="w-11 h-11 rounded-[9px] overflow-hidden shrink-0"
+                          wrapperClassName="w-11 h-11 rounded-lg ring-1 ring-[var(--am-border)] shrink-0"
                           className="w-full h-full object-cover"
                         />
                         <div className="min-w-0 flex-1">

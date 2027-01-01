@@ -46,12 +46,12 @@ export function DailyRecommendView({
     <div className="w-full space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <div className="flex items-baseline gap-2.5">
+          <div className="flex items-center gap-2.5">
             <h1 className="text-[28px] font-bold tracking-tight text-[var(--am-text-primary)]">
               {selectedDate ? '历史日推' : '每日推荐'}
             </h1>
             {selectedDate && (
-              <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--am-accent)] tabular-nums">
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[rgba(var(--am-accent-rgb),0.14)] text-xs font-medium text-[var(--am-accent)] tabular-nums">
                 <History className="w-3 h-3" />
                 <span>{selectedDate}</span>
               </span>
@@ -62,12 +62,12 @@ export function DailyRecommendView({
           </p>
         </div>
         {songs.length > 0 && (
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             {onShufflePlay && (
               <button
                 type="button"
                 onClick={onShufflePlay}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[13px] font-semibold text-[var(--am-text-primary)] am-press cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-[13px] font-semibold text-[var(--am-text-primary)] am-press cursor-pointer"
               >
                 <Shuffle className="w-3.5 h-3.5 text-[var(--am-accent)]" /> 随机播放
               </button>
@@ -75,7 +75,7 @@ export function DailyRecommendView({
             <button
               type="button"
               onClick={onPlayAll}
-              className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[var(--am-accent)] hover:brightness-110 text-[13px] font-semibold text-[var(--am-accent-fg)] am-press cursor-pointer"
+              className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-[var(--am-accent)] hover:brightness-110 text-[13px] font-semibold text-[var(--am-accent-fg)] am-press cursor-pointer"
             >
               <Play className="w-3.5 h-3.5 fill-current" /> 播放全部
             </button>
@@ -84,14 +84,14 @@ export function DailyRecommendView({
       </div>
 
       {historyDates.length > 0 && (
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 px-3 -mx-3 am-fade-x">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 px-3 -mx-3 am-fade-x">
           <button
             type="button"
             onClick={() => onSelectDate(null)}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap am-press cursor-pointer transition ${
+            className={`px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border am-press cursor-pointer transition ${
               selectedDate === null
-                ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)]'
-                : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)]'
+                ? 'bg-[var(--am-accent)] border-transparent text-[var(--am-accent-fg)]'
+                : 'bg-[var(--am-bg-surface)] border-[var(--am-border-subtle)] text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)]'
             }`}
           >
             今日推荐
@@ -101,10 +101,10 @@ export function DailyRecommendView({
               key={d}
               type="button"
               onClick={() => onSelectDate(d)}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap tabular-nums am-press cursor-pointer transition ${
+              className={`px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap tabular-nums border am-press cursor-pointer transition ${
                 selectedDate === d
-                  ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)]'
-                  : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)]'
+                  ? 'bg-[var(--am-accent)] border-transparent text-[var(--am-accent-fg)]'
+                  : 'bg-[var(--am-bg-surface)] border-[var(--am-border-subtle)] text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)]'
               }`}
             >
               {formatHistoryDatePill(d)}
@@ -152,11 +152,11 @@ export function PersonalFmView({
     <div className="w-full space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <div className="flex items-baseline gap-2.5">
+          <div className="flex items-center gap-2.5">
             <h1 className="text-[28px] font-bold tracking-tight text-[var(--am-text-primary)]">
               私人漫游
             </h1>
-            <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--am-accent)]">
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[rgba(var(--am-accent-rgb),0.14)] text-xs font-medium text-[var(--am-accent)]">
               <Sparkles className="w-3 h-3" />
               <span>{activeOption.label}</span>
             </span>
@@ -165,12 +165,12 @@ export function PersonalFmView({
             {activeOption.desc} · 播放到末尾将自动续播下一组 · 悬停歌曲可不喜欢移入垃圾桶
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5">
           {onPlayAll && songs.length > 0 && (
             <button
               type="button"
               onClick={onPlayAll}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[13px] font-semibold text-[var(--am-text-primary)] am-press cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-[13px] font-semibold text-[var(--am-text-primary)] am-press cursor-pointer"
             >
               <Play className="w-3.5 h-3.5 fill-current text-[var(--am-accent)]" /> 播放队列
             </button>
@@ -179,24 +179,24 @@ export function PersonalFmView({
             type="button"
             disabled={fmLoading}
             onClick={onRefreshFm}
-            className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[var(--am-accent)] hover:brightness-110 text-[13px] font-semibold text-[var(--am-accent-fg)] am-press cursor-pointer disabled:opacity-60"
+            className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-[var(--am-accent)] hover:brightness-110 text-[13px] font-semibold text-[var(--am-accent-fg)] am-press cursor-pointer disabled:opacity-60"
           >
             <Radio className="w-3.5 h-3.5" /> {fmLoading ? '切换中...' : '换一批漫游'}
           </button>
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap gap-2">
         {FM_MODES.map((opt) => (
           <button
             key={opt.id}
             type="button"
             title={opt.desc}
             onClick={() => onSelectMode(opt.id)}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-medium am-press cursor-pointer transition ${
+            className={`px-3 py-1.5 rounded-full text-xs font-medium border am-press cursor-pointer transition ${
               fmMode === opt.id
-                ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)]'
-                : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)]'
+                ? 'bg-[var(--am-accent)] border-transparent text-[var(--am-accent-fg)]'
+                : 'bg-[var(--am-bg-surface)] border-[var(--am-border-subtle)] text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)]'
             }`}
           >
             {opt.label}
@@ -266,7 +266,7 @@ export function CloudMusicView({
             type="button"
             disabled={uploading}
             onClick={onUploadCloud}
-            className="h-9 px-4 rounded-full bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] inline-flex items-center gap-1.5 am-press cursor-pointer disabled:opacity-55"
+            className="h-9 px-4 rounded-xl bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] inline-flex items-center gap-1.5 am-press cursor-pointer disabled:opacity-55"
           >
             <Upload className="w-3.5 h-3.5" />
             <span>{uploading ? '上传中...' : '上传本地音频'}</span>
@@ -276,7 +276,7 @@ export function CloudMusicView({
       {maxBytes > 0 && (
         <div className="mb-6 flex items-center gap-3.5 text-xs text-[var(--am-text-muted)]">
           <span className="shrink-0">网盘容量</span>
-          <div className="w-56 sm:w-72 h-1.5 rounded-full bg-[var(--am-slider-track)] overflow-hidden">
+          <div className="w-56 sm:w-72 h-1.5 rounded-full bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)] overflow-hidden">
             <div
               className="h-full rounded-full bg-[var(--am-accent)] transition-[width] duration-300"
               style={{ width: `${usedPercent}%` }}
@@ -384,7 +384,7 @@ export function PodcastsView({
           订阅的播客 ({subRadios.length})
         </h2>
         {subRadios.length === 0 ? (
-          <p className="text-sm text-[var(--am-text-faint)] py-10 text-center am-plate bg-[var(--am-bg-card)]">
+          <p className="text-sm text-[var(--am-text-faint)] py-10 text-center rounded-xl border border-dashed border-[var(--am-border)]">
             暂无订阅的播客
           </p>
         ) : (

@@ -134,13 +134,13 @@ export function ContextMenu() {
       style={{ left: pos.left, top: pos.top, maxHeight: pos.maxHeight }}
       onPointerDown={(e) => e.stopPropagation()}
       onContextMenu={(e) => e.preventDefault()}
-      className={`fixed z-[85] min-w-[184px] max-w-[270px] overflow-y-auto no-scrollbar p-1.5 am-shell-sm bg-[var(--am-bg-popover)] ${
+      className={`fixed z-[85] min-w-[176px] max-w-[270px] overflow-y-auto no-scrollbar p-1 rounded-xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] ${
         closing ? 'am-popover-exit' : 'am-popover-enter'
       }`}
     >
       {activeMenu.items.map((item, idx) =>
         item.separator ? (
-          <div key={`sep-${idx}`} className="my-1 mx-1.5 h-px bg-[var(--am-border-subtle)]" />
+          <div key={`sep-${idx}`} className="my-1 h-px bg-[var(--am-border-subtle)] mx-1.5" />
         ) : (
           <button
             key={`${item.label}-${idx}`}
@@ -148,7 +148,7 @@ export function ContextMenu() {
               close()
               item.onSelect()
             }}
-            className={`w-full px-2.5 py-1.5 am-item flex items-center gap-2.5 text-left text-[12px] cursor-pointer transition-colors focus:outline-none ${
+            className={`w-full px-2.5 py-1.5 rounded-lg flex items-center gap-2 text-left text-[12px] am-press cursor-pointer transition-colors focus:outline-none ${
               item.danger
                 ? 'text-rose-500 hover:text-white hover:bg-rose-500'
                 : 'text-[var(--am-text-secondary)] hover:text-white hover:bg-[var(--am-accent)]'

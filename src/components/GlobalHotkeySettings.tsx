@@ -99,7 +99,7 @@ export function GlobalHotkeySettings() {
       <div className="px-1 text-[11px] font-semibold tracking-wider text-[var(--am-text-muted)]">
         全局热键
       </div>
-      <div className="am-plate bg-[var(--am-bg-card)] divide-y divide-[var(--am-border-subtle)] overflow-hidden">
+      <div className="rounded-xl bg-[var(--am-bg-card)] border border-[var(--am-border-subtle)] divide-y divide-[var(--am-border-subtle)] overflow-hidden">
         <div className="px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="text-[13px] font-medium text-[var(--am-text-primary)]">
@@ -114,7 +114,7 @@ export function GlobalHotkeySettings() {
               type="button"
               disabled={saving}
               onClick={() => void save({ ...DEFAULT_HOTKEYS, enabled: cfg.enabled }, '已恢复默认全局热键')}
-              className="h-7 px-3 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-secondary)] inline-flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-50"
+              className="h-7 px-2.5 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-medium text-[var(--am-text-secondary)] inline-flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-50"
             >
               <RotateCcw className="w-3 h-3" />
               <span>恢复默认</span>
@@ -147,7 +147,7 @@ export function GlobalHotkeySettings() {
                   <div className="text-[13px] font-medium text-[var(--am-text-primary)] flex items-center gap-2">
                     <span>{row.label}</span>
                     {hasConflict && (
-                      <span className="text-[10.5px] font-semibold text-rose-500">
+                      <span className="px-1.5 py-0.5 rounded bg-rose-500/15 text-[10px] font-semibold text-rose-500">
                         已被占用
                       </span>
                     )}
@@ -155,16 +155,16 @@ export function GlobalHotkeySettings() {
                   <p className="text-[11.5px] text-[var(--am-text-muted)] mt-0.5">{row.desc}</p>
                 </div>
 
-                <div className="flex items-center gap-1 shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
                     onClick={() => setRecording(isRecording ? null : row.field)}
-                    className={`h-7 min-w-[126px] px-3 rounded-full text-xs font-mono transition-colors cursor-pointer ${
+                    className={`h-7 min-w-[126px] px-2.5 rounded-lg border text-xs font-mono transition-colors cursor-pointer ${
                       isRecording
-                        ? 'bg-[rgba(var(--am-accent-rgb),0.16)] text-[var(--am-accent)] shadow-[inset_0_0_0_1px_rgba(var(--am-accent-rgb),0.5)]'
+                        ? 'bg-[rgba(var(--am-accent-rgb),0.14)] border-[var(--am-accent)] text-[var(--am-accent)]'
                         : hasConflict
-                          ? 'bg-rose-500/12 text-rose-500 hover:bg-rose-500/18'
-                          : 'bg-[var(--am-bg-surface)] text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)]'
+                          ? 'bg-rose-500/10 border-rose-500/40 text-rose-500 hover:bg-rose-500/15'
+                          : 'bg-[var(--am-bg-surface)] border-[var(--am-border)] text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)]'
                     }`}
                   >
                     {isRecording ? '请按下快捷键…' : value || '未设置'}
@@ -175,7 +175,7 @@ export function GlobalHotkeySettings() {
                       title="清除热键"
                       aria-label={`清除${row.label}热键`}
                       onClick={() => void save({ ...cfg, [row.field]: '' }, `已清除「${row.label}」热键`)}
-                      className="w-7 h-7 rounded-full hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] inline-flex items-center justify-center cursor-pointer transition-colors"
+                      className="w-7 h-7 rounded-lg hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] inline-flex items-center justify-center cursor-pointer transition-colors"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>

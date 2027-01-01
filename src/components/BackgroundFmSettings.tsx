@@ -199,7 +199,7 @@ export function BackgroundFmSettings({
 
   return (
     <div className="space-y-6">
-      <section className="am-plate bg-[var(--am-bg-card)] overflow-hidden">
+      <section className="rounded-2xl bg-[var(--am-bg-card)] border border-[var(--am-border-subtle)] overflow-hidden">
         <div className="p-5 flex items-center gap-5">
           {currentSong ? (
             <button
@@ -207,7 +207,7 @@ export function BackgroundFmSettings({
               onClick={() => handlePlayInMain(currentSong)}
               title="在主播放器中播放"
               aria-label="在主播放器中播放当前漫游曲目"
-              className="group relative w-[92px] h-[92px] rounded-[12px] overflow-hidden shrink-0 bg-[var(--am-bg-surface)] shadow-[0_10px_28px_rgba(0,0,0,0.28)] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(var(--am-accent-rgb),0.55)]"
+              className="group relative w-[92px] h-[92px] rounded-[10px] overflow-hidden shrink-0 bg-[var(--am-bg-surface)] border border-[var(--am-border)] shadow-[0_10px_28px_rgba(0,0,0,0.28)] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(var(--am-accent-rgb),0.55)]"
             >
               <SmoothImage
                 src={getSongCover(currentSong, '300y300')}
@@ -225,7 +225,7 @@ export function BackgroundFmSettings({
               </span>
             </button>
           ) : (
-            <div className="w-[92px] h-[92px] rounded-[12px] shrink-0 bg-[var(--am-bg-surface)] flex items-center justify-center text-[var(--am-text-faint)]">
+            <div className="w-[92px] h-[92px] rounded-[10px] shrink-0 bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)] flex items-center justify-center text-[var(--am-text-faint)]">
               <Disc3 className="w-9 h-9 opacity-45" />
             </div>
           )}
@@ -368,7 +368,7 @@ export function BackgroundFmSettings({
         <h3 className="px-1 text-[11px] font-semibold tracking-wide text-[var(--am-text-muted)]">
           偏好
         </h3>
-        <div className="am-plate bg-[var(--am-bg-card)] divide-y divide-[var(--am-border-subtle)]">
+        <div className="rounded-xl bg-[var(--am-bg-card)] border border-[var(--am-border-subtle)] divide-y divide-[var(--am-border-subtle)]">
           <div className="px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0 flex-[1_1_13rem]">
               <div className="text-[13px] font-medium text-[var(--am-text-primary)] leading-snug">
@@ -451,7 +451,7 @@ export function BackgroundFmSettings({
       </div>
 
       {showList && (
-        <div className="am-plate bg-[var(--am-bg-card)] overflow-hidden">
+        <div className="rounded-xl bg-[var(--am-bg-card)] border border-[var(--am-border-subtle)] overflow-hidden">
           <div className="px-5 py-3 flex items-center justify-between gap-3 border-b border-[var(--am-border-subtle)]">
             <div className="flex items-center gap-5" role="tablist" aria-label="漫游曲目列表">
               <button
@@ -516,7 +516,7 @@ export function BackgroundFmSettings({
                       onClick={() => handlePlayInMain(song)}
                       className="group w-full px-5 h-[52px] flex items-center gap-3 text-left hover:bg-[var(--am-bg-surface)] transition-colors cursor-pointer"
                     >
-                      <div className="relative w-9 h-9 rounded-[8px] overflow-hidden shrink-0 bg-[var(--am-bg-surface)]">
+                      <div className="relative w-9 h-9 rounded-[6px] overflow-hidden shrink-0 border border-[var(--am-border-subtle)] bg-[var(--am-bg-surface)]">
                         <SmoothImage
                           src={getSongCover(song, '100y100')}
                           alt={song.name}
@@ -561,7 +561,7 @@ export function BackgroundFmSettings({
                     onClick={() => handlePlayInMain(item.song)}
                     className="group w-full px-5 h-[52px] flex items-center gap-3 text-left hover:bg-[var(--am-bg-surface)] transition-colors cursor-pointer"
                   >
-                    <div className="relative w-9 h-9 rounded-[8px] overflow-hidden shrink-0 bg-[var(--am-bg-surface)]">
+                    <div className="relative w-9 h-9 rounded-[6px] overflow-hidden shrink-0 border border-[var(--am-border-subtle)] bg-[var(--am-bg-surface)]">
                       <SmoothImage
                         src={getSongCover(item.song, '100y100')}
                         alt={item.song.name}

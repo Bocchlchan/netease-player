@@ -1245,7 +1245,7 @@ export default function App() {
           >
             {errorMsg && (
               <div
-                className={`${view === 'library' ? 'mx-7 mt-4 mb-2' : 'mb-5'} px-4 py-2.5 am-item bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] text-xs flex items-center justify-between am-panel-enter`}
+                className={`${view === 'library' ? 'mx-7 mt-4 mb-2' : 'mb-5'} px-4 py-2.5 rounded-xl bg-[var(--am-bg-surface)] border border-[var(--am-border)] text-[var(--am-text-secondary)] text-xs flex items-center justify-between am-popover-enter`}
               >
                 <span>{errorMsg}</span>
                 <button
@@ -1456,7 +1456,7 @@ export default function App() {
         }`}
         aria-hidden={!isDraggingFiles}
       >
-        <div className="px-8 py-6 am-shell bg-[var(--am-bg-modal)] text-center">
+        <div className="px-8 py-6 rounded-2xl border-2 border-dashed border-[var(--am-accent)] bg-[var(--am-bg-card)] text-center shadow-2xl">
           <div className="text-[16px] font-bold text-[var(--am-text-primary)]">
             松开以播放本地音频
           </div>

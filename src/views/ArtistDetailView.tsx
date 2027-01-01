@@ -60,7 +60,7 @@ export function ArtistDetailView({
   return (
     <div className="w-full space-y-8">
       <div>
-        <div className="relative am-plate overflow-hidden bg-[var(--am-hero-bg)] p-7 flex flex-col sm:flex-row items-center gap-7">
+        <div className="relative rounded-2xl overflow-hidden bg-[var(--am-hero-bg)] border border-[var(--am-border)] p-7 flex flex-col sm:flex-row items-center gap-7">
           {heroCover && (
             <div
               className="absolute inset-0 bg-cover bg-center scale-125 blur-3xl pointer-events-none"
@@ -77,22 +77,22 @@ export function ArtistDetailView({
           <SmoothImage
             src={normalizeImgUrl(artist.picUrl ?? artist.img1v1Url ?? heroCover, '400y400')}
             alt={artist.name}
-            wrapperClassName="relative z-10 w-40 h-40 rounded-full shrink-0"
+            wrapperClassName="relative z-10 w-40 h-40 rounded-full ring-2 ring-[var(--am-border)] shrink-0"
             className="w-full h-full object-cover"
           />
           <div className="relative z-10 min-w-0 flex-1 text-center sm:text-left">
-            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5 mb-1.5 text-[11px]">
-              <span className="font-semibold text-[var(--am-text-muted)]">
+            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mb-1.5">
+              <span className="text-[11px] font-semibold text-[var(--am-text-muted)]">
                 艺人主页
               </span>
               {prof?.identifyDesc && (
-                <span className="text-[var(--am-text-secondary)]">
-                  · {prof.identifyDesc}
+                <span className="px-2 py-0.5 rounded-full bg-[var(--am-bg-surface)] border border-[var(--am-border)] text-[11px] text-[var(--am-text-secondary)]">
+                  {prof.identifyDesc}
                 </span>
               )}
               {isFollowed && prof?.followDayText && (
-                <span className="text-[var(--am-accent)] font-semibold">
-                  · {prof.followDayText}
+                <span className="px-2 py-0.5 rounded-full bg-[rgba(var(--am-accent-rgb),0.16)] text-[var(--am-accent)] text-[11px] font-medium">
+                  {prof.followDayText}
                 </span>
               )}
             </div>
@@ -155,14 +155,14 @@ export function ArtistDetailView({
               hideWhenEmpty
               className="mt-2 max-w-2xl block"
             />
-            <div className="mt-4 flex flex-wrap items-center justify-center sm:justify-start gap-2">
+            <div className="mt-4 flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
               <button
                 onClick={() => {
                   if (activeArtist.hotSongs.length > 0) {
                     onPlaySongs(activeArtist.hotSongs[0], activeArtist.hotSongs)
                   }
                 }}
-                className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[var(--am-accent)] hover:brightness-110 text-[13px] font-semibold text-[var(--am-accent-fg)] am-press cursor-pointer"
+                className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-[var(--am-accent)] hover:brightness-110 text-[13px] font-semibold text-[var(--am-accent-fg)] am-press cursor-pointer"
               >
                 <Play className="w-3.5 h-3.5 fill-current" /> 播放热门歌曲
               </button>
@@ -172,17 +172,17 @@ export function ArtistDetailView({
                     playShuffled(activeArtist.hotSongs)
                   }
                 }}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[13px] font-semibold text-[var(--am-text-primary)] am-press cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-[13px] font-semibold text-[var(--am-text-primary)] am-press cursor-pointer"
               >
                 <Shuffle className="w-3.5 h-3.5 text-[var(--am-accent)]" /> 随机播放
               </button>
               <button
                 onClick={() => onToggleFollowArtist(artist, isFollowed)}
                 disabled={followBusy}
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-[13px] font-semibold am-press cursor-pointer disabled:opacity-60 transition ${
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-[13px] font-semibold am-press cursor-pointer disabled:opacity-60 transition ${
                   isFollowed
-                    ? 'bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)] hover:bg-[rgba(var(--am-accent-rgb),0.22)]'
-                    : 'bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-primary)]'
+                    ? 'bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)] border border-[rgba(var(--am-accent-rgb),0.35)] hover:bg-[rgba(var(--am-accent-rgb),0.22)]'
+                    : 'bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-[var(--am-text-primary)]'
                 }`}
               >
                 {isFollowed ? (
@@ -206,7 +206,7 @@ export function ArtistDetailView({
                     url: `https://music.163.com/#/artist?id=${artist.id}`,
                   })
                 }
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[13px] font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-[13px] font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer"
               >
                 <Share2 className="w-3.5 h-3.5" /> 分享
               </button>
@@ -254,9 +254,9 @@ export function ArtistDetailView({
       ) : artistTab === 'mv' ? (
         <MvGrid items={activeArtist.mvs} onSelect={onOpenMv} />
       ) : (
-        <div className="am-plate bg-[var(--am-bg-card)] divide-y divide-[var(--am-border-subtle)] max-w-4xl">
+        <div className="space-y-5 max-w-4xl">
           {briefText && (
-            <section className="p-6">
+            <section className="rounded-2xl bg-[var(--am-bg-card)] border border-[var(--am-border)] p-6">
               <h3 className="text-[15px] font-semibold text-[var(--am-text-primary)] mb-3">
                 个人简介
               </h3>
@@ -268,7 +268,7 @@ export function ArtistDetailView({
           {introSections.map((sec, idx) => (
             <section
               key={`${sec.ti}-${idx}`}
-              className="p-6"
+              className="rounded-2xl bg-[var(--am-bg-card)] border border-[var(--am-border)] p-6"
             >
               <h3 className="text-[15px] font-semibold text-[var(--am-text-primary)] mb-3">
                 {sec.ti}
@@ -279,7 +279,7 @@ export function ArtistDetailView({
             </section>
           ))}
           {!briefText && introSections.length === 0 && (
-            <div className="py-14 text-center text-sm text-[var(--am-text-faint)]">
+            <div className="rounded-2xl bg-[var(--am-bg-card)] border border-[var(--am-border)] py-14 text-center text-sm text-[var(--am-text-faint)]">
               暂无更多艺人详细介绍
             </div>
           )}

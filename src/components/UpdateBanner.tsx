@@ -26,10 +26,10 @@ export function UpdateBanner() {
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-auto w-[332px] max-w-[calc(100vw-2rem)] am-shell overflow-hidden bg-[var(--am-bg-popover)] text-[var(--am-text-primary)] backdrop-blur-xl am-popover-enter"
+      className="pointer-events-auto w-[332px] max-w-[calc(100vw-2rem)] rounded-2xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] p-3.5 text-[var(--am-text-primary)] backdrop-blur-xl am-popover-enter"
     >
-      <div className="px-4 py-3.5 flex items-start gap-3">
-        <span className="text-[var(--am-accent)] shrink-0 mt-0.5">
+      <div className="flex items-start gap-2.5">
+        <div className="w-8 h-8 rounded-xl bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)] flex items-center justify-center shrink-0 mt-0.5">
           {status === 'downloading' || status === 'installing' ? (
             <RefreshCw className="w-4 h-4 animate-spin" />
           ) : status === 'ready' || status === 'countdown' ? (
@@ -37,7 +37,7 @@ export function UpdateBanner() {
           ) : (
             <Sparkles className="w-4 h-4" />
           )}
-        </span>
+        </div>
 
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
@@ -57,7 +57,7 @@ export function UpdateBanner() {
                 type="button"
                 aria-label="关闭更新提示"
                 onClick={dismissBanner}
-                className="p-0.5 text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] cursor-pointer shrink-0"
+                className="p-0.5 rounded-md text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] cursor-pointer shrink-0"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -81,57 +81,57 @@ export function UpdateBanner() {
           </p>
 
           {status === 'downloading' && (
-            <div className="mt-2.5 h-[3px] w-full rounded-full bg-[var(--am-bg-surface)] overflow-hidden">
+            <div className="mt-2 h-1.5 w-full rounded-full bg-[var(--am-bg-surface)] overflow-hidden">
               <div
                 className="h-full rounded-full bg-[var(--am-accent)] transition-[width] duration-150"
                 style={{ width: `${Math.max(4, isVerifying ? 100 : percent)}%` }}
               />
             </div>
           )}
+
+          {(status === 'countdown' ||
+            status === 'ready' ||
+            status === 'available' ||
+            status === 'error') && (
+            <div className="mt-2.5 flex items-center gap-2">
+              {status === 'available' && info?.downloadUrl && (
+                <button
+                  type="button"
+                  onClick={() => void startDownload({ autoInstall: true })}
+                  className="h-7 px-3 rounded-lg bg-[var(--am-accent)] hover:brightness-110 text-[11.5px] font-semibold text-[var(--am-accent-fg)] am-press cursor-pointer"
+                >
+                  下载并更新
+                </button>
+              )}
+              {(status === 'countdown' || status === 'ready') && (
+                <button
+                  type="button"
+                  onClick={() => void installNow({ silent: !info?.isDev })}
+                  className="h-7 px-3 rounded-lg bg-[var(--am-accent)] hover:brightness-110 text-[11.5px] font-semibold text-[var(--am-accent-fg)] am-press cursor-pointer"
+                >
+                  立即更新重启
+                </button>
+              )}
+              {status === 'error' && info?.downloadUrl && (
+                <button
+                  type="button"
+                  onClick={() => void startDownload({ autoInstall: true })}
+                  className="h-7 px-3 rounded-lg bg-[var(--am-accent)] hover:brightness-110 text-[11.5px] font-semibold text-[var(--am-accent-fg)] am-press cursor-pointer"
+                >
+                  重试
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={deferUpdate}
+                className="h-7 px-2.5 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-[11.5px] font-medium text-[var(--am-text-secondary)] am-press cursor-pointer"
+              >
+                {status === 'countdown' ? '稍后更新' : '稍后'}
+              </button>
+            </div>
+          )}
         </div>
       </div>
-
-      {(status === 'countdown' ||
-        status === 'ready' ||
-        status === 'available' ||
-        status === 'error') && (
-        <div className="border-t border-[var(--am-border-subtle)] grid grid-cols-2 divide-x divide-[var(--am-border-subtle)]">
-          {status === 'available' && info?.downloadUrl && (
-            <button
-              type="button"
-              onClick={() => void startDownload({ autoInstall: true })}
-              className="h-9 text-[12px] font-semibold text-[var(--am-accent)] hover:bg-[var(--am-bg-surface-hover)] cursor-pointer transition-colors"
-            >
-              下载并更新
-            </button>
-          )}
-          {(status === 'countdown' || status === 'ready') && (
-            <button
-              type="button"
-              onClick={() => void installNow({ silent: !info?.isDev })}
-              className="h-9 text-[12px] font-semibold text-[var(--am-accent)] hover:bg-[var(--am-bg-surface-hover)] cursor-pointer transition-colors"
-            >
-              立即更新重启
-            </button>
-          )}
-          {status === 'error' && info?.downloadUrl && (
-            <button
-              type="button"
-              onClick={() => void startDownload({ autoInstall: true })}
-              className="h-9 text-[12px] font-semibold text-[var(--am-accent)] hover:bg-[var(--am-bg-surface-hover)] cursor-pointer transition-colors"
-            >
-              重试
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={deferUpdate}
-            className="h-9 text-[12px] font-medium text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)] cursor-pointer transition-colors"
-          >
-            {status === 'countdown' ? '稍后更新' : '稍后'}
-          </button>
-        </div>
-      )}
     </div>
   )
 }

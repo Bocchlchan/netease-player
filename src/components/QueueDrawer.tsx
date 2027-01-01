@@ -263,7 +263,7 @@ export function QueueDrawer({
                 {queue.length}
               </span>
               {isHeartbeatMode && (
-                <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[var(--am-accent)] shrink-0">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-[rgba(var(--am-accent-rgb),0.16)] text-[var(--am-accent)] border border-[rgba(var(--am-accent-rgb),0.3)] shrink-0">
                   <HeartPulse className="w-3 h-3" />
                   心动模式
                 </span>
@@ -274,7 +274,7 @@ export function QueueDrawer({
                 <button
                   onClick={clearQueue}
                   title="清空播放列表"
-                  className="h-7 px-2.5 rounded-full inline-flex items-center gap-1 text-[11px] text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer transition focus:outline-none"
+                  className="h-7 px-2 rounded-md inline-flex items-center gap-1 text-[11px] text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer transition focus:outline-none"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>清空</span>
@@ -283,7 +283,7 @@ export function QueueDrawer({
               <button
                 onClick={onClose}
                 title="关闭 (Esc)"
-                className="w-7 h-7 rounded-full inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer transition focus:outline-none"
+                className="w-7 h-7 rounded-md inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer transition focus:outline-none"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -295,7 +295,7 @@ export function QueueDrawer({
               <button
                 onClick={() => setAutomixEnabled(!automixEnabled)}
                 title={`${mixLabel} · 点击${automixEnabled ? '关闭' : '开启'}`}
-                className={`h-6 px-2.5 rounded-full inline-flex items-center gap-1 text-[11px] font-medium am-press cursor-pointer transition ${
+                className={`h-6 px-2 rounded-md inline-flex items-center gap-1 text-[11px] font-medium am-press cursor-pointer transition ${
                   automixEnabled
                     ? 'bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)]'
                     : 'bg-[var(--am-bg-surface)] text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)]'
@@ -309,7 +309,7 @@ export function QueueDrawer({
                 onClick={handleCycleSpeed}
                 disabled={wasapi}
                 title={wasapi ? '当前使用 WASAPI 输出，暂不支持倍速' : '切换播放倍速'}
-                className={`h-6 px-2.5 rounded-full inline-flex items-center text-[11px] font-medium tabular-nums am-press cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 transition ${
+                className={`h-6 px-2 rounded-md inline-flex items-center text-[11px] font-medium tabular-nums am-press cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 transition ${
                   playbackRate !== 1
                     ? 'bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)]'
                     : 'bg-[var(--am-bg-surface)] text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)]'
@@ -322,7 +322,7 @@ export function QueueDrawer({
                 <button
                   onClick={() => setShowTimerMenu((v) => !v)}
                   title="定时关闭"
-                  className={`h-6 px-2.5 rounded-full inline-flex items-center gap-1 text-[11px] font-medium am-press cursor-pointer transition ${
+                  className={`h-6 px-2 rounded-md inline-flex items-center gap-1 text-[11px] font-medium am-press cursor-pointer transition ${
                     sleepTimerMode !== 'off'
                       ? 'bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)]'
                       : 'bg-[var(--am-bg-surface)] text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)]'
@@ -339,7 +339,7 @@ export function QueueDrawer({
                 </button>
                 {timerMenu.rendered && (
                   <div
-                    className={`am-shell-sm overflow-hidden absolute left-0 top-full mt-1.5 z-30 w-40 p-1.5 space-y-0.5 bg-[var(--am-bg-popover)] ${
+                    className={`absolute left-0 top-full mt-1.5 z-30 w-40 p-1 rounded-xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] ${
                       timerMenu.closing ? 'am-popover-exit' : 'am-popover-enter'
                     }`}
                   >
@@ -349,7 +349,7 @@ export function QueueDrawer({
                         setShowTimerMenu(false)
                         showToastMessage('已关闭定时停止')
                       }}
-                      className={`w-full px-2.5 py-1.5 am-item text-left text-xs cursor-pointer transition ${
+                      className={`w-full px-2.5 py-1.5 rounded-lg text-left text-xs cursor-pointer transition ${
                         sleepTimerMode === 'off'
                           ? 'text-[var(--am-accent)] font-semibold bg-[rgba(var(--am-accent-rgb),0.12)]'
                           : 'text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)]'
@@ -363,7 +363,7 @@ export function QueueDrawer({
                         setShowTimerMenu(false)
                         showToastMessage('已设置播完当前歌曲后暂停')
                       }}
-                      className={`w-full px-2.5 py-1.5 am-item text-left text-xs cursor-pointer transition ${
+                      className={`w-full px-2.5 py-1.5 rounded-lg text-left text-xs cursor-pointer transition ${
                         sleepTimerMode === 'afterTrack'
                           ? 'text-[var(--am-accent)] font-semibold bg-[rgba(var(--am-accent-rgb),0.12)]'
                           : 'text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)]'
@@ -380,7 +380,7 @@ export function QueueDrawer({
                           setShowTimerMenu(false)
                           showToastMessage(`已设置 ${mins} 分钟后暂停播放`)
                         }}
-                        className="w-full px-2.5 py-1.5 am-item text-left text-xs text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)] cursor-pointer transition"
+                        className="w-full px-2.5 py-1.5 rounded-lg text-left text-xs text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)] cursor-pointer transition"
                       >
                         {mins} 分钟后
                       </button>
@@ -400,7 +400,7 @@ export function QueueDrawer({
                   setShowSaveForm((v) => !v)
                 }}
                 title="将当前队列保存为新歌单"
-                className="h-6 px-2.5 rounded-full inline-flex items-center gap-1 text-[11px] font-medium bg-[var(--am-bg-surface)] text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] am-press cursor-pointer transition shrink-0"
+                className="h-6 px-2 rounded-md inline-flex items-center gap-1 text-[11px] font-medium bg-[var(--am-bg-surface)] text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] am-press cursor-pointer transition shrink-0"
               >
                 <BookmarkPlus className="w-3 h-3" />
                 <span>存为歌单</span>
@@ -416,12 +416,12 @@ export function QueueDrawer({
                 onChange={(e) => setSaveName(e.target.value)}
                 placeholder="输入新歌单名称..."
                 maxLength={40}
-                className="flex-1 h-7 bg-[var(--am-bg-surface)] am-field px-3 text-xs text-[var(--am-text-primary)] focus:outline-none"
+                className="flex-1 h-7 bg-[var(--am-bg-main)] border border-[var(--am-border)] rounded-md px-2.5 text-xs text-[var(--am-text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--am-accent)]"
               />
               <button
                 type="submit"
                 disabled={savingPlaylist || !saveName.trim()}
-                className="h-7 px-3 rounded-full bg-[var(--am-accent)] text-[var(--am-accent-fg)] text-xs font-semibold cursor-pointer disabled:opacity-50"
+                className="h-7 px-2.5 rounded-md bg-[var(--am-accent)] text-[var(--am-accent-fg)] text-xs font-semibold cursor-pointer disabled:opacity-50"
               >
                 {savingPlaylist ? '...' : '保存'}
               </button>
@@ -429,7 +429,7 @@ export function QueueDrawer({
           )}
         </div>
 
-        <div ref={scrollRef} className="flex-1 overflow-y-auto no-scrollbar px-2 pt-1 pb-6 am-fade-y-tight">
+        <div ref={scrollRef} className="flex-1 overflow-y-auto no-scrollbar px-2 pt-3 pb-6 am-fade-y-tight">
           {queue.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-[var(--am-text-faint)] text-xs gap-2.5 pb-12">
               <ListMusic className="w-9 h-9 opacity-60" />
@@ -488,16 +488,16 @@ export function QueueDrawer({
                         setDragOverIdx(null)
                       }}
                       onClick={() => void playSong(song, queue, { queueIndex: idx })}
-                      className={`group h-[58px] flex items-center gap-2 px-2 am-item cursor-pointer transition-colors duration-150 ${
+                      className={`group h-[56px] mb-[2px] flex items-center gap-2 px-2 rounded-lg cursor-pointer transition-colors duration-150 ${
                         dragOverIdx === idx && dragFromIdx !== idx
-                          ? 'bg-[rgba(var(--am-accent-rgb),0.16)]'
+                          ? 'ring-1 ring-[var(--am-accent)] bg-[rgba(var(--am-accent-rgb),0.08)]'
                           : isActive
-                            ? 'bg-[rgba(var(--am-accent-rgb),0.12)]'
+                            ? 'bg-[rgba(var(--am-accent-rgb),0.14)]'
                             : 'hover:bg-[var(--am-bg-surface-hover)]'
                       }`}
                     >
                       <GripVertical className="w-3.5 h-3.5 text-[var(--am-text-faint)] opacity-0 group-hover:opacity-70 shrink-0 cursor-grab" />
-                      <div className="relative w-10 h-10 rounded-[8px] overflow-hidden shrink-0 bg-[var(--am-bg-surface)]">
+                      <div className="relative w-10 h-10 rounded-md overflow-hidden shrink-0 bg-[var(--am-bg-surface)]">
                         {cover ? (
                           <SmoothImage
                             src={cover}
@@ -575,7 +575,7 @@ export function QueueDrawer({
                             removeFromQueue(idx)
                           }}
                           title="从播放列表移除"
-                          className="hidden group-hover:inline-flex w-6 h-6 rounded-full items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface)] cursor-pointer"
+                          className="hidden group-hover:inline-flex w-6 h-6 rounded-md items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface)] cursor-pointer"
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
