@@ -252,8 +252,8 @@ export function InboxView({
     const parsed = parsePrivateMessage(raw)
     const textCls = isSelf ? 'text-[var(--am-accent-fg)]' : 'text-[var(--am-text-primary)]'
     const cardCls = isSelf
-      ? 'bg-black/15 hover:bg-black/25 border-white/15'
-      : 'bg-[var(--am-bg-main)] hover:bg-[var(--am-bg-surface-hover)] border-[var(--am-border-subtle)]'
+      ? 'bg-black/15 hover:bg-black/25'
+      : 'bg-[var(--am-bg-main)] hover:bg-[var(--am-bg-surface-hover)]'
     const subCls = isSelf ? 'opacity-80' : 'text-[var(--am-text-muted)]'
 
     if (parsed.kind === 'unsupported') {
@@ -268,12 +268,12 @@ export function InboxView({
           <button
             type="button"
             onClick={() => onPlaySong?.(parsed.song!)}
-            className={`w-full min-w-[200px] p-2 rounded-xl border flex items-center gap-2.5 text-left transition cursor-pointer ${cardCls}`}
+            className={`w-full min-w-[200px] p-2 rounded-none flex items-center gap-2.5 text-left transition cursor-pointer ${cardCls}`}
           >
             <SmoothImage
               src={normalizeImgUrl(parsed.coverUrl, '80y80')}
               alt={parsed.title ?? ''}
-              wrapperClassName="w-10 h-10 rounded-lg shrink-0"
+              wrapperClassName="w-10 h-10 rounded-[4px] overflow-hidden shrink-0"
               className="w-full h-full object-cover"
             />
             <div className="min-w-0 flex-1">
@@ -290,12 +290,12 @@ export function InboxView({
           <button
             type="button"
             onClick={() => onOpenAlbum?.(parsed.album!.id)}
-            className={`w-full min-w-[200px] p-2 rounded-xl border flex items-center gap-2.5 text-left transition cursor-pointer ${cardCls}`}
+            className={`w-full min-w-[200px] p-2 rounded-none flex items-center gap-2.5 text-left transition cursor-pointer ${cardCls}`}
           >
             <SmoothImage
               src={normalizeImgUrl(parsed.coverUrl, '80y80')}
               alt={parsed.title ?? ''}
-              wrapperClassName="w-10 h-10 rounded-lg shrink-0"
+              wrapperClassName="w-10 h-10 rounded-[4px] overflow-hidden shrink-0"
               className="w-full h-full object-cover"
             />
             <div className="min-w-0 flex-1">
@@ -309,12 +309,12 @@ export function InboxView({
           <button
             type="button"
             onClick={() => onOpenPlaylist?.(parsed.playlist!.id)}
-            className={`w-full min-w-[200px] p-2 rounded-xl border flex items-center gap-2.5 text-left transition cursor-pointer ${cardCls}`}
+            className={`w-full min-w-[200px] p-2 rounded-none flex items-center gap-2.5 text-left transition cursor-pointer ${cardCls}`}
           >
             <SmoothImage
               src={normalizeImgUrl(parsed.coverUrl, '80y80')}
               alt={parsed.title ?? ''}
-              wrapperClassName="w-10 h-10 rounded-lg shrink-0"
+              wrapperClassName="w-10 h-10 rounded-[4px] overflow-hidden shrink-0"
               className="w-full h-full object-cover"
             />
             <div className="min-w-0 flex-1">
@@ -328,13 +328,13 @@ export function InboxView({
           <button
             type="button"
             onClick={() => onOpenMv?.(parsed.mvId!)}
-            className={`w-full min-w-[200px] p-2 rounded-xl border flex items-center gap-2.5 text-left transition cursor-pointer ${cardCls}`}
+            className={`w-full min-w-[200px] p-2 rounded-none flex items-center gap-2.5 text-left transition cursor-pointer ${cardCls}`}
           >
             {parsed.coverUrl && (
               <SmoothImage
                 src={normalizeImgUrl(parsed.coverUrl, '120y80')}
                 alt={parsed.title ?? ''}
-                wrapperClassName="w-14 h-9 rounded-lg shrink-0"
+                wrapperClassName="w-14 h-9 rounded-[4px] overflow-hidden shrink-0"
                 className="w-full h-full object-cover"
               />
             )}
@@ -349,13 +349,13 @@ export function InboxView({
           <button
             type="button"
             onClick={() => openExternalUrl(parsed.imageUrl!)}
-            className="block rounded-lg overflow-hidden cursor-pointer"
+            className="block rounded-[4px] overflow-hidden cursor-pointer"
             title="点击查看大图"
           >
             <SmoothImage
               src={normalizeImgUrl(parsed.coverUrl ?? parsed.imageUrl, '360y360')}
               alt="图片消息"
-              wrapperClassName="max-w-[220px] max-h-[220px] rounded-lg overflow-hidden"
+              wrapperClassName="max-w-[220px] max-h-[220px] overflow-hidden"
               className="w-full h-full object-cover"
             />
           </button>
@@ -368,7 +368,7 @@ export function InboxView({
             onClick={() => {
               if (parsed.webUrl) openExternalUrl(parsed.webUrl)
             }}
-            className={`w-full min-w-[200px] p-2 rounded-xl border flex items-center gap-2.5 text-left transition ${cardCls} ${
+            className={`w-full min-w-[200px] p-2 rounded-none flex items-center gap-2.5 text-left transition ${cardCls} ${
               parsed.webUrl ? 'cursor-pointer' : 'cursor-default'
             }`}
           >
@@ -376,7 +376,7 @@ export function InboxView({
               <SmoothImage
                 src={normalizeImgUrl(parsed.coverUrl, '80y80')}
                 alt={parsed.title ?? ''}
-                wrapperClassName="w-10 h-10 rounded-lg shrink-0"
+                wrapperClassName="w-10 h-10 rounded-[4px] overflow-hidden shrink-0"
                 className="w-full h-full object-cover"
               />
             )}
@@ -396,22 +396,22 @@ export function InboxView({
   return (
     <div className="w-full h-full min-h-0 flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-4 shrink-0">
-        <div className="flex items-center gap-3 flex-wrap">
+        <div className="flex items-baseline gap-3 flex-wrap">
           <h1 className="text-[28px] font-bold tracking-tight text-[var(--am-text-primary)]">
             消息中心
           </h1>
           {totalUnread > 0 && (
-            <span className="px-2 py-0.5 rounded-full bg-[rgba(var(--am-accent-rgb),0.14)] text-[11px] font-semibold text-[var(--am-accent)] tabular-nums">
+            <span className="text-xs font-semibold text-[var(--am-accent)] tabular-nums">
               未读 {totalUnread}
             </span>
           )}
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5 flex-wrap">
           <button
             type="button"
             disabled={totalUnread === 0}
             onClick={handleMarkAllRead}
-            className="h-8 px-3 rounded-lg border border-[var(--am-border)] bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] disabled:opacity-40 inline-flex items-center gap-1.5 cursor-pointer disabled:cursor-default transition"
+            className="h-8 px-3 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] disabled:opacity-40 inline-flex items-center gap-1.5 cursor-pointer disabled:cursor-default transition"
           >
             <CheckCheck className="w-3.5 h-3.5" />
             <span>全部已读</span>
@@ -420,7 +420,7 @@ export function InboxView({
             type="button"
             disabled={refreshing}
             onClick={() => void refreshInbox()}
-            className="h-8 px-2.5 rounded-lg border border-[var(--am-border)] bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer transition"
+            className="h-8 px-2.5 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer transition"
             title="刷新消息"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
@@ -451,13 +451,13 @@ export function InboxView({
         <div className="py-16 text-center text-xs text-[var(--am-text-muted)]">加载消息中...</div>
       ) : tab === 'private' ? (
         conversations.length === 0 ? (
-          <div className="py-16 text-center text-xs text-[var(--am-text-faint)] rounded-2xl border border-dashed border-[var(--am-border)] flex flex-col items-center gap-2">
+          <div className="py-16 text-center text-xs text-[var(--am-text-faint)] am-plate bg-[var(--am-bg-card)] flex flex-col items-center gap-2">
             <Mail className="w-7 h-7 opacity-50" />
             <span>暂无私信会话</span>
           </div>
         ) : (
-          <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[268px_minmax(0,1fr)] gap-4">
-            <div className="min-h-0 rounded-2xl bg-[var(--am-bg-card)] border border-[var(--am-border)] overflow-y-auto no-scrollbar p-2 space-y-1">
+          <div className="flex-1 min-h-0 am-plate bg-[var(--am-bg-card)] grid grid-cols-1 md:grid-cols-[268px_minmax(0,1fr)] md:divide-x divide-[var(--am-border-subtle)] overflow-hidden">
+            <div className="min-h-0 overflow-y-auto no-scrollbar divide-y divide-[var(--am-border-subtle)]/50">
               {conversations.map((conv) => {
                 const peer =
                   conv.fromUser.userId === user.userId ? conv.toUser : conv.fromUser
@@ -469,16 +469,16 @@ export function InboxView({
                     key={`${peer.userId}-${conv.lastMsgTime}`}
                     type="button"
                     onClick={() => handleSelectConversation(conv)}
-                    className={`w-full p-2.5 rounded-xl flex items-center gap-2.5 text-left transition cursor-pointer ${
+                    className={`w-full px-3.5 py-2.5 rounded-none border-l-2 flex items-center gap-2.5 text-left transition cursor-pointer ${
                       selected
-                        ? 'bg-[rgba(var(--am-accent-rgb),0.14)]'
-                        : 'hover:bg-[var(--am-bg-surface-hover)]'
+                        ? 'border-l-[var(--am-accent)] bg-[rgba(var(--am-accent-rgb),0.10)]'
+                        : 'border-l-transparent hover:bg-[var(--am-bg-surface-hover)]'
                     }`}
                   >
                     <SmoothImage
                       src={normalizeImgUrl(peer.avatarUrl, '80y80')}
                       alt={peer.nickname}
-                      wrapperClassName="w-9 h-9 rounded-full ring-1 ring-[var(--am-border)] shrink-0"
+                      wrapperClassName="w-9 h-9 rounded-full shrink-0"
                       className="w-full h-full object-cover"
                     />
                     <div className="min-w-0 flex-1">
@@ -501,7 +501,7 @@ export function InboxView({
               })}
             </div>
 
-            <div className="min-h-0 rounded-2xl bg-[var(--am-bg-card)] border border-[var(--am-border)] flex flex-col overflow-hidden">
+            <div className="min-h-0 flex flex-col overflow-hidden">
               {activePeer && (
                 <div className="px-4 py-3 border-b border-[var(--am-border-subtle)] flex items-center justify-between shrink-0 gap-2">
                   <button
@@ -515,7 +515,7 @@ export function InboxView({
                     <button
                       type="button"
                       onClick={() => markConvRead(activePeer.userId, activeConv.lastMsgTime)}
-                      className="h-7 px-2.5 rounded-md border border-[var(--am-border)] bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[11px] text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] inline-flex items-center gap-1 cursor-pointer shrink-0"
+                      className="h-7 px-2.5 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[11px] text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] inline-flex items-center gap-1 cursor-pointer shrink-0"
                     >
                       <CheckCheck className="w-3 h-3" />
                       <span>标为已读</span>
@@ -540,10 +540,10 @@ export function InboxView({
                         className={`flex flex-col ${isSelf ? 'items-end' : 'items-start'}`}
                       >
                         <div
-                          className={`max-w-[78%] px-3 py-2 rounded-2xl text-xs leading-relaxed break-words ${
+                          className={`max-w-[78%] px-3 py-2 rounded-none text-xs leading-relaxed break-words ${
                             isSelf
                               ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)]'
-                              : 'bg-[var(--am-bg-surface)] text-[var(--am-text-primary)] border border-[var(--am-border-subtle)]'
+                              : 'bg-[var(--am-bg-surface)] text-[var(--am-text-primary)] border-l-2 border-[var(--am-border)]'
                           }`}
                         >
                           {renderMessageBubbleContent(m.msg, isSelf)}
@@ -569,12 +569,12 @@ export function InboxView({
                       setDrafts((prev) => ({ ...prev, [activePeer.userId]: value }))
                     }}
                     placeholder={`发送私信给 ${activePeer.nickname}...`}
-                    className="flex-1 h-8 bg-[var(--am-bg-main)] border border-[var(--am-border)] rounded-lg px-3 text-xs text-[var(--am-text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--am-accent)]"
+                    className="flex-1 h-8 bg-[var(--am-bg-surface)] border-0 border-b border-[var(--am-border)] focus:border-[var(--am-accent)] rounded-none px-3 text-xs text-[var(--am-text-primary)] focus:outline-none"
                   />
                   <button
                     type="submit"
                     disabled={sending || !draft.trim()}
-                    className="h-8 px-3.5 rounded-lg bg-[var(--am-accent)] text-[var(--am-accent-fg)] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    className="h-8 px-3.5 rounded-none bg-[var(--am-accent)] text-[var(--am-accent-fg)] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
                   >
                     <Send className="w-3.5 h-3.5" /> 发送
                   </button>
@@ -585,18 +585,19 @@ export function InboxView({
         )
       ) : tab === 'comments' ? (
         comments.length === 0 ? (
-          <div className="py-16 text-center text-xs text-[var(--am-text-faint)] rounded-2xl border border-dashed border-[var(--am-border)] flex flex-col items-center gap-2">
+          <div className="py-16 text-center text-xs text-[var(--am-text-faint)] am-plate bg-[var(--am-bg-card)] flex flex-col items-center gap-2">
             <MessageSquare className="w-7 h-7 opacity-50" />
             <span>暂无收到的评论</span>
           </div>
         ) : (
-          <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar pb-2 space-y-2.5">
+          <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar pb-2">
+            <div className="am-plate bg-[var(--am-bg-card)] divide-y divide-[var(--am-border-subtle)]">
             {comments.map((c) => {
               const isUnread = c.time > readState.commentsLastRead
               return (
                 <div
                   key={c.commentId}
-                  className="p-4 rounded-xl bg-[var(--am-bg-card)] border border-[var(--am-border)] flex gap-3"
+                  className="p-4 flex gap-3"
                 >
                   <button
                     type="button"
@@ -606,7 +607,7 @@ export function InboxView({
                     <SmoothImage
                       src={normalizeImgUrl(c.user.avatarUrl, '80y80')}
                       alt={c.user.nickname}
-                      wrapperClassName="w-9 h-9 rounded-full ring-1 ring-[var(--am-border)]"
+                      wrapperClassName="w-9 h-9 rounded-full"
                       className="w-full h-full object-cover"
                     />
                   </button>
@@ -632,7 +633,7 @@ export function InboxView({
                       {c.content}
                     </p>
                     {c.beRepliedContent && (
-                      <div className="px-2.5 py-1.5 rounded-lg bg-[var(--am-bg-surface)] text-[11px] text-[var(--am-text-muted)]">
+                      <div className="px-2.5 py-1.5 rounded-none border-l-2 border-[var(--am-accent)] bg-[var(--am-bg-surface)] text-[11px] text-[var(--am-text-muted)]">
                         回复我的评论：{c.beRepliedContent}
                       </div>
                     )}
@@ -645,22 +646,24 @@ export function InboxView({
                 </div>
               )
             })}
+            </div>
           </div>
         )
       ) : atList.length === 0 ? (
-        <div className="py-16 text-center text-xs text-[var(--am-text-faint)] rounded-2xl border border-dashed border-[var(--am-border)] flex flex-col items-center gap-2">
+        <div className="py-16 text-center text-xs text-[var(--am-text-faint)] am-plate bg-[var(--am-bg-card)] flex flex-col items-center gap-2">
           <AtSign className="w-7 h-7 opacity-50" />
           <span>暂无 @我的消息</span>
         </div>
       ) : (
-        <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar pb-2 space-y-2.5">
+        <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar pb-2">
+          <div className="am-plate bg-[var(--am-bg-card)] divide-y divide-[var(--am-border-subtle)]">
           {atList.map((ev) => {
             const parsed = parsePrivateMessage(ev.json)
             const isUnread = ev.eventTime > readState.atLastRead
             return (
               <div
                 key={ev.id}
-                className="p-4 rounded-xl bg-[var(--am-bg-card)] border border-[var(--am-border)] flex gap-3"
+                className="p-4 flex gap-3"
               >
                 <button
                   type="button"
@@ -670,7 +673,7 @@ export function InboxView({
                   <SmoothImage
                     src={normalizeImgUrl(ev.user.avatarUrl, '80y80')}
                     alt={ev.user.nickname}
-                    wrapperClassName="w-9 h-9 rounded-full ring-1 ring-[var(--am-border)]"
+                    wrapperClassName="w-9 h-9 rounded-full"
                     className="w-full h-full object-cover"
                   />
                 </button>
@@ -699,6 +702,7 @@ export function InboxView({
               </div>
             )
           })}
+          </div>
         </div>
       )}
     </div>

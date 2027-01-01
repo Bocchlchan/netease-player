@@ -86,14 +86,14 @@ export function SegmentedTabs<T extends string | number>({
       ref={containerRef}
       role="tablist"
       aria-label={ariaLabel}
-      className={`relative inline-flex items-center rounded-[9px] p-[3px] bg-[var(--am-seg-track)] select-none${
+      className={`relative inline-flex items-center rounded-none p-[2px] bg-[var(--am-seg-track)] select-none${
         className ? ` ${className}` : ''
       }`}
     >
       {thumb.visible && (
         <span
           aria-hidden="true"
-          className={`absolute top-[3px] bottom-[3px] left-0 rounded-[6.5px] pointer-events-none bg-[var(--am-seg-thumb)]${
+          className={`absolute top-[2px] bottom-[2px] left-0 rounded-none pointer-events-none bg-[var(--am-seg-thumb)]${
             animated
               ? ' transition-[transform,width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none'
               : ''
@@ -101,7 +101,7 @@ export function SegmentedTabs<T extends string | number>({
           style={{
             width: `${thumb.width}px`,
             transform: `translateX(${thumb.left}px)`,
-            boxShadow: 'var(--am-seg-thumb-shadow), 0 0 0 0.5px var(--am-seg-thumb-ring)',
+            boxShadow: 'var(--am-seg-thumb-shadow)',
           }}
         />
       )}
@@ -121,7 +121,7 @@ export function SegmentedTabs<T extends string | number>({
             role="tab"
             aria-selected={active}
             onClick={() => onChange(item.value)}
-            className={`relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-[6.5px] cursor-pointer transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(var(--am-accent-rgb),0.55)] ${sizeClasses} ${
+            className={`relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-none cursor-pointer transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(var(--am-accent-rgb),0.55)] ${sizeClasses} ${
               active
                 ? 'text-[var(--am-text-primary)] font-semibold'
                 : 'text-[var(--am-text-muted)] font-medium hover:text-[var(--am-text-primary)]'

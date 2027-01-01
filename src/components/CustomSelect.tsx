@@ -126,7 +126,7 @@ export function CustomSelect<T extends string = string>({
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={toggleOpen}
-        className={`h-8 max-w-full px-3 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-medium text-[var(--am-text-primary)] inline-flex items-center justify-between gap-2 cursor-pointer transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(var(--am-accent-rgb),0.55)] disabled:opacity-50 disabled:cursor-default ${className}`}
+        className={`h-8 max-w-full px-3 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border-b border-[var(--am-border)] text-xs font-medium text-[var(--am-text-primary)] inline-flex items-center justify-between gap-2 cursor-pointer transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(var(--am-accent-rgb),0.55)] disabled:opacity-50 disabled:cursor-default ${className}`}
       >
         <span className="truncate">{activeOption?.label ?? ''}</span>
         <ChevronDown
@@ -148,7 +148,7 @@ export function CustomSelect<T extends string = string>({
               width: placement.width,
               maxHeight: placement.maxHeight,
             }}
-            className={`fixed z-[90] flex flex-col overflow-hidden rounded-xl bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] ${
+            className={`fixed z-[90] flex flex-col overflow-hidden am-shell-sm bg-[var(--am-bg-popover)] ${
               placement.openUp
                 ? align === 'right'
                   ? 'origin-bottom-right'
@@ -161,8 +161,8 @@ export function CustomSelect<T extends string = string>({
             <div
               role="listbox"
               aria-label={ariaLabel}
-              className={`min-h-0 flex-1 overflow-y-auto my-1.5 mr-1 pl-1.5 pr-1 ${
-                placement.scrollable ? 'pt-3 pb-5 am-fade-y-tight' : ''
+              className={`min-h-0 flex-1 overflow-y-auto py-1.5 ${
+                placement.scrollable ? 'am-fade-y-tight' : ''
               }`}
             >
               {options.map((opt) => {
@@ -178,16 +178,16 @@ export function CustomSelect<T extends string = string>({
                       onChange(opt.value)
                       setOpen(false)
                     }}
-                    className={`w-full px-2.5 py-1.5 rounded-lg flex items-center justify-between gap-2 text-xs text-left cursor-pointer transition ${
+                    className={`w-full px-3.5 py-1.5 rounded-none flex items-center justify-between gap-2 text-xs text-left cursor-pointer transition ${
                       selected
-                        ? 'bg-[var(--am-seg-track)] text-[var(--am-text-primary)] font-semibold'
-                        : 'text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
+                        ? 'bg-[var(--am-seg-track)] border-l-2 border-[var(--am-accent)] text-[var(--am-text-primary)] font-semibold'
+                        : 'border-l-2 border-transparent text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
                     }`}
                   >
-                    <span className="truncate flex items-center gap-1.5">
+                    <span className="truncate flex items-center gap-2">
                       <span>{opt.label}</span>
                       {opt.badge && (
-                        <span className="px-1 py-[1px] rounded text-[9px] font-semibold bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)] text-[var(--am-text-muted)] shrink-0">
+                        <span className="text-[10px] font-semibold tracking-wide text-[var(--am-text-faint)] shrink-0">
                           {opt.badge}
                         </span>
                       )}

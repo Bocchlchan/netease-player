@@ -34,7 +34,7 @@ function MediaCard({
       className={`group cursor-pointer am-card ${animationDelayMs !== undefined ? 'am-grid-item-enter' : ''}`}
       style={animationDelayMs !== undefined ? { animationDelay: `${animationDelayMs}ms` } : undefined}
     >
-      <div className="relative aspect-square rounded-xl overflow-hidden bg-[var(--am-bg-surface)] mb-2.5 ring-1 ring-[var(--am-border)] shadow-[var(--am-shadow-card)] transition-transform duration-200 ease-out group-hover:-translate-y-0.5">
+      <div className="relative aspect-square rounded-[5px] overflow-hidden bg-[var(--am-bg-surface)] mb-2.5 shadow-[var(--am-shadow-card)] transition-transform duration-200 ease-out group-hover:-translate-y-0.5">
         <SmoothImage
           src={coverUrl}
           alt={title}
@@ -150,7 +150,7 @@ export function ArtistGrid({
           onClick={() => onSelect(ar.id)}
           className="group cursor-pointer text-center am-card"
         >
-          <div className="aspect-square rounded-full overflow-hidden bg-[var(--am-bg-surface)] mb-2.5 ring-1 ring-[var(--am-border)] shadow-[var(--am-shadow-card)] mx-auto">
+          <div className="aspect-square rounded-full overflow-hidden bg-[var(--am-bg-surface)] mb-2.5 shadow-[var(--am-shadow-card)] mx-auto">
             <SmoothImage
               src={normalizeImgUrl(ar.img1v1Url ?? ar.picUrl, avatarSize)}
               alt={ar.name}
@@ -176,7 +176,7 @@ export function MvGrid({
 }) {
   if (items.length === 0) {
     return (
-      <p className="text-sm text-[var(--am-text-faint)] py-14 text-center rounded-xl border border-dashed border-[var(--am-border)]">
+      <p className="text-sm text-[var(--am-text-faint)] py-14 text-center am-plate bg-[var(--am-bg-card)]">
         暂无 MV 内容
       </p>
     )
@@ -192,7 +192,7 @@ export function MvGrid({
             onClick={() => onSelect(mv.id)}
             className="group cursor-pointer text-left"
           >
-            <div className="relative aspect-video rounded-xl overflow-hidden bg-[var(--am-bg-surface)] ring-1 ring-[var(--am-border)] mb-2">
+            <div className="relative aspect-video rounded-[5px] overflow-hidden bg-[var(--am-bg-surface)] shadow-[var(--am-shadow-card)] mb-2">
               {cover && (
                 <SmoothImage
                   src={cover}
@@ -208,7 +208,7 @@ export function MvGrid({
                 </span>
               </div>
               {mv.playCount !== undefined && (
-                <span className="absolute top-2 right-2 px-1.5 py-0.5 rounded bg-black/55 text-[10px] text-white tabular-nums">
+                <span className="absolute top-2 right-2 px-1.5 py-0.5 rounded-none bg-black/65 text-[10px] text-white tabular-nums">
                   {mv.playCount >= 10000 ? `${(mv.playCount / 10000).toFixed(1)}万` : mv.playCount}
                 </span>
               )}

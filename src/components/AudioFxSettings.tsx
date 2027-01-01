@@ -100,7 +100,7 @@ export function AudioFxSettings() {
         <div className="px-1 text-[11px] font-semibold tracking-wider text-[var(--am-text-muted)]">
           音效
         </div>
-        <div className="rounded-xl bg-[var(--am-bg-card)] border border-[var(--am-border-subtle)] divide-y divide-[var(--am-border-subtle)] overflow-hidden">
+        <div className="am-plate bg-[var(--am-bg-card)] divide-y divide-[var(--am-border-subtle)] overflow-hidden">
           <div className="px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-[13px] font-medium text-[var(--am-text-primary)]">
@@ -112,7 +112,7 @@ export function AudioFxSettings() {
                 </p>
               )}
             </div>
-            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="音效模式">
+            <div className="inline-flex flex-wrap items-center divide-x divide-[var(--am-border-subtle)] bg-[var(--am-bg-surface)]" role="group" aria-label="音效模式">
               {AUDIO_FX_OPTIONS.map((opt) => {
                 const active = fxMode === opt.id
                 const blocked = inRoom && opt.id !== 'off'
@@ -127,12 +127,12 @@ export function AudioFxSettings() {
                       }
                       showToastMessage(`已切换音效：${opt.label}`)
                     }}
-                    className={`h-7 px-3 rounded-full text-xs font-medium border cursor-pointer transition-colors ${
+                    className={`h-7 px-3 rounded-none text-xs font-medium cursor-pointer transition-colors ${
                       active
-                        ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)] border-transparent'
+                        ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)]'
                         : blocked
-                          ? 'bg-[var(--am-bg-surface)] text-[var(--am-text-faint)] border-[var(--am-border-subtle)] opacity-55'
-                          : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] border-[var(--am-border-subtle)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
+                          ? 'text-[var(--am-text-faint)] opacity-55'
+                          : 'text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
                     }`}
                   >
                     {opt.label}
@@ -168,12 +168,12 @@ export function AudioFxSettings() {
                     解析官方 NCAE 参数并同步至均衡器
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     disabled={applyingId !== null}
                     onClick={() => void handleApplyMaster()}
-                    className="h-7 px-3 rounded-md bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-medium text-[var(--am-text-primary)] cursor-pointer disabled:opacity-50"
+                    className="h-7 px-3 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-primary)] cursor-pointer disabled:opacity-50"
                   >
                     {applyingId === -1 ? '分析中…' : 'AI 调音大师'}
                   </button>
@@ -181,21 +181,21 @@ export function AudioFxSettings() {
                     type="button"
                     disabled={loadingPresets}
                     onClick={() => void handleLoadPresets()}
-                    className="h-7 px-3 rounded-md bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-medium text-[var(--am-text-secondary)] cursor-pointer disabled:opacity-50"
+                    className="h-7 px-3 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-secondary)] cursor-pointer disabled:opacity-50"
                   >
                     {loadingPresets ? '加载中…' : presets.length > 0 ? '刷新列表' : '加载预设'}
                   </button>
                 </div>
               </div>
               {presets.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap gap-1">
                   {presets.map((item) => (
                     <button
                       key={item.id}
                       type="button"
                       disabled={applyingId !== null || !item.link}
                       onClick={() => void applyEffect(item)}
-                      className="h-7 px-3 rounded-full text-xs border border-[var(--am-border-subtle)] bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] cursor-pointer disabled:opacity-50"
+                      className="h-7 px-3 rounded-none text-xs bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] cursor-pointer disabled:opacity-50"
                     >
                       {applyingId === item.id ? '应用中…' : item.name}
                     </button>

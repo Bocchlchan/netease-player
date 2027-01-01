@@ -164,7 +164,7 @@ export function PlaylistSpiralStack({
           onSelectPlaylist(active.id)
         }
       }}
-      className={`group outline-none focus-visible:ring-1 focus-visible:ring-[var(--am-accent)] rounded-xl ${
+      className={`group outline-none focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--am-accent)] rounded-none ${
         animationDelayMs !== undefined ? 'am-grid-item-enter' : ''
       }`}
       style={animationDelayMs !== undefined ? { animationDelay: `${animationDelayMs}ms` } : undefined}
@@ -198,9 +198,7 @@ export function PlaylistSpiralStack({
                 transition: `width 460ms ${EASE}, height 460ms ${EASE}, transform 540ms ${EASE}, filter 480ms ${EASE}, opacity 400ms ${EASE}, box-shadow 420ms ${EASE}`,
                 ...getSpiralCardStyle(depth, hovered, tilt.x, tilt.y),
               }}
-              className={`absolute rounded-xl overflow-hidden bg-[var(--am-bg-surface)] ring-1 ${
-                isFront ? 'ring-[var(--am-border)]' : 'ring-white/25'
-              } cursor-pointer focus:outline-none`}
+              className="absolute rounded-[5px] overflow-hidden bg-[var(--am-bg-surface)] cursor-pointer focus:outline-none"
             >
               <SmoothImage
                 src={cover}
@@ -228,7 +226,7 @@ export function PlaylistSpiralStack({
                 e.stopPropagation()
                 stepBy(-1)
               }}
-              className="w-6 h-6 rounded-full bg-[var(--am-bg-popover)]/90 border border-[var(--am-border)] text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] flex items-center justify-center backdrop-blur-sm cursor-pointer shadow-sm"
+              className="w-6 h-6 rounded-full bg-[var(--am-bg-popover)]/90 text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] flex items-center justify-center backdrop-blur-sm cursor-pointer shadow-[0_0_0_0.5px_var(--am-shell-rim),var(--am-shadow-card)]"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
             </button>
@@ -240,7 +238,7 @@ export function PlaylistSpiralStack({
                 e.stopPropagation()
                 stepBy(1)
               }}
-              className="w-6 h-6 rounded-full bg-[var(--am-bg-popover)]/90 border border-[var(--am-border)] text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] flex items-center justify-center backdrop-blur-sm cursor-pointer shadow-sm"
+              className="w-6 h-6 rounded-full bg-[var(--am-bg-popover)]/90 text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] flex items-center justify-center backdrop-blur-sm cursor-pointer shadow-[0_0_0_0.5px_var(--am-shell-rim),var(--am-shadow-card)]"
             >
               <ChevronRight className="w-3.5 h-3.5" />
             </button>

@@ -31,7 +31,7 @@ export function DiscoveryHome({
           {isLoggedIn && (
             <button
               onClick={onNavigateDaily}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[rgba(var(--am-accent-rgb),0.14)] hover:bg-[rgba(var(--am-accent-rgb),0.22)] text-xs font-semibold text-[var(--am-accent)] am-press cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-none bg-[rgba(var(--am-accent-rgb),0.14)] hover:bg-[rgba(var(--am-accent-rgb),0.22)] text-xs font-semibold text-[var(--am-accent)] am-press cursor-pointer"
             >
               <CalendarHeart className="w-3.5 h-3.5" />
               每日推荐
@@ -40,7 +40,7 @@ export function DiscoveryHome({
           <button
             onClick={onRefreshDiscover}
             disabled={refreshingDiscover}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] disabled:opacity-50 text-xs font-medium text-[var(--am-text-secondary)] am-press cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] disabled:opacity-50 text-xs font-medium text-[var(--am-text-secondary)] am-press cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${refreshingDiscover ? 'animate-spin' : ''}`} />
             {refreshingDiscover ? '刷新中...' : '换一批'}
@@ -58,7 +58,7 @@ export function DiscoveryHome({
               <div
                 key={pl.id}
                 onClick={() => onOpenPlaylist(pl.id)}
-                className="relative rounded-2xl overflow-hidden bg-[var(--am-hero-bg)] border border-[var(--am-border)] p-4 sm:p-5 flex items-center gap-5 cursor-pointer group hover:border-[var(--am-accent)]/40 transition"
+                className="relative am-plate overflow-hidden bg-[var(--am-hero-bg)] border-l-2 border-l-transparent hover:border-l-[var(--am-accent)] p-4 sm:p-5 flex items-center gap-5 cursor-pointer group transition"
               >
                 {heroBackdrop && (
                   <div
@@ -77,7 +77,7 @@ export function DiscoveryHome({
                   src={heroCover}
                   alt={pl.name}
                   priority="high"
-                  wrapperClassName="relative z-10 size-[clamp(88px,18cqw,128px)] rounded-xl shadow-[var(--am-shadow-card)] ring-1 ring-[var(--am-border)] shrink-0"
+                  wrapperClassName="relative z-10 size-[clamp(88px,18cqw,128px)] rounded-[5px] shadow-[var(--am-shadow-card)] shrink-0"
                   className="w-full h-full object-cover"
                 />
                 <div className="relative z-10 min-w-0 flex-1 flex flex-col justify-between self-stretch py-0.5">

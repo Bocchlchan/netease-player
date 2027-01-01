@@ -216,187 +216,192 @@ export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
       }`}
     >
       <div
-        className={`w-full max-w-sm rounded-2xl bg-[var(--am-bg-modal)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] p-6 relative text-center ${
+        className={`w-full max-w-sm am-shell overflow-hidden bg-[var(--am-bg-modal)] relative text-center ${
           closing ? 'am-modal-card-exit' : 'am-modal-card'
         }`}
       >
-        <button
-          aria-label="关闭登录"
-          onClick={handleClose}
-          className="absolute top-4 right-4 p-1.5 rounded-full hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] am-press cursor-pointer"
-        >
-          <X className="w-4 h-4" />
-        </button>
-
-        <h2 className="text-lg font-bold text-[var(--am-text-primary)]">登录网易云音乐</h2>
-        <p className="text-xs text-[var(--am-text-muted)] mt-1">
-          登录后可同步歌单、每日推荐并解锁更高音质
-        </p>
-
-        <div className="mt-4 flex justify-center">
-          <SegmentedTabs<'qr' | 'phone' | 'cookie'>
-            items={[
-              { value: 'qr', label: '扫码登录' },
-              { value: 'phone', label: '手机号登录' },
-              { value: 'cookie', label: 'Cookie' },
-            ]}
-            value={mode}
-            onChange={setMode}
-            size="sm"
-            ariaLabel="登录方式"
-          />
+        <div className="am-shell-header px-5 py-4 flex items-start justify-between gap-3 text-left">
+          <div>
+            <h2 className="text-base font-bold text-[var(--am-text-primary)]">登录网易云音乐</h2>
+            <p className="text-xs text-[var(--am-text-muted)] mt-0.5">
+              登录后可同步歌单、每日推荐并解锁更高音质
+            </p>
+          </div>
+          <button
+            aria-label="关闭登录"
+            onClick={handleClose}
+            className="w-7 h-7 rounded-none inline-flex items-center justify-center hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] am-press cursor-pointer shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
 
-        <SmoothHeight duration={260} className="-mx-1 -mb-1" innerClassName="px-1 pb-1">
-        {mode === 'qr' ? (
-          <>
-            <div className="mt-5 flex justify-center">
-              <div className="w-52 h-52 rounded-2xl bg-white border border-[var(--am-border)] p-2 flex items-center justify-center relative overflow-hidden">
-                {qrState.image ? (
-                  <img src={qrState.image} alt="登录二维码" className="w-full h-full object-contain" />
-                ) : !qrState.retry && (
-                  <Loader2 className="w-7 h-7 animate-spin text-zinc-700" />
-                )}
+        <div className="p-5">
+          <div className="flex justify-center">
+            <SegmentedTabs<'qr' | 'phone' | 'cookie'>
+              items={[
+                { value: 'qr', label: '扫码登录' },
+                { value: 'phone', label: '手机号登录' },
+                { value: 'cookie', label: 'Cookie' },
+              ]}
+              value={mode}
+              onChange={setMode}
+              size="sm"
+              ariaLabel="登录方式"
+            />
+          </div>
 
-                {qrState.retry && (
-                  <button
-                    type="button"
-                    onClick={refreshQr}
-                    className="absolute inset-0 bg-black/75 flex flex-col items-center justify-center gap-2 text-white text-xs font-medium cursor-pointer"
-                  >
-                    <RefreshCw className="w-5 h-5" />
-                    点击刷新二维码
-                  </button>
-                )}
+          <SmoothHeight duration={260} className="-mx-1 -mb-1" innerClassName="px-1 pb-1">
+          {mode === 'qr' ? (
+            <>
+              <div className="mt-5 flex justify-center">
+                <div className="w-52 h-52 rounded-none bg-white p-2 flex items-center justify-center relative overflow-hidden">
+                  {qrState.image ? (
+                    <img src={qrState.image} alt="登录二维码" className="w-full h-full object-contain" />
+                  ) : !qrState.retry && (
+                    <Loader2 className="w-7 h-7 animate-spin text-zinc-700" />
+                  )}
+
+                  {qrState.retry && (
+                    <button
+                      type="button"
+                      onClick={refreshQr}
+                      className="absolute inset-0 bg-black/75 flex flex-col items-center justify-center gap-2 text-white text-xs font-medium cursor-pointer"
+                    >
+                      <RefreshCw className="w-5 h-5" />
+                      点击刷新二维码
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
-            <p role="status" className="mt-4 text-xs text-[var(--am-text-secondary)]">{qrState.message}</p>
-          </>
-        ) : mode === 'cookie' ? (
-          <div className="mt-5 space-y-3.5 text-left">
-            {window.electronAPI?.importOfficialSession && (
+              <p role="status" className="mt-4 text-xs text-[var(--am-text-secondary)]">{qrState.message}</p>
+            </>
+          ) : mode === 'cookie' ? (
+            <div className="mt-5 space-y-3.5 text-left">
+              {window.electronAPI?.importOfficialSession && (
+                <button
+                  type="button"
+                  disabled={loggingIn || webLoginStatus === 'verifying'}
+                  onClick={() => void handleImportOfficial()}
+                  className="w-full h-9 rounded-none bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 am-press"
+                >
+                  {loggingIn ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Smartphone className="w-3.5 h-3.5" />}
+                  <span>一键导入本机官方客户端登录态</span>
+                </button>
+              )}
               <button
                 type="button"
-                disabled={loggingIn || webLoginStatus === 'verifying'}
-                onClick={() => void handleImportOfficial()}
-                className="w-full h-9 rounded-lg bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 am-press"
+                disabled={webLoginStatus === 'verifying'}
+                onClick={() => void handleOpenWebLogin()}
+                className="w-full h-9 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-primary)] inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 am-press"
               >
-                {loggingIn ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Smartphone className="w-3.5 h-3.5" />}
-                <span>一键导入本机官方客户端登录态</span>
+                {webLoginStatus === 'verifying' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Globe className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {webLoginStatus === 'verifying'
+                    ? '验证登录状态...'
+                    : webLoginStatus === 'waiting'
+                      ? '正在等待网页登录（点击切换至窗口）'
+                      : '打开官方网页登录'}
+                </span>
               </button>
-            )}
-            <button
-              type="button"
-              disabled={webLoginStatus === 'verifying'}
-              onClick={() => void handleOpenWebLogin()}
-              className="w-full h-9 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-medium text-[var(--am-text-primary)] inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 am-press"
-            >
-              {webLoginStatus === 'verifying' ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Globe className="w-3.5 h-3.5" />
-              )}
-              <span>
-                {webLoginStatus === 'verifying'
-                  ? '验证登录状态...'
-                  : webLoginStatus === 'waiting'
-                    ? '正在等待网页登录（点击切换至窗口）'
-                    : '打开官方网页登录'}
-              </span>
-            </button>
-            <div className="flex items-center gap-2 text-[11px] text-[var(--am-text-faint)]">
-              <span className="flex-1 h-px bg-[var(--am-border)]" />
-              <span>或手动粘贴</span>
-              <span className="flex-1 h-px bg-[var(--am-border)]" />
+              <div className="flex items-center gap-2 text-[11px] text-[var(--am-text-faint)]">
+                <span className="flex-1 h-px bg-[var(--am-border)]" />
+                <span>或手动粘贴</span>
+                <span className="flex-1 h-px bg-[var(--am-border)]" />
+              </div>
+              <form onSubmit={(e) => void handleCookieLogin(e)} className="space-y-3">
+                <div className="space-y-1.5">
+                  <label className="text-xs text-[var(--am-text-muted)]">
+                    粘贴导出的 Cookie 或 MUSIC_U
+                  </label>
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={cookieInput}
+                    onChange={(e) => setCookieInput(e.target.value)}
+                    placeholder="MUSIC_U=...; __csrf=..."
+                    className="w-full h-9 bg-[var(--am-bg-surface)] border-0 border-b border-[var(--am-border)] focus:border-[var(--am-accent)] rounded-none px-3 text-xs text-[var(--am-text-primary)] focus:outline-none"
+                  />
+                  <p className="text-[11px] text-[var(--am-text-faint)] leading-relaxed">
+                    仅保存在本地客户端会话中；官方客户端 Cookie 受系统加密保护，推荐使用上方官方网页登录自动获取。
+                  </p>
+                </div>
+                <button
+                  type="submit"
+                  disabled={loggingIn || webLoginStatus === 'verifying'}
+                  className="w-full h-9 mt-2 rounded-none bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] cursor-pointer disabled:opacity-60"
+                >
+                  {loggingIn ? '验证中...' : '登录'}
+                </button>
+              </form>
             </div>
-            <form onSubmit={(e) => void handleCookieLogin(e)} className="space-y-3">
-              <div className="space-y-1.5">
-                <label className="text-xs text-[var(--am-text-muted)]">
-                  粘贴导出的 Cookie 或 MUSIC_U
+          ) : (
+            <form onSubmit={(e) => void handlePhoneLogin(e)} className="mt-5 space-y-3 text-left">
+              <div className="space-y-1">
+                <label className="text-xs text-[var(--am-text-muted)] inline-flex items-center gap-1">
+                  <Smartphone className="w-3.5 h-3.5" /> 手机号
                 </label>
-                <input
-                  type="password"
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={cookieInput}
-                  onChange={(e) => setCookieInput(e.target.value)}
-                  placeholder="MUSIC_U=...; __csrf=..."
-                  className="w-full h-9 bg-[var(--am-bg-main)] border border-[var(--am-border)] rounded-lg px-3 text-xs text-[var(--am-text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--am-accent)]"
-                />
-                <p className="text-[11px] text-[var(--am-text-faint)] leading-relaxed">
-                  仅保存在本地客户端会话中；官方客户端 Cookie 受系统加密保护，推荐使用上方官方网页登录自动获取。
-                </p>
+                <div className="flex items-center gap-2">
+                  <div className="relative w-20 shrink-0">
+                    <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-[var(--am-text-muted)] select-none">
+                      +
+                    </span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      aria-label="国家或地区区号"
+                      maxLength={4}
+                      value={countryCode}
+                      onChange={(e) => setCountryCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                      placeholder="86"
+                      className="w-full h-9 bg-[var(--am-bg-surface)] border-0 border-b border-[var(--am-border)] focus:border-[var(--am-accent)] rounded-none pl-6 pr-2.5 text-xs text-[var(--am-text-primary)] tabular-nums focus:outline-none"
+                    />
+                  </div>
+                  <input
+                    type="tel"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="请输入手机号"
+                    className="flex-1 min-w-0 h-9 bg-[var(--am-bg-surface)] border-0 border-b border-[var(--am-border)] focus:border-[var(--am-accent)] rounded-none px-3 text-xs text-[var(--am-text-primary)] focus:outline-none"
+                  />
+                </div>
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs text-[var(--am-text-muted)]">短信验证码</label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={captcha}
+                    onChange={(e) => setCaptcha(e.target.value)}
+                    placeholder="请输入验证码"
+                    className="flex-1 h-9 bg-[var(--am-bg-surface)] border-0 border-b border-[var(--am-border)] focus:border-[var(--am-accent)] rounded-none px-3 text-xs text-[var(--am-text-primary)] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={sendingCode || countdown > 0}
+                    onClick={() => void handleSendCode()}
+                    className="h-9 px-3 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-primary)] cursor-pointer disabled:opacity-50 shrink-0 tabular-nums"
+                  >
+                    {countdown > 0 ? `${countdown}s` : sendingCode ? '发送中...' : '获取验证码'}
+                  </button>
+                </div>
               </div>
               <button
                 type="submit"
-                disabled={loggingIn || webLoginStatus === 'verifying'}
-                className="w-full h-9 mt-2 rounded-lg bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] cursor-pointer disabled:opacity-60"
+                disabled={loggingIn}
+                className="w-full h-9 mt-2 rounded-none bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] cursor-pointer disabled:opacity-60"
               >
-                {loggingIn ? '验证中...' : '登录'}
+                {loggingIn ? '登录中...' : '登录'}
               </button>
             </form>
-          </div>
-        ) : (
-          <form onSubmit={(e) => void handlePhoneLogin(e)} className="mt-5 space-y-3 text-left">
-            <div className="space-y-1">
-              <label className="text-xs text-[var(--am-text-muted)] inline-flex items-center gap-1">
-                <Smartphone className="w-3.5 h-3.5" /> 手机号
-              </label>
-              <div className="flex items-center gap-2">
-                <div className="relative w-20 shrink-0">
-                  <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-[var(--am-text-muted)] select-none">
-                    +
-                  </span>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    aria-label="国家或地区区号"
-                    maxLength={4}
-                    value={countryCode}
-                    onChange={(e) => setCountryCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                    placeholder="86"
-                    className="w-full h-9 bg-[var(--am-bg-main)] border border-[var(--am-border)] rounded-lg pl-6 pr-2.5 text-xs text-[var(--am-text-primary)] tabular-nums focus:outline-none focus:ring-1 focus:ring-[var(--am-accent)]"
-                  />
-                </div>
-                <input
-                  type="tel"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="请输入手机号"
-                  className="flex-1 min-w-0 h-9 bg-[var(--am-bg-main)] border border-[var(--am-border)] rounded-lg px-3 text-xs text-[var(--am-text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--am-accent)]"
-                />
-              </div>
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs text-[var(--am-text-muted)]">短信验证码</label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={captcha}
-                  onChange={(e) => setCaptcha(e.target.value)}
-                  placeholder="请输入验证码"
-                  className="flex-1 h-9 bg-[var(--am-bg-main)] border border-[var(--am-border)] rounded-lg px-3 text-xs text-[var(--am-text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--am-accent)]"
-                />
-                <button
-                  type="button"
-                  disabled={sendingCode || countdown > 0}
-                  onClick={() => void handleSendCode()}
-                  className="h-9 px-3 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-medium text-[var(--am-text-primary)] cursor-pointer disabled:opacity-50 shrink-0 tabular-nums"
-                >
-                  {countdown > 0 ? `${countdown}s` : sendingCode ? '发送中...' : '获取验证码'}
-                </button>
-              </div>
-            </div>
-            <button
-              type="submit"
-              disabled={loggingIn}
-              className="w-full h-9 mt-2 rounded-lg bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] cursor-pointer disabled:opacity-60"
-            >
-              {loggingIn ? '登录中...' : '登录'}
-            </button>
-          </form>
-        )}
-        </SmoothHeight>
+          )}
+          </SmoothHeight>
+        </div>
       </div>
     </div>
   )

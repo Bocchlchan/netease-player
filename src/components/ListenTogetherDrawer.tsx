@@ -271,23 +271,23 @@ export function ListenTogetherDrawer({
   }
 
   const renderInviteSection = () => (
-    <div className="space-y-3">
-      <div className="rounded-xl border border-[var(--am-border)] bg-[var(--am-bg-surface)] p-4 flex flex-col items-center gap-3">
+    <div className="divide-y divide-[var(--am-border-subtle)] border-t border-[var(--am-border-subtle)]">
+      <div className="bg-[var(--am-bg-surface)] p-4 flex flex-col items-center gap-3">
         <div className="text-[12px] font-medium text-[var(--am-text-primary)]">
           手机网易云音乐扫码加入
         </div>
         {qrImg ? (
-          <div className="bg-white p-2 rounded-xl border border-[var(--am-border-subtle)]">
+          <div className="bg-white p-2 rounded-none">
             <img src={qrImg} alt="一起听邀请二维码" className="w-36 h-36 block" />
           </div>
         ) : (
-          <div className="w-40 h-40 rounded-xl bg-[var(--am-bg-main)] flex items-center justify-center text-[var(--am-text-faint)]">
+          <div className="w-40 h-40 rounded-none bg-[var(--am-bg-main)] flex items-center justify-center text-[var(--am-text-faint)]">
             <Loader2 className="w-5 h-5 animate-spin" />
           </div>
         )}
         <button
           onClick={() => void handleCopyShareUrl()}
-          className="w-full h-8 px-3 rounded-lg text-[12px] font-medium border border-[var(--am-border)] bg-[var(--am-bg-main)] hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-primary)] am-press cursor-pointer transition inline-flex items-center justify-center gap-1.5"
+          className="w-full h-8 px-3 rounded-none text-[12px] font-medium bg-[var(--am-bg-main)] hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-primary)] am-press cursor-pointer transition inline-flex items-center justify-center gap-1.5"
         >
           {copied ? (
             <>
@@ -303,8 +303,8 @@ export function ListenTogetherDrawer({
         </button>
       </div>
 
-      <div className="rounded-xl border border-[var(--am-border)] bg-[var(--am-bg-surface)] p-3.5 space-y-2.5">
-        <div className="flex items-center justify-between">
+      <div className="bg-[var(--am-bg-surface)] py-3 space-y-2">
+        <div className="px-4 flex items-center justify-between">
           <span className="text-[11.5px] font-medium text-[var(--am-text-muted)]">
             邀请关注的好友
           </span>
@@ -321,14 +321,14 @@ export function ListenTogetherDrawer({
             暂无关注的好友
           </p>
         ) : (
-          <div className="max-h-48 overflow-y-auto space-y-1 pr-0.5 pt-3 pb-6 am-fade-y-tight">
+          <div className="max-h-48 overflow-y-auto divide-y divide-[var(--am-border-subtle)]/50 pb-4 am-fade-y-tight">
             {displayFollows.map((friend) => {
               const isSending = sendingUid === friend.userId
               const isSent = sentUids.has(friend.userId)
               return (
                 <div
                   key={friend.userId}
-                  className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg hover:bg-[var(--am-bg-surface-hover)] transition"
+                  className="flex items-center justify-between gap-2 px-4 py-2 rounded-none hover:bg-[var(--am-bg-surface-hover)] transition"
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     {friend.avatarUrl ? (
@@ -351,9 +351,9 @@ export function ListenTogetherDrawer({
                   <button
                     onClick={() => void handleSendInviteToFriend(friend)}
                     disabled={isSending || sendingUid !== null}
-                    className={`h-6 px-2.5 rounded-md text-[11px] font-medium shrink-0 inline-flex items-center gap-1 am-press cursor-pointer transition disabled:opacity-50 ${
+                    className={`h-6 px-2.5 rounded-none text-[11px] font-medium shrink-0 inline-flex items-center gap-1 am-press cursor-pointer transition disabled:opacity-50 ${
                       isSent
-                        ? 'bg-[var(--am-bg-main)] text-[var(--am-text-muted)] border border-[var(--am-border)]'
+                        ? 'bg-[var(--am-bg-main)] text-[var(--am-text-muted)]'
                         : 'bg-[var(--am-accent)] text-[var(--am-accent-fg)] hover:opacity-90'
                     }`}
                   >
@@ -394,7 +394,7 @@ export function ListenTogetherDrawer({
               一起听
             </h2>
             {inRoom && (
-              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)] border border-[rgba(var(--am-accent-rgb),0.25)] shrink-0">
+              <span className="text-[10.5px] font-semibold text-[var(--am-accent)] shrink-0">
                 {roomMode === 'multi' ? getRoomBizTypeLabel(roomInfo?.roomBizType) : '双人同步房'}
               </span>
             )}
@@ -405,7 +405,7 @@ export function ListenTogetherDrawer({
                 onClick={() => void refreshStatus(false)}
                 disabled={syncing}
                 title="刷新房间状态"
-                className="w-7 h-7 rounded-md inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer transition disabled:opacity-40"
+                className="w-7 h-7 rounded-none inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer transition disabled:opacity-40"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
               </button>
@@ -413,16 +413,16 @@ export function ListenTogetherDrawer({
             <button
               onClick={onClose}
               title="关闭"
-              className="w-7 h-7 rounded-md inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer transition focus:outline-none"
+              className="w-7 h-7 rounded-none inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer transition focus:outline-none"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-4 pt-4 pb-6 space-y-3.5 am-fade-y-tight">
+        <div className="flex-1 overflow-y-auto divide-y divide-[var(--am-border-subtle)] pb-6 am-fade-y-tight">
           {!user ? (
-            <div className="rounded-xl border border-[var(--am-border)] bg-[var(--am-bg-surface)] p-5 text-center space-y-3">
+            <div className="bg-[var(--am-bg-surface)] p-6 text-center space-y-3">
               <Users className="w-8 h-8 text-[var(--am-text-faint)] mx-auto" />
               <div className="space-y-1">
                 <p className="text-[13px] font-medium text-[var(--am-text-primary)]">
@@ -434,14 +434,14 @@ export function ListenTogetherDrawer({
               </div>
               <button
                 onClick={onRequireLogin}
-                className="h-8 px-4 rounded-lg text-[12px] font-medium bg-[var(--am-accent)] text-[var(--am-accent-fg)] hover:opacity-90 am-press cursor-pointer transition"
+                className="h-8 px-4 rounded-none text-[12px] font-medium bg-[var(--am-accent)] text-[var(--am-accent-fg)] hover:opacity-90 am-press cursor-pointer transition"
               >
                 立即登录
               </button>
             </div>
           ) : !inRoom ? (
             <>
-              <div className="rounded-xl border border-[var(--am-border)] bg-[var(--am-bg-surface)] p-4 space-y-3">
+              <div className="p-4 space-y-3">
                 <div className="space-y-1">
                   <p className="text-[13px] font-semibold text-[var(--am-text-primary)]">
                     创建一起听房间
@@ -479,7 +479,7 @@ export function ListenTogetherDrawer({
                       ]}
                     />
 
-                    <div className="px-3 py-2 rounded-lg bg-[var(--am-bg-main)] border border-[var(--am-border-subtle)] flex items-center gap-2 text-[11.5px]">
+                    <div className="px-3 py-2 rounded-none bg-[var(--am-bg-surface)] border-l-2 border-[var(--am-accent)] flex items-center gap-2 text-[11.5px]">
                       <Music2 className="w-3.5 h-3.5 text-[var(--am-text-muted)] shrink-0" />
                       {initialSongCandidate ? (
                         <span className="text-[var(--am-text-secondary)] truncate">
@@ -497,13 +497,13 @@ export function ListenTogetherDrawer({
                   </>
                 )}
 
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-1.5">
                   <button
                     onClick={() =>
                       void createRoom({ mode: createMode, allowStrangerMatch })
                     }
                     disabled={busy}
-                    className="h-9 px-3 rounded-lg text-[12px] font-medium bg-[var(--am-accent)] text-[var(--am-accent-fg)] hover:opacity-90 disabled:opacity-50 am-press cursor-pointer transition inline-flex items-center justify-center gap-1.5"
+                    className="h-9 px-3 rounded-none text-[12px] font-medium bg-[var(--am-accent)] text-[var(--am-accent-fg)] hover:opacity-90 disabled:opacity-50 am-press cursor-pointer transition inline-flex items-center justify-center gap-1.5"
                   >
                     {busy ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -515,7 +515,7 @@ export function ListenTogetherDrawer({
                   <button
                     onClick={() => void refreshStatus(false)}
                     disabled={syncing || busy}
-                    className="h-9 px-3 rounded-lg text-[12px] font-medium border border-[var(--am-border)] bg-[var(--am-bg-main)] hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-secondary)] disabled:opacity-50 am-press cursor-pointer transition inline-flex items-center justify-center gap-1.5"
+                    className="h-9 px-3 rounded-none text-[12px] font-medium bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-secondary)] disabled:opacity-50 am-press cursor-pointer transition inline-flex items-center justify-center gap-1.5"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
                     检测已有房间
@@ -525,7 +525,7 @@ export function ListenTogetherDrawer({
 
               <form
                 onSubmit={(e) => void handleJoinSubmit(e)}
-                className="rounded-xl border border-[var(--am-border)] bg-[var(--am-bg-surface)] p-4 space-y-3"
+                className="p-4 space-y-3"
               >
                 <div className="space-y-0.5">
                   <h3 className="text-[12.5px] font-semibold text-[var(--am-text-primary)]">
@@ -541,15 +541,15 @@ export function ListenTogetherDrawer({
                   value={inviteInput}
                   onChange={(e) => setInviteInput(e.target.value)}
                   placeholder="https://st.music.163.com/listen-together/multishare/index.html?roomId=...&inviterUid=..."
-                  className="w-full rounded-lg border border-[var(--am-border)] bg-[var(--am-bg-main)] px-3 py-2 text-[12px] text-[var(--am-text-primary)] placeholder:text-[var(--am-text-faint)] focus:outline-none focus:border-[var(--am-accent)] resize-none select-text"
+                  className="w-full rounded-none border-0 border-b border-[var(--am-border)] bg-[var(--am-bg-surface)] px-3 py-2 text-[12px] text-[var(--am-text-primary)] placeholder:text-[var(--am-text-faint)] focus:outline-none focus:border-[var(--am-accent)] resize-none select-text"
                 />
 
                 {parsedInvite?.isFollowListen ? (
-                  <div className="px-2.5 py-2 rounded-md bg-amber-500/10 border border-amber-500/25 text-[11px] text-amber-600 dark:text-amber-400">
+                  <div className="px-2.5 py-2 rounded-none bg-amber-500/10 border-l-2 border-amber-500 text-[11px] text-amber-600 dark:text-amber-400">
                     暂不支持「跟听」链接，请使用普通多人一起听邀请链接
                   </div>
                 ) : parsedInvite ? (
-                  <div className="px-2.5 py-1.5 rounded-md bg-[var(--am-bg-main)] border border-[var(--am-border-subtle)] text-[11px] text-[var(--am-text-secondary)] flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <div className="px-2.5 py-1.5 rounded-none bg-[var(--am-bg-surface)] border-l-2 border-[var(--am-accent)] text-[11px] text-[var(--am-text-secondary)] flex flex-wrap items-center gap-x-3 gap-y-1">
                     <span>
                       房间号：
                       <strong className="text-[var(--am-text-primary)] font-mono">
@@ -575,13 +575,13 @@ export function ListenTogetherDrawer({
                   value={manualInviterId}
                   onChange={(e) => setManualInviterId(e.target.value)}
                   placeholder="邀请人 ID（链接已包含时可留空）"
-                  className="w-full h-8 rounded-lg border border-[var(--am-border)] bg-[var(--am-bg-main)] px-3 text-[12px] text-[var(--am-text-primary)] placeholder:text-[var(--am-text-faint)] focus:outline-none focus:border-[var(--am-accent)] select-text"
+                  className="w-full h-8 rounded-none border-0 border-b border-[var(--am-border)] bg-[var(--am-bg-surface)] px-3 text-[12px] text-[var(--am-text-primary)] placeholder:text-[var(--am-text-faint)] focus:outline-none focus:border-[var(--am-accent)] select-text"
                 />
 
                 <button
                   type="submit"
                   disabled={busy || !inviteInput.trim() || Boolean(parsedInvite?.isFollowListen)}
-                  className="w-full h-8 rounded-lg text-[12px] font-medium border border-[var(--am-border)] bg-[var(--am-bg-main)] hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-primary)] disabled:opacity-45 am-press cursor-pointer transition inline-flex items-center justify-center gap-1.5"
+                  className="w-full h-8 rounded-none text-[12px] font-medium bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-primary)] disabled:opacity-45 am-press cursor-pointer transition inline-flex items-center justify-center gap-1.5"
                 >
                   {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   加入房间
@@ -590,11 +590,11 @@ export function ListenTogetherDrawer({
             </>
           ) : roomMode === 'multi' ? (
             <>
-              <div className="rounded-xl border border-[var(--am-border)] bg-[var(--am-bg-surface)] p-3.5 space-y-2.5">
+              <div className="bg-[var(--am-bg-surface)] p-4 space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 space-y-0.5">
-                    <div className="flex items-center gap-1.5">
-                      <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-[var(--am-bg-main)] border border-[var(--am-border)] text-[var(--am-text-secondary)]">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] font-semibold text-[var(--am-text-primary)]">
                         {getRoomBizTypeLabel(roomInfo?.roomBizType)}
                       </span>
                       <span className="text-[11px] text-[var(--am-text-muted)] tabular-nums">
@@ -609,7 +609,7 @@ export function ListenTogetherDrawer({
                     <button
                       onClick={() => void leaveRoom()}
                       disabled={busy}
-                      className="h-7 px-2.5 rounded-md text-[11px] font-medium border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 text-red-500 dark:text-red-400 disabled:opacity-45 am-press cursor-pointer transition inline-flex items-center gap-1"
+                      className="h-7 px-2.5 rounded-none text-[11px] font-medium bg-red-500/12 hover:bg-red-500/22 text-red-500 dark:text-red-400 disabled:opacity-45 am-press cursor-pointer transition inline-flex items-center gap-1"
                     >
                       <LogOut className="w-3 h-3" />
                       退出
@@ -618,12 +618,12 @@ export function ListenTogetherDrawer({
                 </div>
 
                 {roomUsers.length > 0 && (
-                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5 px-3 -mx-3 am-fade-x">
+                  <div className="flex items-center gap-3 overflow-x-auto no-scrollbar pt-1 px-4 -mx-4 am-fade-x">
                     {roomUsers.map((member) => (
                       <div
                         key={member.userId}
                         title={member.nickname}
-                        className="inline-flex items-center gap-1.5 pr-2 pl-0.5 py-0.5 rounded-full border border-[var(--am-border)] bg-[var(--am-bg-main)] shrink-0"
+                        className="inline-flex items-center gap-1.5 shrink-0"
                       >
                         {member.avatarUrl ? (
                           <SmoothImage
@@ -647,12 +647,12 @@ export function ListenTogetherDrawer({
                 )}
 
                 <div
-                  className={`px-2.5 py-1.5 rounded-lg text-[11px] flex items-center justify-between gap-2 ${
+                  className={`px-2.5 py-1.5 rounded-none border-l-2 text-[11px] flex items-center justify-between gap-2 ${
                     !heartbeatStatus
-                      ? 'bg-[var(--am-bg-main)] text-[var(--am-text-muted)]'
+                      ? 'border-[var(--am-border)] bg-[var(--am-bg-main)] text-[var(--am-text-muted)]'
                       : heartbeatStatus.ok
-                        ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                        : 'bg-rose-500/10 text-rose-500'
+                        ? 'border-emerald-500 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                        : 'border-rose-500 bg-rose-500/10 text-rose-500'
                   }`}
                 >
                   <span className="truncate">
@@ -668,18 +668,18 @@ export function ListenTogetherDrawer({
                 </div>
               </div>
 
-              <div className="rounded-xl border border-[var(--am-border)] bg-[var(--am-bg-surface)] p-3 space-y-2.5">
+              <div className="p-4 space-y-3">
                 <div className="flex items-center gap-2.5 min-w-0">
                   {roomSongCover ? (
                     <SmoothImage
                       src={roomSongCover}
                       alt={roomSongDisplay?.name ?? '当前曲目'}
                       thumbSize={80}
-                      wrapperClassName="w-11 h-11 rounded-lg overflow-hidden ring-1 ring-[var(--am-border)] shrink-0"
+                      wrapperClassName="w-11 h-11 rounded-[4px] overflow-hidden shrink-0"
                       className="w-full h-full object-cover"
                     />
                   ) : (
-                    <div className="w-11 h-11 rounded-lg bg-[var(--am-bg-main)] border border-[var(--am-border)] flex items-center justify-center text-[var(--am-text-faint)] shrink-0">
+                    <div className="w-11 h-11 rounded-[4px] bg-[var(--am-bg-surface)] flex items-center justify-center text-[var(--am-text-faint)] shrink-0">
                       <Music2 className="w-4 h-4" />
                     </div>
                   )}
@@ -696,11 +696,11 @@ export function ListenTogetherDrawer({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-1.5">
+                <div className="grid grid-cols-3 divide-x divide-[var(--am-border-subtle)] bg-[var(--am-bg-surface)]">
                   <button
                     onClick={() => void likeCurrentRoomSong()}
                     disabled={syncing || !multiPlayback?.song}
-                    className="h-7 px-2 rounded-lg border border-[var(--am-border)] bg-[var(--am-bg-main)] hover:bg-[var(--am-bg-surface-hover)] text-[11px] font-medium text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] disabled:opacity-45 am-press cursor-pointer transition inline-flex items-center justify-center gap-1"
+                    className="h-7 px-2 rounded-none hover:bg-[var(--am-bg-surface-hover)] text-[11px] font-medium text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] disabled:opacity-45 am-press cursor-pointer transition inline-flex items-center justify-center gap-1"
                   >
                     <Heart className="w-3 h-3" />
                     <span>
@@ -711,7 +711,7 @@ export function ListenTogetherDrawer({
                   <button
                     onClick={() => void skipCurrentRoomSong()}
                     disabled={syncing || !multiPlayback?.song}
-                    className="h-7 px-2 rounded-lg border border-[var(--am-border)] bg-[var(--am-bg-main)] hover:bg-[var(--am-bg-surface-hover)] text-[11px] font-medium text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] disabled:opacity-45 am-press cursor-pointer transition inline-flex items-center justify-center gap-1"
+                    className="h-7 px-2 rounded-none hover:bg-[var(--am-bg-surface-hover)] text-[11px] font-medium text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] disabled:opacity-45 am-press cursor-pointer transition inline-flex items-center justify-center gap-1"
                   >
                     <SkipForward className="w-3 h-3" />
                     <span>切下一首</span>
@@ -725,7 +725,7 @@ export function ListenTogetherDrawer({
                       }
                     }}
                     disabled={syncing || !currentSong || currentSong.id <= 0}
-                    className="h-7 px-2 rounded-lg border border-[var(--am-border)] bg-[var(--am-bg-main)] hover:bg-[var(--am-bg-surface-hover)] text-[11px] font-medium text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] disabled:opacity-45 am-press cursor-pointer transition inline-flex items-center justify-center gap-1"
+                    className="h-7 px-2 rounded-none hover:bg-[var(--am-bg-surface-hover)] text-[11px] font-medium text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] disabled:opacity-45 am-press cursor-pointer transition inline-flex items-center justify-center gap-1"
                   >
                     <ListPlus className="w-3 h-3" />
                     <span>推当前歌</span>
@@ -733,19 +733,21 @@ export function ListenTogetherDrawer({
                 </div>
               </div>
 
-              <SegmentedTabs<MultiPanelTab>
-                size="sm"
-                ariaLabel="一起听房间面板"
-                className="w-full grid grid-cols-4"
-                value={activeTab}
-                onChange={setActiveTab}
-                items={[
-                  { value: 'wait', label: `待播${waitSongs.length > 0 ? ` (${waitSongs.length})` : ''}` },
-                  { value: 'played', label: '已播' },
-                  { value: 'chat', label: '聊天' },
-                  { value: 'invite', label: '邀请' },
-                ]}
-              />
+              <div className="px-4 py-2.5">
+                <SegmentedTabs<MultiPanelTab>
+                  size="sm"
+                  ariaLabel="一起听房间面板"
+                  className="w-full grid grid-cols-4"
+                  value={activeTab}
+                  onChange={setActiveTab}
+                  items={[
+                    { value: 'wait', label: `待播${waitSongs.length > 0 ? ` (${waitSongs.length})` : ''}` },
+                    { value: 'played', label: '已播' },
+                    { value: 'chat', label: '聊天' },
+                    { value: 'invite', label: '邀请' },
+                  ]}
+                />
+              </div>
 
               {activeTab === 'wait' && (
                 <RoomSongList songs={waitSongs} actions={{ syncing, topRoomSong, removeRoomSong }} />
@@ -753,8 +755,8 @@ export function ListenTogetherDrawer({
               {activeTab === 'played' && <RoomSongList songs={playedSongs} />}
 
               {activeTab === 'chat' && (
-                <div className="rounded-xl border border-[var(--am-border)] bg-[var(--am-bg-surface)] p-3 flex flex-col gap-2.5">
-                  <div className="max-h-72 min-h-[160px] overflow-y-auto space-y-2.5 pr-0.5 pt-3 pb-6 am-fade-y-tight">
+                <div className="bg-[var(--am-bg-surface)] p-4 flex flex-col gap-2.5">
+                  <div className="max-h-72 min-h-[160px] overflow-y-auto space-y-2.5 pr-0.5 pt-2 pb-6 am-fade-y-tight">
                     {chatMessages.length === 0 ? (
                       <div className="py-10 text-center text-[11.5px] text-[var(--am-text-faint)]">
                         暂无聊天消息，打个招呼吧
@@ -813,12 +815,12 @@ export function ListenTogetherDrawer({
                       maxLength={100}
                       onChange={(e) => setChatInput(e.target.value)}
                       placeholder="说点什么（最多 100 字）..."
-                      className="flex-1 h-8 rounded-lg border border-[var(--am-border)] bg-[var(--am-bg-main)] px-2.5 text-[12px] text-[var(--am-text-primary)] placeholder:text-[var(--am-text-faint)] focus:outline-none focus:border-[var(--am-accent)] select-text"
+                      className="flex-1 h-8 rounded-none border-0 border-b border-[var(--am-border)] bg-[var(--am-bg-main)] px-2.5 text-[12px] text-[var(--am-text-primary)] placeholder:text-[var(--am-text-faint)] focus:outline-none focus:border-[var(--am-accent)] select-text"
                     />
                     <button
                       type="submit"
                       disabled={syncing || !chatInput.trim()}
-                      className="h-8 px-3 rounded-lg text-[11.5px] font-medium bg-[var(--am-accent)] text-[var(--am-accent-fg)] hover:opacity-90 disabled:opacity-45 am-press cursor-pointer transition inline-flex items-center gap-1 shrink-0"
+                      className="h-8 px-3 rounded-none text-[11.5px] font-medium bg-[var(--am-accent)] text-[var(--am-accent-fg)] hover:opacity-90 disabled:opacity-45 am-press cursor-pointer transition inline-flex items-center gap-1 shrink-0"
                     >
                       <Send className="w-3 h-3" />
                       发送
@@ -831,11 +833,11 @@ export function ListenTogetherDrawer({
             </>
           ) : (
             <>
-              <div className="rounded-xl border border-[var(--am-border)] bg-[var(--am-bg-surface)] p-3.5 space-y-3">
+              <div className="bg-[var(--am-bg-surface)] p-4 space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 space-y-1">
-                    <div className="flex items-center gap-1.5">
-                      <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-[var(--am-bg-main)] border border-[var(--am-border)] text-[var(--am-text-secondary)]">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] font-semibold text-[var(--am-text-primary)]">
                         双人同步房
                       </span>
                       <span className="text-[11px] text-[var(--am-text-muted)]">当前房间号</span>
@@ -854,10 +856,10 @@ export function ListenTogetherDrawer({
 
                 {heartbeatStatus && (
                   <div
-                    className={`px-2.5 py-1.5 rounded-lg text-[11px] flex items-center justify-between gap-2 ${
+                    className={`px-2.5 py-1.5 rounded-none border-l-2 text-[11px] flex items-center justify-between gap-2 ${
                       heartbeatStatus.ok
-                        ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                        : 'bg-rose-500/10 text-rose-500'
+                        ? 'border-emerald-500 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                        : 'border-rose-500 bg-rose-500/10 text-rose-500'
                     }`}
                   >
                     <span className="truncate">
@@ -876,11 +878,11 @@ export function ListenTogetherDrawer({
                     房间成员 ({roomUsers.length || 1})
                   </div>
                   {roomUsers.length > 0 ? (
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap gap-3">
                       {roomUsers.map((member) => (
                         <div
                           key={member.userId}
-                          className="inline-flex items-center gap-2 pr-2.5 pl-1 py-1 rounded-full border border-[var(--am-border)] bg-[var(--am-bg-main)]"
+                          className="inline-flex items-center gap-2"
                         >
                           {member.avatarUrl ? (
                             <SmoothImage
@@ -902,7 +904,7 @@ export function ListenTogetherDrawer({
                       ))}
                     </div>
                   ) : (
-                    <div className="inline-flex items-center gap-2 pr-2.5 pl-1 py-1 rounded-full border border-[var(--am-border)] bg-[var(--am-bg-main)]">
+                    <div className="inline-flex items-center gap-2">
                       {user.avatarUrl ? (
                         <SmoothImage
                           src={normalizeImgUrl(user.avatarUrl, '80y80')}
@@ -930,11 +932,11 @@ export function ListenTogetherDrawer({
         </div>
 
         {inRoom && roomMode === 'legacy' && (
-          <div className="p-3.5 border-t border-[var(--am-border-subtle)] shrink-0">
+          <div className="border-t border-[var(--am-border-subtle)] shrink-0">
             <button
               onClick={() => void leaveRoom()}
               disabled={busy}
-              className="w-full h-9 rounded-lg text-[12px] font-medium border border-red-500/35 bg-red-500/10 hover:bg-red-500/20 text-red-400 disabled:opacity-50 am-press cursor-pointer transition inline-flex items-center justify-center gap-1.5"
+              className="w-full h-10 rounded-none text-[12px] font-medium bg-red-500/10 hover:bg-red-500/20 text-red-400 disabled:opacity-50 am-press cursor-pointer transition inline-flex items-center justify-center gap-1.5"
             >
               {busy ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />

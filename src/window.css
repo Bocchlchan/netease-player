@@ -59,9 +59,10 @@
   .am-search-form {
     top: calc(var(--am-player-height) + 6px);
     padding: 8px;
-    border-radius: 12px;
+    border-radius: 16px / 12px;
+    corner-shape: squircle;
     background: var(--am-bg-popover);
-    box-shadow: var(--am-shadow-popover);
+    box-shadow: var(--am-shadow-popover), 0 0 0 0.5px var(--am-shell-rim);
   }
 
   .am-search-form > svg { left: 18px; }
@@ -229,42 +230,42 @@
   white-space: nowrap;
   transition: background 120ms;
 }
-.tuning-quiet { color: var(--am-text-muted); padding: 5px 7px; border-radius: 7px; }
-.tuning-icon { width: 25px; height: 25px; color: var(--am-text-muted); border-radius: 6px; flex-shrink: 0; }
-.tuning-button { height: 32px; padding: 0 12px; border: 1px solid var(--am-border); border-radius: 8px; font-size: 12px; font-weight: 500; color: var(--am-text-secondary); background: var(--am-bg-surface); }
+.tuning-quiet { color: var(--am-text-muted); padding: 5px 7px; border-radius: 0; }
+.tuning-icon { width: 25px; height: 25px; color: var(--am-text-muted); border-radius: 0; flex-shrink: 0; }
+.tuning-button { height: 32px; padding: 0 12px; border: none; border-radius: 0; font-size: 12px; font-weight: 500; color: var(--am-text-secondary); background: var(--am-bg-surface); }
 .tuning-quiet:hover, .tuning-icon:hover, .tuning-button:hover { background: var(--am-bg-surface-hover); color: var(--am-text-primary); }
 .tuning-button:disabled, .tuning-icon:disabled, .tuning-stepper button:disabled { opacity: .35; cursor: default; }
-.tuning-button.tuning-primary { background: var(--am-accent); color: var(--am-accent-fg); border-color: transparent; }
-.tuning-input { min-width: 0; height: 32px; border: 1px solid var(--am-border-subtle); border-radius: 8px; padding: 0 9px; color: var(--am-text-primary); background: var(--am-bg-surface); outline: none; font-variant-numeric: tabular-nums; }
-.tuning-input:focus { border-color: var(--am-accent); }
+.tuning-button.tuning-primary { background: var(--am-accent); color: var(--am-accent-fg); }
+.tuning-input { min-width: 0; height: 32px; border: none; border-bottom: 1px solid var(--am-border); border-radius: 0; padding: 0 9px; color: var(--am-text-primary); background: var(--am-bg-surface); outline: none; font-variant-numeric: tabular-nums; }
+.tuning-input:focus { border-bottom-color: var(--am-accent); }
 .tuning-input:disabled { opacity: .55; }
 .tuning-input[type=number] { appearance: textfield; text-align: center; }
 .tuning-input::-webkit-inner-spin-button, .tuning-input::-webkit-outer-spin-button { appearance: none; margin: 0; }
 .tuning-workspace input[type=checkbox] { accent-color: var(--am-accent); }
 .tuning-sidebar { min-height: 0; display: flex; flex-direction: column; border-right: 1px solid var(--am-border-subtle); background: var(--am-bg-subbar); overflow: hidden; }
 .tuning-library { flex: 1; display: flex; min-height: 220px; flex-direction: column; gap: 12px; padding: 12px; }
-.tuning-search { display: flex; align-items: center; gap: 8px; padding: 0 10px; height: 32px; flex-shrink: 0; border: 1px solid var(--am-border); border-radius: 8px; background: var(--am-bg-surface); color: var(--am-text-muted); }
+.tuning-search { display: flex; align-items: center; gap: 8px; padding: 0 10px; height: 32px; flex-shrink: 0; border: none; border-bottom: 1px solid var(--am-border); border-radius: 0; background: var(--am-bg-surface); color: var(--am-text-muted); }
 .tuning-search input { min-width: 0; width: 100%; outline: none; color: var(--am-text-primary); }
-.tuning-tree { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; }
+.tuning-tree { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
 .tuning-folder { flex-shrink: 0; overflow: hidden; }
-.tuning-folder-heading { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 9px; min-height: 30px; border-radius: 6px; cursor: pointer; font-weight: 500; color: var(--am-text-secondary); }
+.tuning-folder-heading { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 9px; min-height: 30px; border-radius: 0; cursor: pointer; font-weight: 500; color: var(--am-text-secondary); }
 .tuning-folder-heading:hover, .tuning-item:hover { background: var(--am-bg-surface-hover); }
 .tuning-folder-heading[aria-expanded=true] { background: var(--am-bg-surface); color: var(--am-accent); }
 .tuning-folder-items { display: flex; flex-direction: column; padding: 0 5px 6px; }
-.tuning-item { min-height: 28px; display: flex; align-items: center; gap: 3px; width: 100%; padding: 4px 8px; cursor: pointer; border-radius: 6px; color: var(--am-text-secondary); text-align: left; overflow-wrap: anywhere; }
+.tuning-item { min-height: 28px; display: flex; align-items: center; gap: 3px; width: 100%; padding: 4px 8px; cursor: pointer; border-radius: 0; color: var(--am-text-secondary); text-align: left; overflow-wrap: anywhere; }
 .tuning-item svg { flex-shrink: 0; }
 .tuning-curves { flex: 0 0 382px; max-height: 46%; min-height: 140px; border-top: 1px solid var(--am-border-subtle); overflow-y: auto; }
-.tuning-curve { display: flex; align-items: center; gap: 6px; padding: 3px 6px; border-radius: 6px; color: var(--am-text-secondary); }
+.tuning-curve { display: flex; align-items: center; gap: 6px; padding: 3px 6px; border-radius: 0; color: var(--am-text-secondary); }
 .tuning-curve:hover { background: var(--am-bg-surface); }
 .tuning-curve-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; margin-right: 2px; }
 .tuning-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow-y: auto; }
 .tuning-chart-area { flex: 1; min-height: 270px; display: flex; flex-direction: column; }
 .tuning-chart-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; min-height: 48px; flex-shrink: 0; padding: 7px 16px; border-bottom: 1px solid var(--am-border-subtle); color: var(--am-text-muted); }
-.tuning-unit { display: flex; align-items: center; background: var(--am-bg-surface); border: 1px solid var(--am-border-subtle); border-radius: 8px; padding-right: 7px; color: var(--am-text-muted); height: 30px; width: 76px; }
+.tuning-unit { display: flex; align-items: center; background: var(--am-bg-surface); border: none; border-bottom: 1px solid var(--am-border-subtle); border-radius: 0; padding-right: 7px; color: var(--am-text-muted); height: 30px; width: 76px; }
 .tuning-unit .tuning-input { flex: 1; width: 100%; height: 28px; padding: 0 3px; border: none; background: transparent; }
 .tuning-chart { position: relative; flex: 1; min-height: 220px; }
 .tuning-chart canvas { display: block; width: 100%; height: 100%; position: absolute; inset: 0; }
-.tuning-legend { position: absolute; bottom: 37px; left: 68px; max-width: 230px; border: 1px solid var(--am-border-subtle); background: var(--am-bg-popover); border-radius: 10px; padding: 10px; font-size: 11px; color: var(--am-text-muted); }
+.tuning-legend { position: absolute; bottom: 37px; left: 68px; max-width: 230px; border: none; border-left: 2px solid var(--am-accent); background: var(--am-bg-popover); border-radius: 0; padding: 10px; font-size: 11px; color: var(--am-text-muted); box-shadow: var(--am-shadow-card); }
 .tuning-legend button { cursor: pointer; }
 .tuning-frequency-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 17px; height: 40px; flex-shrink: 0; background: var(--am-bg-subbar); border-block: 1px solid var(--am-border-subtle); color: var(--am-text-muted); font-size: 11px; white-space: nowrap; overflow: hidden; }
 .tuning-mixer { display: flex; flex-shrink: 0; height: 342px; padding: 11px 12px 7px 17px; gap: 13px; min-width: 0; }
@@ -276,12 +277,12 @@
 .tuning-slider-wrap { position: relative; display: flex; justify-content: center; align-items: center; flex: 1; min-height: 85px; }
 .tuning-slider { width: 108px; transform: rotate(-90deg); cursor: pointer; }
 .tuning-slider:disabled { opacity: .35; cursor: default; }
-.tuning-stepper { background: var(--am-bg-surface); border: 1px solid var(--am-border-subtle); border-radius: 8px; display: flex; align-items: center; gap: 1px; min-width: 0; height: 33px; }
+.tuning-stepper { background: var(--am-bg-surface); border: none; border-bottom: 1px solid var(--am-border-subtle); border-radius: 0; display: flex; align-items: center; gap: 1px; min-width: 0; height: 33px; }
 .tuning-stepper .tuning-input { flex: 1; width: 0; height: 29px; min-width: 0; border: none; padding: 0; background: transparent; }
-.tuning-stepper button { width: 30px; height: 30px; color: var(--am-text-muted); cursor: pointer; border-radius: 8px; }
+.tuning-stepper button { width: 30px; height: 30px; color: var(--am-text-muted); cursor: pointer; border-radius: 0; }
 .tuning-stepper button:hover { background: var(--am-bg-surface); }
 .tuning-stepper span { color: var(--am-text-muted); margin-right: 2px; }
-.tuning-add-band { height: 36px; display: flex; align-items: center; justify-content: center; gap: 5px; padding: 0 12px; flex-shrink: 0; border: 1px solid var(--am-border); background: var(--am-bg-surface); border-radius: 8px; color: var(--am-text-secondary); cursor: pointer; }
+.tuning-add-band { height: 36px; display: flex; align-items: center; justify-content: center; gap: 5px; padding: 0 12px; flex-shrink: 0; border: none; background: var(--am-bg-surface); border-radius: 0; color: var(--am-text-secondary); cursor: pointer; }
 .tuning-add-band:disabled { opacity: .4; }
 .tuning-global { flex: 0 0 94px; display: flex; flex-direction: column; align-items: center; gap: 9px; text-align: center; color: var(--am-text-muted); padding: 24px 0 18px; }
 .tuning-global .tuning-unit { max-width: 100%; }
@@ -289,7 +290,7 @@
 .tuning-actions { flex-shrink: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 5px; width: 85px; }
 .tuning-actions .tuning-button { font-size: 11px; height: 32px; padding: 0 5px; }
 .tuning-dialog-backdrop { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; padding: 12px; background: #0005; }
-.tuning-dialog { background: var(--am-bg-modal); color: var(--am-text-primary); border: 1px solid var(--am-border); box-shadow: var(--am-shadow-popover); border-radius: 16px; width: min(440px, 100%); max-height: 100%; overflow: auto; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+.tuning-dialog { background: var(--am-bg-modal); color: var(--am-text-primary); border: none; box-shadow: var(--am-shadow-popover), 0 0 0 0.5px var(--am-shell-rim); border-radius: 20px / 15px; corner-shape: squircle; width: min(440px, 100%); max-height: 100%; overflow: auto; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
 .tuning-dialog-heading { display: flex; justify-content: space-between; align-items: center; font-size: 15px; font-weight: 600; }
 @container app-window (width < 1050px) {
   .tuning-workspace { grid-template-columns: 180px minmax(0, 1fr); }

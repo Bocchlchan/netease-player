@@ -10,11 +10,11 @@ import {
 import { showToastMessage } from '../store/toastStore'
 import type { RenderSongListFn } from './types'
 
-const field = 'min-w-0 max-w-full h-8 px-2.5 rounded-lg border border-[var(--am-border)] bg-[var(--am-bg-surface)] text-[var(--am-text-primary)] outline-none focus:border-[var(--am-accent)]'
-const button = 'h-8 px-3 rounded-lg inline-flex items-center justify-center gap-1.5 whitespace-nowrap font-medium cursor-pointer am-press disabled:opacity-50 disabled:cursor-default'
-const secondary = button + ' border border-[var(--am-border)] bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)]'
+const field = 'min-w-0 max-w-full h-8 px-2.5 rounded-none border-0 border-b border-[var(--am-border)] bg-[var(--am-bg-surface)] text-[var(--am-text-primary)] outline-none focus:border-[var(--am-accent)]'
+const button = 'h-8 px-3 rounded-none inline-flex items-center justify-center gap-1.5 whitespace-nowrap font-medium cursor-pointer am-press disabled:opacity-50 disabled:cursor-default'
+const secondary = button + ' bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)]'
 const primary = button + ' bg-[var(--am-accent)] text-[var(--am-accent-fg)] hover:brightness-110'
-const iconButton = 'size-8 rounded-lg inline-flex items-center justify-center shrink-0 border border-[var(--am-border)] bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] cursor-pointer am-press disabled:opacity-50 disabled:cursor-default'
+const iconButton = 'size-8 rounded-none inline-flex items-center justify-center shrink-0 bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] cursor-pointer am-press disabled:opacity-50 disabled:cursor-default'
 
 const QUICK_PRESETS: ReadonlyArray<{
   label: string
@@ -67,7 +67,7 @@ function RuleEditor({
 
   return (
     <form
-      className="space-y-2.5 p-3.5 rounded-xl border border-[var(--am-border)] bg-[var(--am-bg-card)]"
+      className="space-y-2.5 p-4 am-plate bg-[var(--am-bg-card)]"
       onSubmit={e => {
         e.preventDefault()
         if (canSave) onSave()
@@ -89,8 +89,8 @@ function RuleEditor({
       </div>
 
       {isNew && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[var(--am-text-muted)] mr-0.5">模板</span>
+        <div className="flex flex-wrap items-center gap-1">
+          <span className="text-[var(--am-text-muted)] mr-1">模板</span>
           {QUICK_PRESETS.map(preset => (
             <button
               key={preset.label}
@@ -102,7 +102,7 @@ function RuleEditor({
                 sort: preset.sort,
                 rules: preset.rules.map(r => ({ ...r })),
               })}
-              className="h-6 px-2.5 rounded-full border border-[var(--am-border)] bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-secondary)] cursor-pointer am-press"
+              className="h-6 px-2.5 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-secondary)] cursor-pointer am-press"
             >
               {preset.label}
             </button>
@@ -151,7 +151,7 @@ function RuleEditor({
                 <button
                   type="button"
                   aria-label={`移除条件 ${i + 1}`}
-                  className="p-1.5 rounded-md text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] cursor-pointer"
+                  className="p-1.5 rounded-none text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] cursor-pointer"
                   onClick={() => changeRules(list.rules.filter((_, index) => index !== i))}
                 >
                   <X className="size-3.5" />
@@ -315,7 +315,7 @@ export function SmartPlaylists({
         />
       ) : active ? (
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-1 min-w-0 flex-1">
             {lists.map(list => {
               const selected = list.id === active.id
               return (
@@ -324,10 +324,10 @@ export function SmartPlaylists({
                   type="button"
                   disabled={deleting}
                   onClick={() => setSelectedId(list.id)}
-                  className={`h-8 px-3 rounded-full text-xs font-medium transition-colors cursor-pointer am-press disabled:opacity-50 ${
+                  className={`h-8 px-3 rounded-none text-xs font-medium transition-colors cursor-pointer am-press disabled:opacity-50 ${
                     selected
                       ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)]'
-                      : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] border border-[var(--am-border)] hover:bg-[var(--am-bg-surface-hover)]'
+                      : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)]'
                   }`}
                 >
                   {list.name}

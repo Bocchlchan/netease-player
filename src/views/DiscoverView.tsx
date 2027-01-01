@@ -118,10 +118,10 @@ export function FeaturedView({
                 key={cat}
                 type="button"
                 onClick={() => onSelectSquareCat(cat)}
-                className={`px-3 py-1 rounded-lg text-xs font-medium am-press cursor-pointer transition ${
+                className={`px-3 py-1 rounded-none border-b-2 text-xs font-medium am-press cursor-pointer transition ${
                   squareCat === cat
-                    ? 'bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)] border border-[rgba(var(--am-accent-rgb),0.3)]'
-                    : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] border border-[var(--am-border-subtle)] hover:text-[var(--am-text-primary)]'
+                    ? 'bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)] border-b-[var(--am-accent)]'
+                    : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] border-b-transparent hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
                 }`}
               >
                 {cat}
@@ -140,10 +140,10 @@ export function FeaturedView({
                   key={opt.value}
                   type="button"
                   onClick={() => onSelectArtistFilter(opt.value, artistType)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-medium cursor-pointer transition ${
+                  className={`px-2.5 py-1 rounded-none border-b-2 text-xs font-medium cursor-pointer transition ${
                     artistArea === opt.value
-                      ? 'bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)]'
-                      : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)]'
+                      ? 'bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)] border-b-[var(--am-accent)]'
+                      : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] border-b-transparent hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
                   }`}
                 >
                   {opt.label}
@@ -156,10 +156,10 @@ export function FeaturedView({
                   key={opt.value}
                   type="button"
                   onClick={() => onSelectArtistFilter(artistArea, opt.value)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-medium cursor-pointer transition ${
+                  className={`px-2.5 py-1 rounded-none border-b-2 text-xs font-medium cursor-pointer transition ${
                     artistType === opt.value
-                      ? 'bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)]'
-                      : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)]'
+                      ? 'bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)] border-b-[var(--am-accent)]'
+                      : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] border-b-transparent hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
                   }`}
                 >
                   {opt.label}
@@ -265,7 +265,7 @@ export function FollowingView({
         >
           <div className="space-y-4 min-w-0">
             {events.length === 0 ? (
-              <p className="text-sm text-[var(--am-text-faint)] py-14 text-center rounded-xl border border-dashed border-[var(--am-border)]">
+              <p className="text-sm text-[var(--am-text-faint)] py-14 text-center am-plate bg-[var(--am-bg-card)]">
                 暂无关注动态
               </p>
             ) : (
@@ -299,7 +299,7 @@ export function FollowingView({
           {(subArtists.length > 0 || follows.length > 0) && (
             <aside className="space-y-4 lg:sticky lg:top-0">
               {subArtists.length > 0 && (
-                <div className="p-4 rounded-2xl bg-[var(--am-bg-card)] border border-[var(--am-border)] space-y-3">
+                <div className="p-4 am-plate bg-[var(--am-bg-card)] space-y-3">
                   <div className="flex items-center justify-between">
                     <h2 className="text-[13px] font-semibold text-[var(--am-text-primary)]">
                       关注的歌手
@@ -320,7 +320,7 @@ export function FollowingView({
                         onClick={() => onOpenArtist(artist.id)}
                         className="group relative hover:z-10 text-center cursor-pointer min-w-0 focus:outline-none focus-visible:outline-none"
                       >
-                        <div className="aspect-square rounded-full overflow-hidden bg-[var(--am-bg-surface)] mb-1.5 ring-1 ring-[var(--am-border)] group-hover:scale-110 group-hover:shadow-[0_10px_22px_rgba(0,0,0,0.42)] group-active:scale-95 group-active:shadow-[0_3px_8px_rgba(0,0,0,0.32)] group-active:duration-100 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] mx-auto">
+                        <div className="aspect-square rounded-full overflow-hidden bg-[var(--am-bg-surface)] mb-1.5 group-hover:scale-110 group-hover:shadow-[0_10px_22px_rgba(0,0,0,0.42)] group-active:scale-95 group-active:shadow-[0_3px_8px_rgba(0,0,0,0.32)] group-active:duration-100 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] mx-auto">
                           <SmoothImage
                             src={normalizeImgUrl(artist.picUrl ?? artist.img1v1Url, '120y120')}
                             alt={artist.name}
@@ -338,7 +338,7 @@ export function FollowingView({
               )}
 
               {follows.length > 0 && (
-                <div className="p-4 rounded-2xl bg-[var(--am-bg-card)] border border-[var(--am-border)] space-y-3">
+                <div className="p-4 am-plate bg-[var(--am-bg-card)] space-y-3">
                   <div className="flex items-center justify-between">
                     <h2 className="text-[13px] font-semibold text-[var(--am-text-primary)]">
                       关注的用户
@@ -351,13 +351,13 @@ export function FollowingView({
                       查看全部 ({follows.length})
                     </button>
                   </div>
-                  <div className="space-y-1">
+                  <div className="divide-y divide-[var(--am-border-subtle)]">
                     {follows.slice(0, 8).map((u) => (
                       <button
                         key={u.userId}
                         type="button"
                         onClick={() => onOpenUserProfile?.(u.userId)}
-                        className="w-full px-2 py-1.5 rounded-lg hover:bg-[var(--am-bg-surface)] flex items-center gap-2.5 text-left transition cursor-pointer"
+                        className="w-full px-2 py-1.5 rounded-none hover:bg-[var(--am-bg-surface-hover)] flex items-center gap-2.5 text-left transition cursor-pointer"
                       >
                         <SmoothImage
                           src={normalizeImgUrl(u.avatarUrl, '80y80')}
@@ -380,7 +380,7 @@ export function FollowingView({
 
       {tab === 'artists' &&
         (subArtists.length === 0 ? (
-          <p className="text-sm text-[var(--am-text-faint)] py-8 text-center rounded-xl border border-dashed border-[var(--am-border)]">
+          <p className="text-sm text-[var(--am-text-faint)] py-8 text-center am-plate bg-[var(--am-bg-card)]">
             暂无关注的歌手
           </p>
         ) : (
@@ -389,7 +389,7 @@ export function FollowingView({
 
       {tab === 'users' &&
         (follows.length === 0 ? (
-          <p className="text-sm text-[var(--am-text-faint)] py-8 text-center rounded-xl border border-dashed border-[var(--am-border)]">
+          <p className="text-sm text-[var(--am-text-faint)] py-8 text-center am-plate bg-[var(--am-bg-card)]">
             暂无关注的用户
           </p>
         ) : (
@@ -401,13 +401,13 @@ export function FollowingView({
                 onClick={() => onOpenUserProfile?.(u.userId)}
                 className="group text-center cursor-pointer"
               >
-                <div className="aspect-square rounded-full overflow-hidden bg-[var(--am-bg-surface)] mb-2 ring-1 ring-[var(--am-border)] group-hover:ring-[var(--am-accent)] transition mx-auto">
+                <div className="aspect-square rounded-full overflow-hidden bg-[var(--am-bg-surface)] mb-2 shadow-[var(--am-shadow-card)] transition mx-auto">
                   <SmoothImage
                     src={normalizeImgUrl(u.avatarUrl, '140y140')}
                     alt={u.nickname}
                     thumbSize={160}
                     wrapperClassName="w-full h-full rounded-full"
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
                 </div>
                 <p className="text-xs font-medium text-[var(--am-text-secondary)] group-hover:text-[var(--am-text-primary)] truncate">

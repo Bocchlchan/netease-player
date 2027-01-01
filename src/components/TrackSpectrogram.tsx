@@ -192,20 +192,20 @@ export function TrackSpectrogram({
       onAnimationEnd={(event) => {
         if (closing && event.target === event.currentTarget && event.animationName === 'am-spectrogram-out') onClose()
       }}
-      className="am-spectrogram app-no-drag m-auto max-h-[88vh] w-[min(94vw,58rem)] overflow-auto rounded-2xl bg-[var(--am-bg-modal)] text-[var(--am-text-primary)]"
+      className="am-spectrogram am-shell app-no-drag m-auto max-h-[88vh] w-[min(94vw,58rem)] overflow-auto bg-[var(--am-bg-modal)] text-[var(--am-text-primary)] p-0"
       data-closing={closing}
     >
+      <header className="am-shell-header px-5 sm:px-7 py-4 flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h2 id="spectrogram-title" className="text-lg font-semibold">声谱图</h2>
+          <p className="mt-0.5 truncate text-xs text-[var(--am-text-muted)]">{songName}</p>
+        </div>
+        <button type="button" onClick={() => setClosing(true)} aria-label="关闭"
+          className="cursor-pointer rounded-none w-8 h-8 inline-flex items-center justify-center text-[var(--am-text-muted)] transition-colors hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)] shrink-0">
+          <X className="size-4" />
+        </button>
+      </header>
       <div className="space-y-5 p-5 sm:p-7">
-        <header className="flex items-start justify-between gap-4">
-          <div className="min-w-0">
-            <h2 id="spectrogram-title" className="text-xl font-semibold">声谱图</h2>
-            <p className="mt-1 truncate text-sm text-[var(--am-text-muted)]">{songName}</p>
-          </div>
-          <button type="button" onClick={() => setClosing(true)} aria-label="关闭"
-            className="cursor-pointer rounded-full p-2 text-[var(--am-text-muted)] transition-colors hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]">
-            <X className="size-4" />
-          </button>
-        </header>
         <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
           <div>
             <dt className="text-xs text-[var(--am-text-muted)]">最高音质</dt>
@@ -228,7 +228,7 @@ export function TrackSpectrogram({
               <span key={ratio}>{spectrum ? `${+(spectrum.sampleRate * ratio / 2000).toFixed(2)} kHz` : ''}</span>
             ))}
           </div>
-          <div className="relative overflow-hidden rounded-md bg-[#080a0e]">
+          <div className="relative overflow-hidden rounded-none bg-[#080a0e]">
             <canvas
               ref={canvas}
               width={spectrum?.columns || 1}

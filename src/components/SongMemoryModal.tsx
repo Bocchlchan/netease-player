@@ -162,11 +162,11 @@ export function SongMemoryModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`w-full max-w-[520px] max-h-[82vh] rounded-2xl bg-[var(--am-bg-modal)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] flex flex-col overflow-hidden ${
+        className={`w-full max-w-[520px] max-h-[82vh] am-shell bg-[var(--am-bg-modal)] flex flex-col overflow-hidden ${
           closing ? 'am-modal-card-exit' : 'am-modal-card'
         }`}
       >
-        <div className="px-5 py-3.5 border-b border-[var(--am-border-subtle)] flex items-center justify-between shrink-0">
+        <div className="am-shell-header px-5 py-3.5 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <History className="w-4 h-4 text-[var(--am-accent)] shrink-0" />
             <span className="text-sm font-semibold text-[var(--am-text-primary)] truncate">
@@ -180,7 +180,7 @@ export function SongMemoryModal({
                 disabled={loading}
                 onClick={() => setReloadNonce((n) => n + 1)}
                 title="刷新回忆坐标"
-                className="w-7 h-7 rounded-md inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] disabled:opacity-45 cursor-pointer"
+                className="w-7 h-7 rounded-none inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] disabled:opacity-45 cursor-pointer"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
               </button>
@@ -188,7 +188,7 @@ export function SongMemoryModal({
             <button
               type="button"
               onClick={onClose}
-              className="w-7 h-7 rounded-md inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] cursor-pointer"
+              className="w-7 h-7 rounded-none inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -196,17 +196,17 @@ export function SongMemoryModal({
         </div>
 
         <SmoothHeight duration={260}>
-          <div className="max-h-[calc(82vh-54px)] overflow-y-auto no-scrollbar px-5 pt-4 pb-7 space-y-5 am-fade-y-tight">
-            <div className="flex items-center gap-3.5 p-3 rounded-xl bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)]">
+          <div className="max-h-[calc(82vh-54px)] overflow-y-auto no-scrollbar divide-y divide-[var(--am-border-subtle)] am-fade-y-tight">
+            <div className="flex items-center gap-3.5 px-5 py-3.5 bg-[var(--am-bg-surface)]">
               {cover ? (
                 <SmoothImage
                   src={cover}
                   alt={activeSong.name}
-                  wrapperClassName="w-12 h-12 rounded-lg ring-1 ring-[var(--am-border)] shrink-0"
+                  wrapperClassName="w-12 h-12 rounded-[4px] overflow-hidden shrink-0"
                   className="w-full h-full object-cover"
                 />
               ) : (
-                <div className="w-12 h-12 rounded-lg bg-[var(--am-bg-card)] border border-[var(--am-border)] flex items-center justify-center text-[var(--am-text-muted)] shrink-0">
+                <div className="w-12 h-12 rounded-[4px] bg-[var(--am-bg-card)] flex items-center justify-center text-[var(--am-text-muted)] shrink-0">
                   <Disc3 className="w-5 h-5" />
                 </div>
               )}
@@ -214,21 +214,21 @@ export function SongMemoryModal({
                 <div className="text-[14px] font-semibold text-[var(--am-text-primary)] truncate">
                   {activeSong.name}
                 </div>
-              <div className="text-xs text-[var(--am-text-muted)] truncate mt-0.5">
-                {artistsText}
-                {albumName ? ` · ${albumName}` : ''}
+                <div className="text-xs text-[var(--am-text-muted)] truncate mt-0.5">
+                  {artistsText}
+                  {albumName ? ` · ${albumName}` : ''}
+                </div>
               </div>
+              {isLiked && (
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--am-accent)] shrink-0">
+                  <Heart className="w-3 h-3 fill-current" />
+                  <span>已红心</span>
+                </span>
+              )}
             </div>
-            {isLiked && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[rgba(var(--am-accent-rgb),0.12)] text-[11px] font-medium text-[var(--am-accent)] shrink-0">
-                <Heart className="w-3 h-3 fill-current" />
-                <span>已红心</span>
-              </span>
-            )}
-          </div>
 
           {songId <= 0 ? (
-            <div className="rounded-2xl bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)] p-6 text-center space-y-2">
+            <div className="p-6 text-center space-y-2">
               <p className="text-sm font-medium text-[var(--am-text-primary)]">
                 本地音频暂无云端回忆坐标
               </p>
@@ -242,7 +242,7 @@ export function SongMemoryModal({
               )}
             </div>
           ) : !user || activeStats?.needLogin ? (
-            <div className="rounded-2xl bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)] p-6 text-center space-y-3">
+            <div className="p-6 text-center space-y-3">
               <p className="text-sm font-medium text-[var(--am-text-primary)]">
                 登录后查看你的专属听歌记忆
               </p>
@@ -255,7 +255,7 @@ export function SongMemoryModal({
                   onClose()
                   onRequireLogin()
                 }}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[var(--am-accent)] text-[var(--am-accent-fg)] text-xs font-semibold hover:brightness-110 am-press cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-none bg-[var(--am-accent)] text-[var(--am-accent-fg)] text-xs font-semibold hover:brightness-110 am-press cursor-pointer"
               >
                 <LogIn className="w-3.5 h-3.5" />
                 <span>去登录</span>
@@ -266,12 +266,12 @@ export function SongMemoryModal({
               正在获取《{activeSong.name}》的回忆坐标...
             </div>
           ) : activeError ? (
-            <div className="rounded-2xl bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)] p-6 text-center space-y-3">
+            <div className="p-6 text-center space-y-3">
               <p className="text-xs text-[var(--am-text-secondary)]">{activeError}</p>
               <button
                 type="button"
                 onClick={() => setReloadNonce((n) => n + 1)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs font-medium text-[var(--am-text-primary)] am-press cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-primary)] am-press cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 <span>重试</span>
@@ -280,26 +280,16 @@ export function SongMemoryModal({
           ) : (
             <>
               {activeStats?.firstListen ? (
-                <div className="rounded-2xl bg-gradient-to-br from-[rgba(var(--am-accent-rgb),0.15)] via-[var(--am-bg-surface)] to-[var(--am-bg-card)] border border-[rgba(var(--am-accent-rgb),0.24)] p-5 space-y-2.5">
+                <div className="bg-gradient-to-br from-[rgba(var(--am-accent-rgb),0.14)] via-[var(--am-bg-surface)] to-transparent px-5 py-5 space-y-2.5 border-l-2 border-[var(--am-accent)]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--am-accent)]">
                       <CalendarHeart className="w-4 h-4" />
                       <span>第一次听这首歌</span>
                     </span>
-                    <div className="flex items-center gap-1.5">
-                      {activeStats.firstListen.season && (
-                        <span className="px-2 py-0.5 rounded-full bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)] text-[10px] font-medium text-[var(--am-text-secondary)]">
-                          {activeStats.firstListen.season}
-                        </span>
-                      )}
-                      {activeStats.firstListen.period && (
-                        <span className="px-2 py-0.5 rounded-full bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)] text-[10px] font-medium text-[var(--am-text-secondary)]">
-                          {activeStats.firstListen.period}
-                        </span>
-                      )}
-                      <span className="px-2 py-0.5 rounded-full bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)] text-[10px] font-medium text-[var(--am-text-secondary)]">
-                        {activeStats.firstListen.weekday}
-                      </span>
+                    <div className="flex items-center gap-2 text-[11px] font-medium text-[var(--am-text-muted)]">
+                      {[activeStats.firstListen.season, activeStats.firstListen.period, activeStats.firstListen.weekday]
+                        .filter(Boolean)
+                        .join(' · ')}
                     </div>
                   </div>
                   <div className="text-2xl font-bold text-[var(--am-text-primary)] tracking-tight tabular-nums">
@@ -317,7 +307,7 @@ export function SongMemoryModal({
                   )}
                 </div>
               ) : (
-                <div className="rounded-2xl bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)] p-5 text-center space-y-1.5">
+                <div className="px-5 py-6 text-center space-y-1.5">
                   <p className="text-sm font-medium text-[var(--am-text-primary)]">
                     暂未生成《{activeSong.name}》的初次听歌坐标
                   </p>
@@ -333,9 +323,9 @@ export function SongMemoryModal({
                 activeStats?.redHeartDesc ||
                 (activeStats && activeStats.redHeartCount !== null) ||
                 recentText) && (
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-2 divide-x divide-y divide-[var(--am-border-subtle)]">
                   {activeStats && activeStats.totalPlayCount !== null && (
-                    <div className="p-3.5 rounded-xl bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)] space-y-1">
+                    <div className="px-5 py-3.5 space-y-1">
                       <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--am-text-muted)]">
                         <Music2 className="w-3.5 h-3.5" />
                         <span>累计播放</span>
@@ -352,7 +342,7 @@ export function SongMemoryModal({
                   )}
 
                   {activeStats?.playMost && (
-                    <div className="p-3.5 rounded-xl bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)] space-y-1">
+                    <div className="px-5 py-3.5 space-y-1">
                       <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--am-text-muted)]">
                         <Flame className="w-3.5 h-3.5 text-[var(--am-accent)]" />
                         <span>单日循环最多</span>
@@ -367,7 +357,7 @@ export function SongMemoryModal({
                   )}
 
                   {activeStats?.firstLikeDate ? (
-                    <div className="p-3.5 rounded-xl bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)] space-y-1">
+                    <div className="px-5 py-3.5 space-y-1">
                       <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--am-text-muted)]">
                         <Heart className="w-3.5 h-3.5 text-[var(--am-accent)]" />
                         <span>首次红心</span>
@@ -377,7 +367,7 @@ export function SongMemoryModal({
                       </div>
                     </div>
                   ) : activeStats && (activeStats.redHeartDesc || activeStats.redHeartCount !== null) ? (
-                    <div className="p-3.5 rounded-xl bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)] space-y-1">
+                    <div className="px-5 py-3.5 space-y-1">
                       <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--am-text-muted)]">
                         <Heart className="w-3.5 h-3.5 text-[var(--am-accent)]" />
                         <span>全网红心</span>
@@ -391,7 +381,7 @@ export function SongMemoryModal({
                   ) : null}
 
                   {recentText && (
-                    <div className="p-3.5 rounded-xl bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)] space-y-1">
+                    <div className="px-5 py-3.5 space-y-1">
                       <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--am-text-muted)]">
                         <Clock className="w-3.5 h-3.5" />
                         <span>最近播放</span>
@@ -406,15 +396,15 @@ export function SongMemoryModal({
               )}
 
               {activeStats && activeStats.extraNotes.length > 0 && (
-                <section className="space-y-2">
-                  <h3 className="text-xs font-semibold text-[var(--am-text-muted)] uppercase tracking-wider">
+                <section className="px-5 py-4 space-y-2.5">
+                  <h3 className="text-[11px] font-semibold text-[var(--am-text-muted)] uppercase tracking-wider">
                     记忆片段
                   </h3>
-                  <div className="space-y-2">
+                  <div className="divide-y divide-[var(--am-border-subtle)]/60">
                     {activeStats.extraNotes.map((note, idx) => (
                       <div
                         key={`${note.title}-${idx}`}
-                        className="px-3.5 py-2.5 rounded-xl bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)]"
+                        className="py-2 first:pt-0 last:pb-0"
                       >
                         <div className="text-xs font-medium text-[var(--am-text-primary)]">
                           {note.title}
@@ -431,11 +421,11 @@ export function SongMemoryModal({
               )}
 
               {hasWiki && wiki && (
-                <section className="space-y-2.5 pt-1">
-                  <h3 className="text-xs font-semibold text-[var(--am-text-muted)] uppercase tracking-wider">
+                <section className="px-5 py-4 space-y-2.5">
+                  <h3 className="text-[11px] font-semibold text-[var(--am-text-muted)] uppercase tracking-wider">
                     音乐百科
                   </h3>
-                  <div className="p-3.5 rounded-xl bg-[var(--am-bg-surface)] border border-[var(--am-border-subtle)] space-y-2.5 text-xs">
+                  <div className="space-y-2 text-xs">
                     {(wiki.genres.length > 0 || wiki.languages.length > 0 || wiki.bpm) && (
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[var(--am-text-secondary)]">
                         {wiki.genres.length > 0 && (
@@ -471,15 +461,10 @@ export function SongMemoryModal({
                       </div>
                     )}
                     {wiki.tags.length > 0 && (
-                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pt-0.5 text-[11px] text-[var(--am-text-secondary)]">
                         <Tag className="w-3 h-3 text-[var(--am-text-muted)] shrink-0" />
                         {wiki.tags.map((tag) => (
-                          <span
-                            key={tag}
-                            className="px-2 py-0.5 rounded-full bg-[var(--am-bg-card)] border border-[var(--am-border-subtle)] text-[11px] text-[var(--am-text-secondary)]"
-                          >
-                            {tag}
-                          </span>
+                          <span key={tag}>#{tag}</span>
                         ))}
                       </div>
                     )}

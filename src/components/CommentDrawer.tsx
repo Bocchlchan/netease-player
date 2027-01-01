@@ -336,7 +336,7 @@ export function CommentDrawer({
           <button
             onClick={onClose}
             title="关闭 (Esc)"
-            className="w-7 h-7 rounded-md inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer shrink-0"
+            className="w-7 h-7 rounded-none inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -347,7 +347,7 @@ export function CommentDrawer({
           className="px-4 py-3 border-b border-[var(--am-border-subtle)] space-y-2 shrink-0"
         >
           {replyTarget && (
-            <div className="flex items-center justify-between gap-2 px-2.5 py-1 rounded-md bg-[var(--am-bg-surface)] text-[11px] text-[var(--am-text-secondary)]">
+            <div className="flex items-center justify-between gap-2 px-2.5 py-1 rounded-none border-l-2 border-[var(--am-accent)] bg-[var(--am-bg-surface)] text-[11px] text-[var(--am-text-secondary)]">
               <span className="truncate">回复 @{replyTarget.user.nickname}</span>
               <button
                 type="button"
@@ -373,12 +373,12 @@ export function CommentDrawer({
               onFocus={() => {
                 if (!user) onRequireLogin()
               }}
-              className="flex-1 min-w-0 h-8 px-3 rounded-lg bg-[var(--am-bg-main)] border border-[var(--am-border)] text-xs text-[var(--am-text-primary)] placeholder:text-[var(--am-text-faint)] focus:outline-none focus:ring-1 focus:ring-[var(--am-accent)]"
+              className="flex-1 min-w-0 h-8 px-3 rounded-none bg-[var(--am-bg-surface)] border-0 border-b border-[var(--am-border)] focus:border-[var(--am-accent)] text-xs text-[var(--am-text-primary)] placeholder:text-[var(--am-text-faint)] focus:outline-none"
             />
             <button
               type="submit"
               disabled={!draft.trim() || submitting}
-              className="h-8 px-3 rounded-lg bg-[var(--am-accent)] hover:brightness-110 disabled:opacity-45 text-xs font-medium text-[var(--am-accent-fg)] inline-flex items-center gap-1 am-press cursor-pointer shrink-0"
+              className="h-8 px-3 rounded-none bg-[var(--am-accent)] hover:brightness-110 disabled:opacity-45 text-xs font-medium text-[var(--am-accent-fg)] inline-flex items-center gap-1 am-press cursor-pointer shrink-0"
             >
               {submitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
               <span>发送</span>
@@ -431,7 +431,7 @@ export function CommentDrawer({
                         src={normalizeImgUrl(c.user?.avatarUrl, '80y80')}
                         alt={c.user?.nickname ?? ''}
                         thumbSize={80}
-                        wrapperClassName="w-8 h-8 rounded-full ring-1 ring-[var(--am-border)]"
+                        wrapperClassName="w-8 h-8 rounded-full"
                         className="w-full h-full object-cover"
                       />
                     </button>
@@ -457,7 +457,7 @@ export function CommentDrawer({
                       </p>
 
                       {quote && (
-                        <div className="mt-1.5 px-2.5 py-1.5 rounded-md bg-[var(--am-bg-surface)] border-l-2 border-[var(--am-accent)] text-[11.5px] text-[var(--am-text-muted)] break-words">
+                        <div className="mt-1.5 px-2.5 py-1.5 rounded-none bg-[var(--am-bg-surface)] border-l-2 border-[var(--am-accent)] text-[11.5px] text-[var(--am-text-muted)] break-words">
                           <span className="font-medium text-[var(--am-text-secondary)]">
                             @{quote.user?.nickname ?? '用户'}：
                           </span>
@@ -551,7 +551,7 @@ export function CommentDrawer({
                   <button
                     onClick={() => void handleLoadMore()}
                     disabled={loadingMore}
-                    className="h-7 px-4 rounded-lg bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border border-[var(--am-border)] text-xs text-[var(--am-text-secondary)] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    className="h-7 px-4 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs text-[var(--am-text-secondary)] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                   >
                     {loadingMore && <Loader2 className="w-3 h-3 animate-spin" />}
                     <span>{loadingMore ? '加载中...' : '加载更多评论'}</span>

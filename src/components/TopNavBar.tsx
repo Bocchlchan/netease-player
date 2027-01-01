@@ -87,7 +87,7 @@ export function TopNavBar({
       className="h-9 border-b border-[var(--am-border-subtle)] bg-[var(--am-bg-subbar)] am-top-nav px-3 grid gap-2 items-center shrink-0 transition-colors duration-300 z-20 relative select-none"
     >
       <div className="am-nav-history flex items-center gap-2">
-        <div className="inline-flex items-center rounded-md border border-[var(--am-border)] bg-[var(--am-bg-main)] overflow-hidden">
+        <div className="inline-flex items-center rounded-none bg-[var(--am-bg-surface)] divide-x divide-[var(--am-border-subtle)] overflow-hidden">
           <button
             onClick={onBack}
             disabled={!canGoBack}
@@ -96,7 +96,6 @@ export function TopNavBar({
           >
             <ChevronLeft className="w-3.5 h-3.5" />
           </button>
-          <div className="w-px h-3.5 bg-[var(--am-border)]" />
           <button
             onClick={onForward}
             disabled={!canGoForward}
@@ -110,24 +109,24 @@ export function TopNavBar({
         <div className="relative">
           <button
             onClick={() => setOpenMenu((m) => (m === 'media' ? null : 'media'))}
-            className="am-media-toggle h-6 whitespace-nowrap px-2.5 rounded-md border border-[var(--am-border)] bg-[var(--am-bg-main)] hover:bg-[var(--am-bg-surface)] text-[12px] text-[var(--am-text-primary)] font-medium inline-flex items-center gap-1.5 cursor-pointer transition"
+            className="am-media-toggle h-6 whitespace-nowrap px-2.5 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[12px] text-[var(--am-text-primary)] font-medium inline-flex items-center gap-1.5 cursor-pointer transition"
           >
             <Music2 className="w-3.5 h-3.5 text-[var(--am-text-muted)]" />
             <span>{mediaLabel}</span>
-            <ChevronDown className="w-3 h-3 text-[var(--am-text-muted)] ml-1" />
+            <ChevronDown className="w-3 h-3 text-[var(--am-text-muted)] ml-0.5" />
           </button>
           {mediaMenu.rendered && (
             <div
               className={`${
                 mediaMenu.closing ? 'am-popover-exit' : 'am-popover-enter'
-              } origin-top-left overflow-y-auto max-h-[calc(100cqh-var(--am-player-height)-3rem)] absolute left-0 top-7 w-40 rounded-lg bg-[var(--am-bg-popover)] border border-[var(--am-border)] shadow-[var(--am-shadow-popover)] p-1 z-50`}
+              } am-shell-sm origin-top-left overflow-y-auto overflow-x-hidden max-h-[calc(100cqh-var(--am-player-height)-3rem)] absolute left-0 top-7 w-40 bg-[var(--am-bg-popover)] py-1.5 z-50`}
             >
               <button
                 onClick={() => {
                   setOpenMenu(null)
                   onNavigate('library')
                 }}
-                className="w-full px-2.5 py-1.5 rounded text-left text-xs hover:bg-[var(--am-accent)] hover:text-[var(--am-accent-fg)] cursor-pointer"
+                className="w-full px-3.5 py-1.5 rounded-none text-left text-xs hover:bg-[var(--am-accent)] hover:text-[var(--am-accent-fg)] cursor-pointer transition-colors"
               >
                 音乐资料库
               </button>
@@ -136,7 +135,7 @@ export function TopNavBar({
                   setOpenMenu(null)
                   onNavigate('new')
                 }}
-                className="w-full px-2.5 py-1.5 rounded text-left text-xs hover:bg-[var(--am-accent)] hover:text-[var(--am-accent-fg)] cursor-pointer"
+                className="w-full px-3.5 py-1.5 rounded-none text-left text-xs hover:bg-[var(--am-accent)] hover:text-[var(--am-accent-fg)] cursor-pointer transition-colors"
               >
                 音乐推荐
               </button>
@@ -145,7 +144,7 @@ export function TopNavBar({
                   setOpenMenu(null)
                   onOpenLikedPlaylist()
                 }}
-                className="w-full px-2.5 py-1.5 rounded text-left text-xs hover:bg-[var(--am-accent)] hover:text-[var(--am-accent-fg)] cursor-pointer"
+                className="w-full px-3.5 py-1.5 rounded-none text-left text-xs hover:bg-[var(--am-accent)] hover:text-[var(--am-accent-fg)] cursor-pointer transition-colors"
               >
                 我喜欢的音乐
               </button>
@@ -154,7 +153,7 @@ export function TopNavBar({
                   setOpenMenu(null)
                   onNavigate('record')
                 }}
-                className="w-full px-2.5 py-1.5 rounded text-left text-xs hover:bg-[var(--am-accent)] hover:text-[var(--am-accent-fg)] cursor-pointer"
+                className="w-full px-3.5 py-1.5 rounded-none text-left text-xs hover:bg-[var(--am-accent)] hover:text-[var(--am-accent-fg)] cursor-pointer transition-colors"
               >
                 最近播放
               </button>
@@ -163,7 +162,7 @@ export function TopNavBar({
                   setOpenMenu(null)
                   onNavigate('sublist')
                 }}
-                className="w-full px-2.5 py-1.5 rounded text-left text-xs hover:bg-[var(--am-accent)] hover:text-[var(--am-accent-fg)] cursor-pointer"
+                className="w-full px-3.5 py-1.5 rounded-none text-left text-xs hover:bg-[var(--am-accent)] hover:text-[var(--am-accent-fg)] cursor-pointer transition-colors"
               >
                 我的收藏
               </button>
@@ -172,7 +171,7 @@ export function TopNavBar({
                   setOpenMenu(null)
                   onNavigate('podcasts')
                 }}
-                className="w-full px-2.5 py-1.5 rounded text-left text-xs hover:bg-[var(--am-accent)] hover:text-[var(--am-accent-fg)] cursor-pointer"
+                className="w-full px-3.5 py-1.5 rounded-none text-left text-xs hover:bg-[var(--am-accent)] hover:text-[var(--am-accent-fg)] cursor-pointer transition-colors"
               >
                 我的播客
               </button>
@@ -181,7 +180,7 @@ export function TopNavBar({
                   setOpenMenu(null)
                   onNavigate('downloads')
                 }}
-                className="w-full px-2.5 py-1.5 rounded text-left text-xs hover:bg-[var(--am-accent)] hover:text-[var(--am-accent-fg)] cursor-pointer"
+                className="w-full px-3.5 py-1.5 rounded-none text-left text-xs hover:bg-[var(--am-accent)] hover:text-[var(--am-accent-fg)] cursor-pointer transition-colors"
               >
                 下载管理
               </button>
@@ -190,7 +189,7 @@ export function TopNavBar({
                   setOpenMenu(null)
                   onNavigate('local')
                 }}
-                className="w-full px-2.5 py-1.5 rounded text-left text-xs hover:bg-[var(--am-accent)] hover:text-[var(--am-accent-fg)] cursor-pointer"
+                className="w-full px-3.5 py-1.5 rounded-none text-left text-xs hover:bg-[var(--am-accent)] hover:text-[var(--am-accent-fg)] cursor-pointer transition-colors"
               >
                 本地音乐
               </button>
@@ -199,7 +198,7 @@ export function TopNavBar({
                   setOpenMenu(null)
                   onNavigate('cloud')
                 }}
-                className="w-full px-2.5 py-1.5 rounded text-left text-xs hover:bg-[var(--am-accent)] hover:text-[var(--am-accent-fg)] cursor-pointer"
+                className="w-full px-3.5 py-1.5 rounded-none text-left text-xs hover:bg-[var(--am-accent)] hover:text-[var(--am-accent-fg)] cursor-pointer transition-colors"
               >
                 我的音乐网盘
               </button>
@@ -210,7 +209,7 @@ export function TopNavBar({
                     setOpenMenu(null)
                     onNavigate('profile')
                   }}
-                  className="w-full px-2.5 py-1.5 rounded text-left text-xs hover:bg-[var(--am-accent)] hover:text-[var(--am-accent-fg)] cursor-pointer"
+                  className="w-full px-3.5 py-1.5 rounded-none text-left text-xs hover:bg-[var(--am-accent)] hover:text-[var(--am-accent-fg)] cursor-pointer transition-colors"
                 >
                   我的歌单 ({userPlaylistsCount})
                 </button>
@@ -220,7 +219,7 @@ export function TopNavBar({
                   setOpenMenu(null)
                   onToggleSettings()
                 }}
-                className="w-full px-2.5 py-1.5 rounded text-left text-xs hover:bg-[var(--am-accent)] hover:text-[var(--am-accent-fg)] cursor-pointer"
+                className="w-full px-3.5 py-1.5 rounded-none text-left text-xs hover:bg-[var(--am-accent)] hover:text-[var(--am-accent-fg)] cursor-pointer transition-colors"
               >
                 偏好设置
               </button>
@@ -229,7 +228,7 @@ export function TopNavBar({
         </div>
       </div>
 
-      <nav className="flex overflow-x-auto no-scrollbar items-center gap-1">
+      <nav className="flex h-full overflow-x-auto no-scrollbar items-stretch gap-1">
         {[
           { id: 'library' as const, label: '资料库', active: view === 'library' },
           { id: 'new' as const, label: '为你推荐', active: view === 'new' || view === 'daily' },
@@ -241,10 +240,10 @@ export function TopNavBar({
           <button
             key={tab.id}
             onClick={() => onNavigate(tab.id)}
-            className={`h-6 px-2 lg:px-3 rounded-md text-[12px] whitespace-nowrap shrink-0 transition cursor-pointer am-press ${
+            className={`px-2.5 lg:px-3.5 rounded-none text-[12px] whitespace-nowrap shrink-0 transition cursor-pointer inline-flex items-center border-b-2 ${
               tab.active
-                ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)] font-semibold shadow-sm'
-                : 'text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface)]'
+                ? 'border-[var(--am-accent)] text-[var(--am-text-primary)] font-semibold'
+                : 'border-transparent text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface)]'
             }`}
           >
             {tab.label}
@@ -258,7 +257,7 @@ export function TopNavBar({
             <button
               onClick={() => setOpenMenu((m) => (m === 'account' ? null : 'account'))}
               title={user.nickname}
-              className="h-6 px-1.5 rounded-md border border-[var(--am-border)] bg-[var(--am-bg-main)] hover:bg-[var(--am-bg-surface)] text-[12px] text-[var(--am-text-secondary)] inline-flex items-center gap-1.5 cursor-pointer transition"
+              className="h-6 px-2 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[12px] text-[var(--am-text-secondary)] inline-flex items-center gap-1.5 cursor-pointer transition"
             >
               <SmoothImage
                 src={normalizeImgUrl(user.avatarUrl, '60y60')}
@@ -293,7 +292,7 @@ export function TopNavBar({
         ) : (
           <button
             onClick={onOpenLogin}
-            className="am-login-button h-6 whitespace-nowrap px-2.5 rounded-md text-[12px] font-medium bg-[rgba(var(--am-accent-rgb),0.14)] hover:bg-[rgba(var(--am-accent-rgb),0.22)] text-[var(--am-accent)] inline-flex items-center gap-1 cursor-pointer transition am-press"
+            className="am-login-button h-6 whitespace-nowrap px-2.5 rounded-none text-[12px] font-medium bg-[rgba(var(--am-accent-rgb),0.14)] hover:bg-[rgba(var(--am-accent-rgb),0.22)] text-[var(--am-accent)] inline-flex items-center gap-1 cursor-pointer transition am-press"
           >
             <LogIn className="w-3 h-3" />
             <span>登录</span>
