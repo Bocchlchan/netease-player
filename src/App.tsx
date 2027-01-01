@@ -1245,7 +1245,7 @@ export default function App() {
           >
             {errorMsg && (
               <div
-                className={`${view === 'library' ? 'mx-7 mt-4 mb-2' : 'mb-5'} px-4 py-2.5 rounded-none bg-[var(--am-bg-surface)] border-l-2 border-l-[var(--am-accent)] text-[var(--am-text-secondary)] text-xs flex items-center justify-between am-panel-enter`}
+                className={`${view === 'library' ? 'mx-7 mt-4 mb-2' : 'mb-5'} px-4 py-2.5 am-item bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] text-xs flex items-center justify-between am-panel-enter`}
               >
                 <span>{errorMsg}</span>
                 <button

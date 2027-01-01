@@ -140,7 +140,7 @@ export function MvDetailView({
       }`}
     >
       <div className="min-w-0 space-y-5">
-      <div className="aspect-video w-full max-h-[calc(100vh-220px)] rounded-none overflow-hidden bg-black flex items-center justify-center">
+      <div className="aspect-video w-full max-h-[calc(100vh-220px)] am-plate overflow-hidden bg-black flex items-center justify-center">
         {loading ? (
           <span className="text-sm text-white/60">正在加载高清 MV...</span>
         ) : videoUrl ? (
@@ -232,7 +232,7 @@ export function MvDetailView({
                 ...source,
               })
             }
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[13px] font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer disabled:opacity-60 disabled:cursor-default"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[13px] font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer disabled:opacity-60 disabled:cursor-default"
           >
             <Download className="w-3.5 h-3.5" />
             <span>{isDownloadingMv ? `下载中 ${mvDownloadTask?.percent ?? 0}%` : '下载'}</span>
@@ -249,7 +249,7 @@ export function MvDetailView({
                 url: `https://music.163.com/#/mv?id=${mvId}`,
               })
             }
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[13px] font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[13px] font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer"
           >
             <Share2 className="w-3.5 h-3.5" /> 分享
           </button>
@@ -263,7 +263,7 @@ export function MvDetailView({
                 subtitle: artistName || undefined,
               })
             }
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[13px] font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[13px] font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer"
           >
             <MessageSquare className="w-3.5 h-3.5" /> 评论
           </button>
@@ -294,7 +294,7 @@ export function MvDetailView({
           <h2 className="text-sm font-semibold text-[var(--am-text-primary)] px-0.5">
             相关推荐
           </h2>
-          <div className="divide-y divide-[var(--am-border-subtle)]">
+          <div className="space-y-1.5">
             {similarMvs.map((mv) => {
               const cover = normalizeImgUrl(mv.cover ?? mv.imgurl16v9 ?? mv.imgurl, '320y180')
               const artist = mv.artistName ?? mv.artists?.map((a) => a.name).join(' / ') ?? ''
@@ -303,9 +303,9 @@ export function MvDetailView({
                   key={mv.id}
                   type="button"
                   onClick={() => onOpenMv(mv.id)}
-                  className="group w-full flex items-start gap-3 p-1.5 rounded-none hover:bg-[var(--am-bg-surface-hover)] text-left transition cursor-pointer am-press"
+                  className="group w-full flex items-start gap-3 p-1.5 am-item hover:bg-[var(--am-bg-surface-hover)] text-left transition cursor-pointer am-press"
                 >
-                  <div className="relative w-[152px] shrink-0 aspect-video rounded-[4px] overflow-hidden bg-[var(--am-bg-surface)]">
+                  <div className="relative w-[152px] shrink-0 aspect-video rounded-[10px] overflow-hidden bg-[var(--am-bg-surface)]">
                     {cover && (
                       <SmoothImage
                         src={cover}
@@ -321,7 +321,7 @@ export function MvDetailView({
                       </span>
                     </div>
                     {mv.playCount !== undefined && (
-                      <span className="absolute top-1.5 right-1.5 px-1 py-0.5 rounded-none bg-black/65 text-[10px] leading-none text-white tabular-nums">
+                      <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-full bg-black/60 backdrop-blur-sm text-[10px] leading-none text-white tabular-nums">
                         {mv.playCount >= 10000 ? `${(mv.playCount / 10000).toFixed(1)}万` : mv.playCount}
                       </span>
                     )}

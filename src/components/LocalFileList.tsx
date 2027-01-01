@@ -23,7 +23,7 @@ export function LocalFileList({
   showAlbum = false,
 }: LocalFileListProps & { showAlbum?: boolean }) {
   return (
-    <div className="divide-y divide-[var(--am-border-subtle)]">
+    <div className="space-y-0.5">
       {downloadedFiles.map((file, idx) => {
         const baseName = file.fileName.replace(/\.[^.]+$/, '')
         const sepIdx = baseName.lastIndexOf(' - ')
@@ -54,7 +54,7 @@ export function LocalFileList({
               }
               onPlayLocal(file.filePath, title, artist, file.ext, file.size, file.album, file)
             }}
-            className={`group flex items-center gap-3.5 px-3 py-2.5 rounded-none cursor-pointer transition-all duration-200 active:scale-[0.995] ${
+            className={`group flex items-center gap-3.5 px-3 py-2.5 am-item cursor-pointer transition-all duration-200 active:scale-[0.995] ${
               idx % 2 === 1
                 ? 'bg-[var(--am-bg-stripe)] hover:bg-[var(--am-bg-surface-hover)]'
                 : 'hover:bg-[var(--am-bg-surface-hover)]'
@@ -68,11 +68,11 @@ export function LocalFileList({
                 src={coverSrc}
                 alt={title}
                 priority="low"
-                wrapperClassName="w-9 h-9 rounded-[4px] shrink-0"
+                wrapperClassName="w-9 h-9 rounded-[8px] overflow-hidden shrink-0"
                 className="w-full h-full object-cover"
               />
             ) : (
-              <div className="w-9 h-9 rounded-[4px] bg-[var(--am-bg-surface)] flex items-center justify-center text-[10px] font-bold text-[var(--am-accent)] shrink-0">
+              <div className="w-9 h-9 rounded-[8px] bg-[var(--am-bg-surface)] flex items-center justify-center text-[10px] font-bold text-[var(--am-accent)] shrink-0">
                 {file.ext}
               </div>
             )}
@@ -89,7 +89,7 @@ export function LocalFileList({
                       onRepairFile?.(file)
                     }}
                     title="补全歌曲信息"
-                    className="px-1.5 py-0.5 rounded-none bg-[rgba(var(--am-accent-rgb),0.12)] text-[10px] font-medium text-[var(--am-accent)] hover:bg-[rgba(var(--am-accent-rgb),0.2)] transition shrink-0 cursor-pointer"
+                    className="px-2 py-0.5 rounded-full bg-[rgba(var(--am-accent-rgb),0.12)] text-[10px] font-medium text-[var(--am-accent)] hover:bg-[rgba(var(--am-accent-rgb),0.2)] transition shrink-0 cursor-pointer"
                   >
                     待补全
                   </button>
@@ -112,7 +112,7 @@ export function LocalFileList({
                   onClick={() => onRepairFile?.(file)}
                   title="补全歌曲信息"
                   aria-label="补全歌曲信息"
-                  className="p-1.5 rounded-none text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer"
+                  className="p-1.5 rounded-full text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer"
                 >
                   <Tags className="w-3.5 h-3.5" />
                 </button>
@@ -121,7 +121,7 @@ export function LocalFileList({
                 type="button"
                 onClick={() => void window.electronAPI?.showItemInFolder(file.filePath)}
                 title="在文件夹中显示"
-                className="p-1.5 rounded-none text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer"
+                className="p-1.5 rounded-full text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer"
               >
                 <FolderOpen className="w-3.5 h-3.5" />
               </button>
@@ -130,7 +130,7 @@ export function LocalFileList({
                   type="button"
                   onClick={() => onDeleteFile(file)}
                   title="将下载文件移到回收站"
-                  className="p-1.5 rounded-none text-[var(--am-text-muted)] hover:text-rose-500 hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer"
+                  className="p-1.5 rounded-full text-[var(--am-text-muted)] hover:text-rose-500 hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>

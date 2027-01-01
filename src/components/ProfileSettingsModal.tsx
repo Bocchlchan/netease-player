@@ -236,7 +236,7 @@ function ProfileSettingsForm({
               setNicknameHint('')
             }}
             placeholder="请输入昵称"
-            className="w-full h-9 bg-[var(--am-bg-surface)] border-0 border-b border-[var(--am-border)] focus:border-[var(--am-accent)] rounded-none px-3 text-xs text-[var(--am-text-primary)] focus:outline-none"
+            className="w-full h-9 bg-[var(--am-bg-surface)] am-field px-3.5 text-xs text-[var(--am-text-primary)] focus:outline-none"
           />
           {nicknameHint && (
             <p className="text-[11px] text-[var(--am-text-muted)]">{nicknameHint}</p>
@@ -256,7 +256,7 @@ function ProfileSettingsForm({
             value={signature}
             onChange={(e) => setSignature(e.target.value)}
             placeholder="写点什么介绍自己…"
-            className="w-full bg-[var(--am-bg-surface)] border-0 border-b border-[var(--am-border)] focus:border-[var(--am-accent)] rounded-none px-3 py-2 text-xs text-[var(--am-text-primary)] resize-none focus:outline-none"
+            className="w-full bg-[var(--am-bg-surface)] am-field px-3.5 py-2 text-xs text-[var(--am-text-primary)] resize-none focus:outline-none"
           />
         </div>
 
@@ -281,7 +281,7 @@ function ProfileSettingsForm({
               type="date"
               value={birthdayStr}
               onChange={(e) => setBirthdayStr(e.target.value)}
-              className="w-full h-8 bg-[var(--am-bg-surface)] border-0 border-b border-[var(--am-border)] focus:border-[var(--am-accent)] rounded-none px-2.5 text-xs text-[var(--am-text-primary)] focus:outline-none"
+              className="w-full h-8 bg-[var(--am-bg-surface)] am-field px-3 text-xs text-[var(--am-text-primary)] focus:outline-none"
             />
           </div>
         </div>
@@ -297,7 +297,7 @@ function ProfileSettingsForm({
                   const firstCity = regions.provinces.find((p) => p.id === nextProv)?.cities[0]?.id ?? 0
                   setBaseRegion((prev) => ({ ...prev, province: nextProv, city: firstCity }))
                 }}
-                className="w-full h-8 bg-[var(--am-bg-surface)] border-0 border-b border-[var(--am-border)] focus:border-[var(--am-accent)] rounded-none px-2.5 text-xs text-[var(--am-text-primary)] focus:outline-none"
+                className="w-full h-8 bg-[var(--am-bg-surface)] am-field px-3 text-xs text-[var(--am-text-primary)] focus:outline-none"
               >
                 <option value={0}>未选择</option>
                 {regions.provinces.map((p) => (
@@ -310,7 +310,7 @@ function ProfileSettingsForm({
               <select
                 value={baseRegion.city}
                 onChange={(e) => setBaseRegion((prev) => ({ ...prev, city: Number(e.target.value) }))}
-                className="w-full h-8 bg-[var(--am-bg-surface)] border-0 border-b border-[var(--am-border)] focus:border-[var(--am-accent)] rounded-none px-2.5 text-xs text-[var(--am-text-primary)] focus:outline-none"
+                className="w-full h-8 bg-[var(--am-bg-surface)] am-field px-3 text-xs text-[var(--am-text-primary)] focus:outline-none"
               >
                 <option value={0}>未选择</option>
                 {cities.map((c) => (
@@ -364,18 +364,18 @@ function ProfileSettingsForm({
         </div>
       </div>
 
-      <div className="border-t border-[var(--am-border-subtle)] grid grid-cols-2 divide-x divide-[var(--am-border-subtle)]">
+      <div className="px-5 py-3.5 border-t border-[var(--am-border-subtle)] flex items-center justify-end gap-2">
         <button
           type="button"
           onClick={onClose}
-          className="h-10 rounded-none hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-secondary)] cursor-pointer transition"
+          className="h-8 px-4 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-secondary)] cursor-pointer transition"
         >
           取消
         </button>
         <button
           type="submit"
           disabled={saving}
-          className="h-10 rounded-none bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 transition"
+          className="h-8 px-5 rounded-full bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 transition"
         >
           {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
           <span>{saving ? '保存中…' : '保存'}</span>
@@ -421,7 +421,7 @@ export function ProfileSettingsModal({
             type="button"
             aria-label="关闭个人信息设置"
             onClick={onClose}
-            className="w-7 h-7 rounded-none inline-flex items-center justify-center hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] am-press cursor-pointer shrink-0"
+            className="w-7 h-7 rounded-full inline-flex items-center justify-center hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] am-press cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>

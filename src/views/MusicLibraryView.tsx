@@ -110,8 +110,8 @@ function MiniLibraryMockup() {
           <span className="w-2 h-2 rounded-full bg-[var(--am-text-faint)]/40" />
           <span className="w-2 h-2 rounded-full bg-[var(--am-text-faint)]/40" />
         </div>
-        <div className="w-20 h-3 rounded-none bg-[var(--am-bg-surface)]" />
-        <div className="w-8 h-3 rounded-none bg-[var(--am-bg-surface)]" />
+        <div className="w-20 h-3 rounded-full bg-[var(--am-bg-surface)]" />
+        <div className="w-8 h-3 rounded-full bg-[var(--am-bg-surface)]" />
       </div>
       <div className="flex h-[250px]">
         <div className="w-[104px] border-r border-[var(--am-border-subtle)] bg-[var(--am-bg-subbar)] p-2.5 space-y-1.5">
@@ -119,7 +119,7 @@ function MiniLibraryMockup() {
           {LIBRARY_NAV.map(({ label, id }) => (
             <div
               key={label}
-              className={`h-5 px-2 rounded-none text-[10px] flex items-center ${
+              className={`h-5 px-2 rounded-[6px] text-[10px] flex items-center ${
                 id === 'albums'
                   ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)] font-medium'
                   : 'text-[var(--am-text-muted)]'
@@ -129,15 +129,15 @@ function MiniLibraryMockup() {
             </div>
           ))}
           <div className="pt-2 text-[9px] font-semibold text-[var(--am-text-faint)] px-1">播放列表</div>
-          <div className="h-2.5 w-4/5 mx-1 rounded-none bg-[var(--am-bg-surface)]" />
-          <div className="h-2.5 w-3/5 mx-1 rounded-none bg-[var(--am-bg-surface)]" />
-          <div className="h-2.5 w-2/3 mx-1 rounded-none bg-[var(--am-bg-surface)]" />
+          <div className="h-2.5 w-4/5 mx-1 rounded-full bg-[var(--am-bg-surface)]" />
+          <div className="h-2.5 w-3/5 mx-1 rounded-full bg-[var(--am-bg-surface)]" />
+          <div className="h-2.5 w-2/3 mx-1 rounded-full bg-[var(--am-bg-surface)]" />
         </div>
         <div className="flex-1 p-3.5 grid grid-cols-3 gap-2.5 content-start bg-[var(--am-bg-main)]">
           {[0, 1, 2, 3, 4, 5].map((i) => (
             <div key={i} className="space-y-1.5">
               <div
-                className="aspect-square rounded-[4px]"
+                className="aspect-square rounded-[6px]"
                 style={{
                   background:
                     i % 3 === 0
@@ -147,8 +147,8 @@ function MiniLibraryMockup() {
                         : 'linear-gradient(135deg, rgba(var(--am-ambient-rgb), 0.2), var(--am-bg-card))',
                 }}
               />
-              <div className="h-1.5 w-4/5 rounded-none bg-[var(--am-bg-surface-hover)]" />
-              <div className="h-1.5 w-1/2 rounded-none bg-[var(--am-bg-surface)]" />
+              <div className="h-1.5 w-4/5 rounded-full bg-[var(--am-bg-surface-hover)]" />
+              <div className="h-1.5 w-1/2 rounded-full bg-[var(--am-bg-surface)]" />
             </div>
           ))}
         </div>
@@ -170,19 +170,19 @@ function SearchField({
 }) {
   return (
     <div className={`relative min-w-0 max-w-full ${className}`}>
-      <Search className="w-3.5 h-3.5 text-[var(--am-text-faint)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+      <Search className="w-3.5 h-3.5 text-[var(--am-text-faint)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
       <input
         type="text"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full h-8 pl-8 pr-7 rounded-none bg-[var(--am-bg-surface)] border-0 border-b border-[var(--am-border)] focus:border-[var(--am-accent)] outline-none text-xs text-[var(--am-text-primary)] placeholder:text-[var(--am-text-faint)]"
+        className="w-full h-8 pl-8 pr-7 rounded-full bg-[var(--am-bg-surface)] shadow-[inset_0_0_0_0.5px_var(--am-shell-rim)] focus:shadow-[inset_0_0_0_1.5px_rgba(var(--am-accent-rgb),0.72)] outline-none text-xs text-[var(--am-text-primary)] placeholder:text-[var(--am-text-faint)] transition-shadow"
       />
       {value && (
         <button
           type="button"
           onClick={() => onChange('')}
-          className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--am-text-faint)] hover:text-[var(--am-text-primary)] cursor-pointer"
+          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--am-text-faint)] hover:text-[var(--am-text-primary)] cursor-pointer"
         >
           <X className="w-3 h-3" />
         </button>
@@ -453,9 +453,9 @@ export function MusicLibraryView({
   return (
     <div className="am-library flex h-full overflow-hidden">
       <aside className="w-[clamp(124px,21cqw,208px)] shrink-0 border-r border-[var(--am-border-subtle)] bg-[var(--am-bg-subbar)]/75 flex flex-col overflow-hidden">
-        <div className="flex-1 overflow-y-auto py-3 space-y-4 am-fade-y-tight">
-          <div>
-            <div className="px-3.5 pb-1.5 text-[11px] font-semibold tracking-wide text-[var(--am-text-muted)]">
+        <div className="flex-1 overflow-y-auto px-2 py-3 space-y-4 am-fade-y-tight">
+          <div className="space-y-0.5">
+            <div className="px-2 pb-1.5 text-[11px] font-semibold tracking-wide text-[var(--am-text-muted)]">
               资料库
             </div>
             {LIBRARY_NAV.map((item) => {
@@ -465,10 +465,10 @@ export function MusicLibraryView({
                   key={item.id}
                   type="button"
                   onClick={() => handleSelectSection(item.id)}
-                  className={`w-full h-7 px-3 rounded-none border-l-2 text-[12.5px] inline-flex items-center gap-2 transition cursor-pointer ${
+                  className={`w-full h-8 px-2.5 am-item text-[12.5px] inline-flex items-center gap-2 transition cursor-pointer ${
                     active
-                      ? 'border-l-[var(--am-accent)] bg-[rgba(var(--am-accent-rgb),0.12)] text-[var(--am-accent)] font-semibold'
-                      : 'border-l-transparent text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface)]'
+                      ? 'bg-[rgba(var(--am-accent-rgb),0.12)] text-[var(--am-accent)] font-semibold'
+                      : 'text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface)]'
                   }`}
                 >
                   <span className={active ? 'opacity-100' : 'text-[var(--am-text-muted)]'}>
@@ -480,8 +480,8 @@ export function MusicLibraryView({
             })}
           </div>
 
-          <div>
-            <div className="px-3.5 pb-1.5 flex items-center justify-between">
+          <div className="space-y-0.5">
+            <div className="px-2 pb-1.5 flex items-center justify-between">
               <button
                 type="button"
                 onClick={() => setPlaylistsExpanded((v) => !v)}
@@ -499,7 +499,7 @@ export function MusicLibraryView({
                   type="button"
                   title="新建歌单"
                   onClick={onCreatePlaylist}
-                  className="w-4 h-4 rounded-none inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface)] cursor-pointer"
+                  className="w-5 h-5 rounded-full inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface)] cursor-pointer"
                 >
                   <Plus className="w-3 h-3" />
                 </button>
@@ -507,7 +507,7 @@ export function MusicLibraryView({
             </div>
             {onRetryPlaylists && (
               <button type="button" onClick={onRetryPlaylists}
-                className="flex items-center gap-1.5 px-3.5 py-2 text-xs text-[var(--am-accent)] cursor-pointer">
+                className="flex items-center gap-1.5 px-2.5 py-2 text-xs text-[var(--am-accent)] cursor-pointer">
                 <RefreshCw className="w-3.5 h-3.5" /> 重新加载歌单
               </button>
             )}
@@ -517,10 +517,10 @@ export function MusicLibraryView({
                   <button
                     type="button"
                     onClick={() => void openLibraryPlaylist(likedPlaylist.id)}
-                    className={`w-full h-7 px-3 rounded-none border-l-2 text-[12px] inline-flex items-center gap-2 transition cursor-pointer ${
+                    className={`w-full h-8 px-2.5 am-item text-[12px] inline-flex items-center gap-2 transition cursor-pointer ${
                       selectedPlaylistId === likedPlaylist.id
-                        ? 'border-l-[var(--am-accent)] bg-[rgba(var(--am-accent-rgb),0.12)] text-[var(--am-accent)] font-semibold'
-                        : 'border-l-transparent text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface)]'
+                        ? 'bg-[rgba(var(--am-accent-rgb),0.12)] text-[var(--am-accent)] font-semibold'
+                        : 'text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface)]'
                     }`}
                   >
                     <Heart
@@ -540,10 +540,10 @@ export function MusicLibraryView({
                       key={pl.id}
                       type="button"
                       onClick={() => void openLibraryPlaylist(pl.id)}
-                      className={`w-full h-7 px-3 rounded-none border-l-2 text-[12px] inline-flex items-center gap-2 transition cursor-pointer ${
+                      className={`w-full h-8 px-2.5 am-item text-[12px] inline-flex items-center gap-2 transition cursor-pointer ${
                         active
-                          ? 'border-l-[var(--am-accent)] bg-[rgba(var(--am-accent-rgb),0.12)] text-[var(--am-accent)] font-semibold'
-                          : 'border-l-transparent text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface)]'
+                          ? 'bg-[rgba(var(--am-accent-rgb),0.12)] text-[var(--am-accent)] font-semibold'
+                          : 'text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface)]'
                       }`}
                     >
                       <ListMusic
@@ -556,8 +556,8 @@ export function MusicLibraryView({
                   )
                 })}
                 {subscribedPlaylists.length > 0 && (
-                  <div className="pt-2">
-                    <div className="px-3.5 pb-1 text-[10px] font-medium text-[var(--am-text-faint)]">
+                  <div className="pt-2 space-y-0.5">
+                    <div className="px-2 pb-1 text-[10px] font-medium text-[var(--am-text-faint)]">
                       收藏歌单
                     </div>
                     {subscribedPlaylists.map((pl) => {
@@ -567,10 +567,10 @@ export function MusicLibraryView({
                           key={pl.id}
                           type="button"
                           onClick={() => void openLibraryPlaylist(pl.id)}
-                          className={`w-full h-7 px-3 rounded-none border-l-2 text-[12px] inline-flex items-center gap-2 transition cursor-pointer ${
+                          className={`w-full h-8 px-2.5 am-item text-[12px] inline-flex items-center gap-2 transition cursor-pointer ${
                             active
-                              ? 'border-l-[var(--am-accent)] bg-[rgba(var(--am-accent-rgb),0.12)] text-[var(--am-accent)] font-semibold'
-                              : 'border-l-transparent text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface)]'
+                              ? 'bg-[rgba(var(--am-accent-rgb),0.12)] text-[var(--am-accent)] font-semibold'
+                              : 'text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface)]'
                           }`}
                         >
                           <ListMusic
@@ -585,7 +585,7 @@ export function MusicLibraryView({
                   </div>
                 )}
                 {!user && (
-                  <p className="px-3.5 py-1 text-[11px] text-[var(--am-text-faint)]">
+                  <p className="px-2 py-1 text-[11px] text-[var(--am-text-faint)]">
                     登录后显示歌单
                   </p>
                 )}
@@ -633,7 +633,7 @@ export function MusicLibraryView({
                       void openLibraryPlaylist(selectedPlaylistId, true)
                     }
                   }}
-                  className="h-8 px-4 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-primary)] inline-flex items-center gap-1.5 am-press cursor-pointer"
+                  className="h-8 px-4 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-primary)] inline-flex items-center gap-1.5 am-press cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>重新加载</span>
@@ -654,14 +654,14 @@ export function MusicLibraryView({
                 <button
                   type="button"
                   onClick={() => onNavigate('featured')}
-                  className="h-9 px-4 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[13px] font-medium text-[var(--am-text-primary)] am-press cursor-pointer"
+                  className="h-9 px-5 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[13px] font-medium text-[var(--am-text-primary)] am-press cursor-pointer"
                 >
                   前往浏览
                 </button>
                 <button
                   type="button"
                   onClick={onRequireLogin}
-                  className="h-9 px-4 rounded-none bg-[var(--am-accent)] hover:brightness-110 text-[13px] font-medium text-[var(--am-accent-fg)] am-press cursor-pointer"
+                  className="h-9 px-5 rounded-full bg-[var(--am-accent)] hover:brightness-110 text-[13px] font-medium text-[var(--am-accent-fg)] am-press cursor-pointer"
                 >
                   登录网易云音乐
                 </button>
@@ -697,15 +697,15 @@ export function MusicLibraryView({
               <div className="am-artist-filter p-3 border-b border-[var(--am-border-subtle)]">
                 <SearchField value={query} placeholder="筛选艺人" onChange={setQuery} className="w-full" />
               </div>
-              <div className="flex-1 overflow-y-auto divide-y divide-[var(--am-border-subtle)]/40 am-fade-y-tight">
+              <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5 am-fade-y-tight">
                 {loadingLibrary && filteredArtists.length === 0 ? (
-                  <div className="p-2 space-y-2" aria-hidden="true">
+                  <div className="p-1 space-y-2" aria-hidden="true">
                     {Array.from({ length: 8 }, (_, idx) => (
                       <div key={idx} className="px-1.5 py-1 flex items-center gap-2.5">
                         <div className="w-8 h-8 rounded-full am-shimmer shrink-0" />
                         <div className="flex-1 space-y-1.5">
-                          <div className="h-3 w-3/4 rounded-none am-shimmer" />
-                          <div className="h-2 w-1/2 rounded-none am-shimmer" />
+                          <div className="h-3 w-3/4 rounded-full am-shimmer" />
+                          <div className="h-2 w-1/2 rounded-full am-shimmer" />
                         </div>
                       </div>
                     ))}
@@ -720,10 +720,10 @@ export function MusicLibraryView({
                         key={artist.id}
                         type="button"
                         onClick={() => setSelectedArtistId(artist.id)}
-                        className={`w-full px-3 py-2 rounded-none border-l-2 flex items-center gap-2.5 text-left transition cursor-pointer ${
+                        className={`w-full px-2.5 py-2 am-item flex items-center gap-2.5 text-left transition cursor-pointer ${
                           active
-                            ? 'border-l-[var(--am-accent)] bg-[var(--am-bg-surface-hover)] text-[var(--am-text-primary)]'
-                            : 'border-l-transparent text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface)]'
+                            ? 'bg-[var(--am-bg-surface-hover)] text-[var(--am-text-primary)]'
+                            : 'text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface)]'
                         }`}
                       >
                         <SmoothImage
@@ -769,7 +769,7 @@ export function MusicLibraryView({
                         <button
                           type="button"
                           onClick={() => onPlaySongs(activeArtist.songs[0], activeArtist.songs)}
-                          className="h-8 px-3.5 rounded-none bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] inline-flex items-center gap-1.5 am-press cursor-pointer"
+                          className="h-8 px-4 rounded-full bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] inline-flex items-center gap-1.5 am-press cursor-pointer"
                         >
                           <Play className="w-3.5 h-3.5 fill-current" /> 播放
                         </button>
@@ -777,7 +777,7 @@ export function MusicLibraryView({
                       <button
                         type="button"
                         onClick={() => onOpenArtist(activeArtist.id)}
-                        className="h-8 px-3 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs text-[var(--am-text-secondary)] am-press cursor-pointer"
+                        className="h-8 px-3.5 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs text-[var(--am-text-secondary)] am-press cursor-pointer"
                       >
                         查看主页
                       </button>
@@ -805,8 +805,8 @@ export function MusicLibraryView({
           </div>
         ) : section === 'genres' ? (
           <div key="genres" className="am-library-split flex h-full overflow-hidden am-panel-enter">
-            <div className="w-[clamp(130px,20cqw,200px)] shrink-0 border-r border-[var(--am-border-subtle)] overflow-y-auto py-2 am-fade-y-tight">
-              <div className="px-3.5 py-1.5 text-[11px] font-semibold text-[var(--am-text-muted)]">
+            <div className="w-[clamp(130px,20cqw,200px)] shrink-0 border-r border-[var(--am-border-subtle)] overflow-y-auto px-2 py-2 space-y-0.5 am-fade-y-tight">
+              <div className="px-2 py-1.5 text-[11px] font-semibold text-[var(--am-text-muted)]">
                 类型与分类
               </div>
               {libraryGenres.length === 0 ? (
@@ -820,10 +820,10 @@ export function MusicLibraryView({
                       key={genre.name}
                       type="button"
                       onClick={() => setSelectedGenreName(genre.name)}
-                      className={`w-full px-3 py-1.5 rounded-none border-l-2 flex items-center justify-between gap-2 text-left text-[12.5px] transition cursor-pointer ${
+                      className={`w-full px-2.5 py-1.5 am-item flex items-center justify-between gap-2 text-left text-[12.5px] transition cursor-pointer ${
                         active
-                          ? 'border-l-[var(--am-accent)] bg-[var(--am-bg-surface-hover)] text-[var(--am-text-primary)] font-medium'
-                          : 'border-l-transparent text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface)]'
+                          ? 'bg-[var(--am-bg-surface-hover)] text-[var(--am-text-primary)] font-medium'
+                          : 'text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface)]'
                       }`}
                     >
                       <span className="truncate">{genre.name}</span>
@@ -853,7 +853,7 @@ export function MusicLibraryView({
                       <button
                         type="button"
                         onClick={() => onPlaySongs(activeGenre.songs[0], activeGenre.songs)}
-                        className="h-8 px-3.5 rounded-none bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] inline-flex items-center gap-1.5 am-press cursor-pointer"
+                        className="h-8 px-4 rounded-full bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] inline-flex items-center gap-1.5 am-press cursor-pointer"
                       >
                         <Play className="w-3.5 h-3.5 fill-current" /> 播放全部
                       </button>
@@ -923,14 +923,14 @@ export function MusicLibraryView({
                         <button
                           type="button"
                           onClick={() => playShuffled(filteredSongs)}
-                          className="h-8 px-3 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-primary)] inline-flex items-center gap-1.5 am-press cursor-pointer"
+                          className="h-8 px-3.5 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-primary)] inline-flex items-center gap-1.5 am-press cursor-pointer"
                         >
                           <Shuffle className="w-3.5 h-3.5 text-[var(--am-accent)]" /> 随机
                         </button>
                         <button
                           type="button"
                           onClick={() => onPlaySongs(filteredSongs[0], filteredSongs)}
-                          className="h-8 px-3.5 rounded-none bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] inline-flex items-center gap-1.5 am-press cursor-pointer"
+                          className="h-8 px-4 rounded-full bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] inline-flex items-center gap-1.5 am-press cursor-pointer"
                         >
                           <Play className="w-3.5 h-3.5 fill-current" /> 播放全部
                         </button>
@@ -946,7 +946,7 @@ export function MusicLibraryView({
                     onRefreshRecent?.()
                   }}
                   disabled={loadingLibrary}
-                  className="h-8 w-8 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] inline-flex items-center justify-center text-[var(--am-text-secondary)] am-press cursor-pointer disabled:opacity-50"
+                  className="h-8 w-8 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] inline-flex items-center justify-center text-[var(--am-text-secondary)] am-press cursor-pointer disabled:opacity-50"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${loadingLibrary ? 'animate-spin' : ''}`} />
                 </button>
@@ -963,9 +963,9 @@ export function MusicLibraryView({
                     <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,136px),1fr))] gap-5">
                       {Array.from({ length: 14 }, (_, idx) => (
                         <div key={idx} className="space-y-2.5">
-                          <div className="aspect-square rounded-[4px] am-shimmer" />
-                          <div className="h-3 w-3/4 rounded-none am-shimmer" />
-                          <div className="h-2.5 w-1/2 rounded-none am-shimmer" />
+                          <div className="aspect-square rounded-[13px] am-shimmer" />
+                          <div className="h-3 w-3/4 rounded-full am-shimmer" />
+                          <div className="h-2.5 w-1/2 rounded-full am-shimmer" />
                         </div>
                       ))}
                     </div>

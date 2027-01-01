@@ -164,7 +164,7 @@ export function PlaylistSpiralStack({
           onSelectPlaylist(active.id)
         }
       }}
-      className={`group outline-none focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--am-accent)] rounded-none ${
+      className={`group outline-none focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--am-accent)] rounded-[13px] ${
         animationDelayMs !== undefined ? 'am-grid-item-enter' : ''
       }`}
       style={animationDelayMs !== undefined ? { animationDelay: `${animationDelayMs}ms` } : undefined}
@@ -198,7 +198,7 @@ export function PlaylistSpiralStack({
                 transition: `width 460ms ${EASE}, height 460ms ${EASE}, transform 540ms ${EASE}, filter 480ms ${EASE}, opacity 400ms ${EASE}, box-shadow 420ms ${EASE}`,
                 ...getSpiralCardStyle(depth, hovered, tilt.x, tilt.y),
               }}
-              className="absolute rounded-[5px] overflow-hidden bg-[var(--am-bg-surface)] cursor-pointer focus:outline-none"
+              className="absolute rounded-[13px] overflow-hidden bg-[var(--am-bg-surface)] cursor-pointer focus:outline-none"
             >
               <SmoothImage
                 src={cover}

@@ -640,7 +640,7 @@ export function ProfileView({
 
   return (
     <div className="w-full space-y-7">
-      <div className="relative rounded-none overflow-hidden bg-[var(--am-hero-bg)] border-y border-[var(--am-border-subtle)] p-7 flex flex-col sm:flex-row items-center gap-7">
+      <div className="relative am-plate overflow-hidden bg-[var(--am-hero-bg)] p-7 flex flex-col sm:flex-row items-center gap-7">
         {(userDetail?.profile?.backgroundUrl || user.avatarUrl) && (
           <div
             className="absolute inset-0 bg-cover bg-center scale-125 blur-3xl pointer-events-none"
@@ -751,7 +751,7 @@ export function ProfileView({
                 type="button"
                 onClick={() => void handleHeroToggleFollow()}
                 disabled={heroFollowBusy}
-                className={`h-8 px-4 rounded-none text-xs font-semibold inline-flex items-center gap-1.5 am-press cursor-pointer disabled:opacity-60 transition ${
+                className={`h-8 px-4 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 am-press cursor-pointer disabled:opacity-60 transition ${
                   isProfileFollowed
                     ? 'bg-[rgba(var(--am-accent-rgb),0.14)] hover:bg-[rgba(var(--am-accent-rgb),0.22)] text-[var(--am-accent)]'
                     : 'bg-[var(--am-accent)] hover:brightness-110 text-[var(--am-accent-fg)]'
@@ -772,13 +772,13 @@ export function ProfileView({
       </div>
 
       {shortcuts.length > 0 && (
-        <div className="inline-flex flex-wrap items-center divide-x divide-[var(--am-border-subtle)] bg-[var(--am-bg-card)] border-y border-[var(--am-border-subtle)]">
+        <div className="flex flex-wrap items-center gap-2">
           {shortcuts.map((item) => (
             <button
               key={item.label}
               type="button"
               onClick={item.onClick}
-              className="h-8 px-4 rounded-none hover:bg-[var(--am-bg-surface)] text-[12px] font-medium text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] inline-flex items-center gap-1.5 am-press cursor-pointer transition"
+              className="h-8 px-4 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[12px] font-medium text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] inline-flex items-center gap-1.5 am-press cursor-pointer transition"
             >
               <span className="text-[var(--am-text-muted)]">{item.icon}</span>
               <span>{item.label}</span>
@@ -801,7 +801,7 @@ export function ProfileView({
               <button
                 type="button"
                 onClick={onDailySignin}
-                className="h-8 px-3 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-primary)] am-press cursor-pointer"
+                className="h-8 px-3.5 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-primary)] am-press cursor-pointer"
               >
                 每日签到
               </button>
@@ -810,7 +810,7 @@ export function ProfileView({
               <button
                 type="button"
                 onClick={onCreatePlaylist}
-                className="h-8 px-3 rounded-none bg-[var(--am-accent)] hover:brightness-110 text-xs font-medium text-[var(--am-accent-fg)] inline-flex items-center gap-1.5 am-press cursor-pointer"
+                className="h-8 px-3.5 rounded-full bg-[var(--am-accent)] hover:brightness-110 text-xs font-medium text-[var(--am-accent-fg)] inline-flex items-center gap-1.5 am-press cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" /> 新建歌单
               </button>
@@ -956,7 +956,7 @@ export function ProfileView({
                 <button
                   type="button"
                   onClick={() => void loadNotesTab(-1)}
-                  className="h-8 px-4 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-primary)] am-press cursor-pointer"
+                  className="h-8 px-4 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-primary)] am-press cursor-pointer"
                 >
                   重新加载
                 </button>
@@ -1001,7 +1001,7 @@ export function ProfileView({
                       type="button"
                       disabled={notesState.loading}
                       onClick={() => void loadNotesTab(notesState.lasttime)}
-                      className="h-8 px-4 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] disabled:opacity-50 am-press cursor-pointer inline-flex items-center gap-1.5"
+                      className="h-8 px-4 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] disabled:opacity-50 am-press cursor-pointer inline-flex items-center gap-1.5"
                     >
                       {notesState.loading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                       加载更多
@@ -1043,7 +1043,7 @@ export function ProfileView({
                 <button
                   type="button"
                   onClick={() => void loadRelationTab(isFollowTab ? 'follows' : 'fans', 0)}
-                  className="h-8 px-4 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-primary)] am-press cursor-pointer"
+                  className="h-8 px-4 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-primary)] am-press cursor-pointer"
                 >
                   重新加载
                 </button>
@@ -1057,7 +1057,7 @@ export function ProfileView({
               </div>
             ) : (
               <>
-                <div className="am-plate bg-[var(--am-bg-card)] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 divide-x divide-y divide-[var(--am-border-subtle)]">
+                <div className="am-plate bg-[var(--am-bg-card)] p-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1">
                   {list.map((person) => {
                     const isSelfCard = currentUserId !== undefined && person.userId === currentUserId
                     const isPersonFollowed =
@@ -1082,7 +1082,7 @@ export function ProfileView({
                             onOpenUserProfile(person.userId)
                           }
                         }}
-                        className={`flex items-center gap-3 p-3.5 rounded-none hover:bg-[var(--am-bg-surface-hover)] text-left transition min-w-0 ${
+                        className={`flex items-center gap-3 p-3 am-item hover:bg-[var(--am-bg-surface-hover)] text-left transition min-w-0 ${
                           onOpenUserProfile ? 'cursor-pointer' : ''
                         }`}
                       >
@@ -1118,7 +1118,7 @@ export function ProfileView({
                                 type="button"
                                 disabled={isFollowBusy}
                                 onClick={() => void handleCardToggleFollow(person, isPersonFollowed)}
-                                className={`h-7 px-2.5 rounded-none text-[11px] font-medium inline-flex items-center gap-1 am-press cursor-pointer disabled:opacity-50 transition ${
+                                className={`h-7 px-3 rounded-full text-[11px] font-medium inline-flex items-center gap-1 am-press cursor-pointer disabled:opacity-50 transition ${
                                   isPersonFollowed
                                     ? 'bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-secondary)]'
                                     : 'bg-[rgba(var(--am-accent-rgb),0.14)] hover:bg-[rgba(var(--am-accent-rgb),0.22)] text-[var(--am-accent)]'
@@ -1146,7 +1146,7 @@ export function ProfileView({
                                         ? '移除后对方将不再关注你，互关关系也会一并解除'
                                         : '确定移除该粉丝'
                                     }
-                                    className="h-7 px-2.5 rounded-none bg-rose-500 hover:bg-rose-600 text-white text-[11px] font-medium inline-flex items-center gap-1 am-press cursor-pointer disabled:opacity-50"
+                                    className="h-7 px-3 rounded-full bg-rose-500 hover:bg-rose-600 text-white text-[11px] font-medium inline-flex items-center gap-1 am-press cursor-pointer disabled:opacity-50"
                                   >
                                     {isRemoveBusy && <Loader2 className="w-3 h-3 animate-spin" />}
                                     确认移除
@@ -1155,7 +1155,7 @@ export function ProfileView({
                                     type="button"
                                     disabled={isRemoveBusy}
                                     onClick={() => setConfirmRemoveUid(null)}
-                                    className="h-7 px-2 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[11px] text-[var(--am-text-secondary)] am-press cursor-pointer disabled:opacity-50"
+                                    className="h-7 px-2.5 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[11px] text-[var(--am-text-secondary)] am-press cursor-pointer disabled:opacity-50"
                                   >
                                     取消
                                   </button>
@@ -1166,7 +1166,7 @@ export function ProfileView({
                                   disabled={isRemoveBusy}
                                   onClick={() => setConfirmRemoveUid(person.userId)}
                                   title="移除粉丝"
-                                  className="h-7 w-7 rounded-none bg-[var(--am-bg-surface)] hover:bg-rose-500/12 hover:text-rose-500 text-[var(--am-text-muted)] inline-flex items-center justify-center transition am-press cursor-pointer disabled:opacity-50"
+                                  className="h-7 w-7 rounded-full bg-[var(--am-bg-surface)] hover:bg-rose-500/12 hover:text-rose-500 text-[var(--am-text-muted)] inline-flex items-center justify-center transition am-press cursor-pointer disabled:opacity-50"
                                 >
                                   <UserMinus className="w-3.5 h-3.5" />
                                 </button>
@@ -1186,7 +1186,7 @@ export function ProfileView({
                       onClick={() =>
                         void loadRelationTab(isFollowTab ? 'follows' : 'fans', list.length)
                       }
-                      className="h-8 px-4 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] disabled:opacity-50 am-press cursor-pointer inline-flex items-center gap-1.5"
+                      className="h-8 px-4 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] disabled:opacity-50 am-press cursor-pointer inline-flex items-center gap-1.5"
                     >
                       {currentState.loading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                       加载更多

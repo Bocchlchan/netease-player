@@ -115,7 +115,7 @@ export function MvMiniPlayer({
             onClick={() => onReturnToMv(activeMvId)}
             title="回到 MV 页面"
             aria-label="回到 MV 页面"
-            className="w-6 h-6 rounded-none bg-black/55 hover:bg-black/80 text-white/90 hover:text-white inline-flex items-center justify-center cursor-pointer transition"
+            className="w-6 h-6 rounded-full bg-black/55 hover:bg-black/80 text-white/90 hover:text-white inline-flex items-center justify-center cursor-pointer transition"
           >
             <Maximize2 className="w-3.5 h-3.5" />
           </button>
@@ -124,7 +124,7 @@ export function MvMiniPlayer({
             onClick={clearMvSession}
             title="关闭小窗"
             aria-label="关闭小窗"
-            className="w-6 h-6 rounded-none bg-black/55 hover:bg-black/80 text-white/90 hover:text-white inline-flex items-center justify-center cursor-pointer transition"
+            className="w-6 h-6 rounded-full bg-black/55 hover:bg-black/80 text-white/90 hover:text-white inline-flex items-center justify-center cursor-pointer transition"
           >
             <X className="w-3.5 h-3.5" />
           </button>

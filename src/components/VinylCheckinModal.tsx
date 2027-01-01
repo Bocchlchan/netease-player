@@ -115,7 +115,7 @@ function VinylCheckinBody({
         <button
           type="button"
           onClick={reload}
-          className="h-8 px-4 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-primary)] cursor-pointer"
+          className="h-8 px-4 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-primary)] cursor-pointer"
         >
           重新加载
         </button>
@@ -182,7 +182,7 @@ function VinylCheckinBody({
             )}
           </div>
 
-          <div className="relative w-[168px] h-[168px] rounded-[5px] overflow-hidden bg-[var(--am-bg-surface)] shrink-0 group">
+          <div className="relative w-[168px] h-[168px] rounded-[14px] overflow-hidden bg-[var(--am-bg-surface)] shadow-[var(--am-shadow-card)] shrink-0 group">
             {song?.al?.picUrl ? (
               <SmoothImage
                 src={normalizeImgUrl(song.al.picUrl, '360y360')}
@@ -268,7 +268,7 @@ function VinylCheckinBody({
             type="button"
             onClick={() => openExternalUrl(detail.jumpUrl!)}
             title="点击在浏览器打开会员中心"
-            className="rounded-none bg-[var(--am-bg-surface)] p-2.5 flex items-center gap-3 hover:bg-[var(--am-bg-surface-hover)] transition cursor-pointer"
+            className="am-item bg-[var(--am-bg-surface)] p-2.5 flex items-center gap-3 hover:bg-[var(--am-bg-surface-hover)] transition cursor-pointer"
           >
             <div className="text-right space-y-0.5">
               <div className="text-[11px] text-[var(--am-text-secondary)]">
@@ -281,14 +281,14 @@ function VinylCheckinBody({
             <img
               src={qrDataUrl}
               alt="会员中心二维码"
-              className="w-12 h-12 rounded-none bg-white p-0.5 shrink-0"
+              className="w-12 h-12 rounded-[8px] bg-white p-0.5 shrink-0"
             />
           </button>
         ) : (
           <button
             type="button"
             onClick={() => openExternalUrl(detail.jumpUrl || 'https://music.163.com/member')}
-            className="h-8 px-3 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] inline-flex items-center gap-1.5 cursor-pointer transition"
+            className="h-8 px-3.5 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] inline-flex items-center gap-1.5 cursor-pointer transition"
           >
             <span>前往会员中心</span>
             <ExternalLink className="w-3.5 h-3.5" />
@@ -329,7 +329,7 @@ export function VinylCheckinModal({
           type="button"
           aria-label="关闭乐签详情"
           onClick={onClose}
-          className="absolute top-3.5 right-3.5 z-10 w-7 h-7 rounded-none inline-flex items-center justify-center hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] am-press cursor-pointer"
+          className="absolute top-3.5 right-3.5 z-10 w-7 h-7 rounded-full inline-flex items-center justify-center hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] am-press cursor-pointer"
         >
           <X className="w-4 h-4" />
         </button>

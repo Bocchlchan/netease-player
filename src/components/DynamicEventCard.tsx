@@ -56,7 +56,7 @@ function EventPicImage({
       src={src}
       alt="动态图片"
       thumbSize={thumbSize}
-      wrapperClassName="aspect-square rounded-[4px] overflow-hidden"
+      wrapperClassName="aspect-square rounded-[12px] overflow-hidden"
       className="w-full h-full object-cover"
       onImageError={() => {
         setIdx((prev) => (prev + 1 < candidates.length ? prev + 1 : prev))
@@ -167,7 +167,7 @@ export function DynamicEventCard({
         <button
           type="button"
           onClick={() => onPlaySong?.(parsed.song!)}
-          className="w-full p-2.5 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border-l-2 border-l-[var(--am-border)] hover:border-l-[var(--am-accent)] flex items-center gap-3 text-left cursor-pointer transition"
+          className="w-full p-2.5 am-item bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] flex items-center gap-3 text-left cursor-pointer transition"
         >
           <SmoothImage
             src={normalizeImgUrl(
@@ -175,7 +175,7 @@ export function DynamicEventCard({
               '100y100',
             )}
             alt={parsed.song.name}
-            wrapperClassName="w-11 h-11 rounded-[4px] shrink-0"
+            wrapperClassName="w-11 h-11 rounded-[9px] overflow-hidden shrink-0"
             className="w-full h-full object-cover"
           />
           <div className="min-w-0 flex-1">
@@ -194,12 +194,12 @@ export function DynamicEventCard({
         <button
           type="button"
           onClick={() => onOpenAlbum?.(parsed.album!.id)}
-          className="w-full p-2.5 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border-l-2 border-l-[var(--am-border)] hover:border-l-[var(--am-accent)] flex items-center gap-3 text-left cursor-pointer transition"
+          className="w-full p-2.5 am-item bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] flex items-center gap-3 text-left cursor-pointer transition"
         >
           <SmoothImage
             src={normalizeImgUrl(parsed.album.picUrl, '100y100')}
             alt={parsed.album.name}
-            wrapperClassName="w-11 h-11 rounded-[4px] shrink-0"
+            wrapperClassName="w-11 h-11 rounded-[9px] overflow-hidden shrink-0"
             className="w-full h-full object-cover"
           />
           <div className="min-w-0 flex-1">
@@ -217,7 +217,7 @@ export function DynamicEventCard({
         <button
           type="button"
           onClick={() => onOpenPlaylist?.(parsed.playlist!.id)}
-          className="w-full p-2.5 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border-l-2 border-l-[var(--am-border)] hover:border-l-[var(--am-accent)] flex items-center gap-3 text-left cursor-pointer transition"
+          className="w-full p-2.5 am-item bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] flex items-center gap-3 text-left cursor-pointer transition"
         >
           <SmoothImage
             src={normalizeImgUrl(
@@ -225,7 +225,7 @@ export function DynamicEventCard({
               '100y100',
             )}
             alt={parsed.playlist.name}
-            wrapperClassName="w-11 h-11 rounded-[4px] shrink-0"
+            wrapperClassName="w-11 h-11 rounded-[9px] overflow-hidden shrink-0"
             className="w-full h-full object-cover"
           />
           <div className="min-w-0 flex-1">
@@ -237,14 +237,14 @@ export function DynamicEventCard({
       )}
 
       {(forwardedNick || forwardedMsg) ? (
-        <div className="p-3 rounded-none bg-[var(--am-bg-surface)] border-l-2 border-l-[var(--am-border)] text-xs text-[var(--am-text-muted)] space-y-1 leading-relaxed">
+        <div className="p-3 am-item bg-[var(--am-bg-surface)] text-xs text-[var(--am-text-muted)] space-y-1 leading-relaxed">
           {forwardedNick && (
             <div className="font-medium text-[var(--am-text-secondary)]">@{forwardedNick}</div>
           )}
           {forwardedMsg && <p className="whitespace-pre-wrap select-text">{forwardedMsg}</p>}
         </div>
       ) : !hasVisibleBody && ev.type === 22 ? (
-        <div className="px-3 py-2.5 rounded-none bg-[var(--am-bg-surface)] border-l-2 border-l-[var(--am-border)] text-xs text-[var(--am-text-faint)]">
+        <div className="px-3 py-2.5 am-item bg-[var(--am-bg-surface)] text-xs text-[var(--am-text-faint)]">
           转发的原动态已删除或暂不可见
         </div>
       ) : null}

@@ -112,7 +112,7 @@ export function AudioFxSettings() {
                 </p>
               )}
             </div>
-            <div className="inline-flex flex-wrap items-center divide-x divide-[var(--am-border-subtle)] bg-[var(--am-bg-surface)]" role="group" aria-label="音效模式">
+            <div className="inline-flex flex-wrap items-center gap-1 p-0.5 rounded-full bg-[var(--am-bg-surface)]" role="group" aria-label="音效模式">
               {AUDIO_FX_OPTIONS.map((opt) => {
                 const active = fxMode === opt.id
                 const blocked = inRoom && opt.id !== 'off'
@@ -127,7 +127,7 @@ export function AudioFxSettings() {
                       }
                       showToastMessage(`已切换音效：${opt.label}`)
                     }}
-                    className={`h-7 px-3 rounded-none text-xs font-medium cursor-pointer transition-colors ${
+                    className={`h-7 px-3 rounded-full text-xs font-medium cursor-pointer transition-colors ${
                       active
                         ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)]'
                         : blocked
@@ -173,7 +173,7 @@ export function AudioFxSettings() {
                     type="button"
                     disabled={applyingId !== null}
                     onClick={() => void handleApplyMaster()}
-                    className="h-7 px-3 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-primary)] cursor-pointer disabled:opacity-50"
+                    className="h-7 px-3.5 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-primary)] cursor-pointer disabled:opacity-50"
                   >
                     {applyingId === -1 ? '分析中…' : 'AI 调音大师'}
                   </button>
@@ -181,21 +181,21 @@ export function AudioFxSettings() {
                     type="button"
                     disabled={loadingPresets}
                     onClick={() => void handleLoadPresets()}
-                    className="h-7 px-3 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-secondary)] cursor-pointer disabled:opacity-50"
+                    className="h-7 px-3.5 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-secondary)] cursor-pointer disabled:opacity-50"
                   >
                     {loadingPresets ? '加载中…' : presets.length > 0 ? '刷新列表' : '加载预设'}
                   </button>
                 </div>
               </div>
               {presets.length > 0 && (
-                <div className="flex flex-wrap gap-1">
+                <div className="flex flex-wrap gap-1.5">
                   {presets.map((item) => (
                     <button
                       key={item.id}
                       type="button"
                       disabled={applyingId !== null || !item.link}
                       onClick={() => void applyEffect(item)}
-                      className="h-7 px-3 rounded-none text-xs bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] cursor-pointer disabled:opacity-50"
+                      className="h-7 px-3.5 rounded-full text-xs bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] cursor-pointer disabled:opacity-50"
                     >
                       {applyingId === item.id ? '应用中…' : item.name}
                     </button>

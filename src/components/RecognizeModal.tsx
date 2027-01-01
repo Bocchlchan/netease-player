@@ -169,7 +169,7 @@ export function RecognizeModal({
               stopCapture()
               onClose()
             }}
-            className="w-7 h-7 rounded-none inline-flex items-center justify-center hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] am-press cursor-pointer shrink-0"
+            className="w-7 h-7 rounded-full inline-flex items-center justify-center hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] am-press cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -205,7 +205,7 @@ export function RecognizeModal({
         </div>
 
         {matches.length > 0 && (
-          <div className="border-t border-[var(--am-border-subtle)] bg-[var(--am-bg-card)] divide-y divide-[var(--am-border-subtle)]">
+          <div className="border-t border-[var(--am-border-subtle)] bg-[var(--am-bg-card)] p-2 space-y-0.5">
             {matches.slice(0, 5).map((item) => (
               <button
                 key={item.song.id}
@@ -214,12 +214,12 @@ export function RecognizeModal({
                   onPlaySong(item.song, matches.map((m) => m.song))
                   onClose()
                 }}
-                className="w-full px-5 py-2.5 rounded-none flex items-center gap-3 text-left hover:bg-[var(--am-bg-surface-hover)] cursor-pointer transition"
+                className="w-full px-3 py-2 am-item flex items-center gap-3 text-left hover:bg-[var(--am-bg-surface-hover)] cursor-pointer transition"
               >
                 <SmoothImage
                   src={getSongCover(item.song, '96y96')}
                   alt={item.song.name}
-                  wrapperClassName="w-10 h-10 rounded-[4px] overflow-hidden shrink-0"
+                  wrapperClassName="w-10 h-10 rounded-[8px] overflow-hidden shrink-0"
                   className="w-full h-full object-cover"
                 />
                 <div className="min-w-0 flex-1">

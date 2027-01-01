@@ -58,7 +58,7 @@ export function DownloadsView({
         {window.electronAPI?.openDownloadDir && (
           <button
             onClick={() => void window.electronAPI?.openDownloadDir()}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer"
           >
             <FolderOpen className="w-3.5 h-3.5" /> 打开下载目录
           </button>
@@ -90,16 +90,16 @@ export function DownloadsView({
                           type="button"
                           onClick={() => onCancelDownload(task.id)}
                           title="取消下载"
-                          className="w-5 h-5 rounded-none inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-rose-500 cursor-pointer"
+                          className="w-5 h-5 rounded-full inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-rose-500 cursor-pointer"
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
                       )}
                     </div>
                   </div>
-                  <div className="h-[3px] w-full bg-[var(--am-slider-track)] overflow-hidden">
+                  <div className="h-1.5 w-full rounded-full bg-[var(--am-slider-track)] overflow-hidden">
                     <div
-                      className="h-full bg-[var(--am-accent)] transition-all duration-150"
+                      className="h-full rounded-full bg-[var(--am-accent)] transition-all duration-150"
                       style={{ width: `${task.percent}%` }}
                     />
                   </div>

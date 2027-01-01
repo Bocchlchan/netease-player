@@ -493,20 +493,20 @@ export function SongTable({
                     ? { animationDelay: `${idx * 22}ms` }
                     : undefined
                 }
-                className={`group h-[57px] am-song-row rounded-none border-l-2 cursor-pointer transition-colors duration-150 ${
+                className={`group h-[57px] am-song-row am-item cursor-pointer transition-colors duration-150 ${
                   !entranceSettled && idx < 18 ? 'am-song-row-enter ' : ''
                 }${
                   isSelected
-                    ? 'bg-[rgba(var(--am-accent-rgb),0.12)] border-l-[var(--am-accent)] text-[var(--am-text-primary)]'
+                    ? 'bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-text-primary)]'
                     : isCurrent
                       ? `${
                           locateFlashSongId === song.id
                             ? 'bg-[rgba(var(--am-accent-rgb),0.24)]'
                             : 'bg-[rgba(var(--am-accent-rgb),0.14)]'
-                        } border-l-[var(--am-accent)] text-[var(--am-accent)]`
+                        } text-[var(--am-accent)]`
                       : idx % 2 === 1
-                        ? 'border-l-transparent bg-[var(--am-bg-stripe)] hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-primary)]'
-                        : 'border-l-transparent hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-primary)]'
+                        ? 'bg-[var(--am-bg-stripe)] hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-primary)]'
+                        : 'hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-primary)]'
                 }`}
               >
               <span className="text-xs text-[var(--am-text-faint)] text-right tabular-nums flex items-center justify-end">
@@ -534,7 +534,7 @@ export function SongTable({
                 src={thumb}
                 alt={formatDisplaySongName(song.name, autoUncensorLyricEnabled)}
                 thumbSize={96}
-                wrapperClassName="am-song-cover w-10 h-10 rounded-[4px]"
+                wrapperClassName="am-song-cover w-10 h-10 rounded-[8px] overflow-hidden"
                 className="w-full h-full object-cover"
               />
               <div className="min-w-0">
@@ -550,7 +550,7 @@ export function SongTable({
                         onOpenMv(song)
                       }}
                       title="播放 MV"
-                      className="px-1 py-0.5 rounded-none bg-[rgba(var(--am-accent-rgb),0.14)] text-[9.5px] font-bold text-[var(--am-accent)] hover:bg-[var(--am-accent)] hover:text-[var(--am-accent-fg)] leading-none shrink-0 cursor-pointer transition"
+                      className="px-1.5 py-0.5 rounded-full bg-[rgba(var(--am-accent-rgb),0.14)] text-[9.5px] font-bold text-[var(--am-accent)] hover:bg-[var(--am-accent)] hover:text-[var(--am-accent-fg)] leading-none shrink-0 cursor-pointer transition"
                     >
                       MV
                     </button>
@@ -596,7 +596,7 @@ export function SongTable({
                 <button
                   onClick={() => onToggleLike(song)}
                   title={liked ? '取消喜欢' : '喜欢'}
-                  className={`p-1.5 rounded-none inline-flex items-center justify-center am-press cursor-pointer transition-opacity duration-150 ${
+                  className={`p-1.5 rounded-full inline-flex items-center justify-center am-press cursor-pointer transition-opacity duration-150 ${
                     liked
                       ? 'text-[var(--am-accent)] opacity-100'
                       : 'text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] opacity-0 group-hover:opacity-100'
@@ -608,7 +608,7 @@ export function SongTable({
                   <button
                     onClick={() => onOpenComments(song)}
                     title="评论"
-                    className="p-1.5 rounded-none inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer opacity-0 group-hover:opacity-100 transition-opacity duration-150"
+                    className="p-1.5 rounded-full inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer opacity-0 group-hover:opacity-100 transition-opacity duration-150"
                   >
                     <MessageSquare className="w-3.5 h-3.5" />
                   </button>
@@ -616,7 +616,7 @@ export function SongTable({
                 <button
                   onClick={() => onDownload(song)}
                   title="下载到默认目录"
-                  className="p-1.5 rounded-none inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-150"
+                  className="p-1.5 rounded-full inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-150"
                 >
                   {downloads[song.id]?.status === 'downloading' ? (
                     <span className="text-[10px] font-semibold text-[var(--am-accent)] tabular-nums">
@@ -630,7 +630,7 @@ export function SongTable({
                   <button
                     onClick={() => onTrashFm(song)}
                     title="不喜欢（移入垃圾桶）"
-                    className="p-1.5 rounded-none inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-rose-500 hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer opacity-0 group-hover:opacity-100 transition-opacity duration-150"
+                    className="p-1.5 rounded-full inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-rose-500 hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer opacity-0 group-hover:opacity-100 transition-opacity duration-150"
                   >
                     <ThumbsDown className="w-3.5 h-3.5" />
                   </button>
@@ -639,7 +639,7 @@ export function SongTable({
                   <button
                     onClick={() => onMatchCloud(song)}
                     title="匹配 / 纠错正版信息"
-                    className="p-1.5 rounded-none inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-accent)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer opacity-0 group-hover:opacity-100 transition-opacity duration-150"
+                    className="p-1.5 rounded-full inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-accent)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer opacity-0 group-hover:opacity-100 transition-opacity duration-150"
                   >
                     <Link2 className="w-3.5 h-3.5" />
                   </button>
@@ -648,7 +648,7 @@ export function SongTable({
                   <button
                     onClick={() => onDeleteCloud(song)}
                     title="从云盘删除"
-                    className="p-1.5 rounded-none inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-rose-500 hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer opacity-0 group-hover:opacity-100 transition-opacity duration-150"
+                    className="p-1.5 rounded-full inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-rose-500 hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer opacity-0 group-hover:opacity-100 transition-opacity duration-150"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -656,7 +656,7 @@ export function SongTable({
                 <button
                   onClick={() => onShare(song)}
                   title="分享"
-                  className="p-1.5 rounded-none inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer opacity-0 group-hover:opacity-100 transition-opacity duration-150"
+                  className="p-1.5 rounded-full inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer opacity-0 group-hover:opacity-100 transition-opacity duration-150"
                 >
                   <Share2 className="w-3.5 h-3.5" />
                 </button>

@@ -32,26 +32,26 @@ export function SongListSkeleton({ rows = 8 }: { rows?: number }) {
       {Array.from({ length: rows }, (_, idx) => (
         <div
           key={idx}
-          className="h-[57px] px-3 rounded-none flex items-center gap-3.5 am-grid-item-enter"
+          className="h-[57px] px-3 am-item flex items-center gap-3.5 am-grid-item-enter"
           style={{
             animationDelay: `${idx * 35}ms`,
             opacity: Math.max(0.32, 1 - idx * 0.085),
           }}
         >
-          <div className="w-5 h-3 rounded-none am-shimmer shrink-0" />
-          <div className="w-10 h-10 rounded-[4px] am-shimmer shrink-0" />
+          <div className="w-5 h-3 rounded-full am-shimmer shrink-0" />
+          <div className="w-10 h-10 rounded-[8px] am-shimmer shrink-0" />
           <div className="flex-1 min-w-0 space-y-2">
             <div
-              className="h-3.5 rounded-none am-shimmer"
+              className="h-3.5 rounded-full am-shimmer"
               style={{ width: `${46 + ((idx * 17) % 28)}%` }}
             />
             <div
-              className="h-2.5 rounded-none am-shimmer"
+              className="h-2.5 rounded-full am-shimmer"
               style={{ width: `${22 + ((idx * 13) % 18)}%` }}
             />
           </div>
-          <div className="hidden md:block w-36 h-3 rounded-none am-shimmer shrink-0" />
-          <div className="w-10 h-3 rounded-none am-shimmer shrink-0" />
+          <div className="hidden md:block w-36 h-3 rounded-full am-shimmer shrink-0" />
+          <div className="w-10 h-3 rounded-full am-shimmer shrink-0" />
         </div>
       ))}
     </div>
@@ -62,15 +62,15 @@ export function PlaylistSkeleton() {
   return (
     <div className="w-full space-y-7 am-view-enter" aria-label="加载歌单中">
       <div className="flex flex-col sm:flex-row gap-6 items-start sm:items-end">
-        <div className="w-44 h-44 rounded-[5px] am-shimmer shrink-0 shadow-[var(--am-shadow-card)]" />
+        <div className="w-44 h-44 rounded-[16px] am-shimmer shrink-0 shadow-[var(--am-shadow-card)]" />
         <div className="flex-1 min-w-0 w-full space-y-3.5 pb-1">
-          <div className="h-3 w-20 rounded-none am-shimmer" />
-          <div className="h-8 w-3/5 max-w-[340px] rounded-none am-shimmer" />
-          <div className="h-3.5 w-2/5 max-w-[240px] rounded-none am-shimmer" />
+          <div className="h-3 w-20 rounded-full am-shimmer" />
+          <div className="h-8 w-3/5 max-w-[340px] rounded-full am-shimmer" />
+          <div className="h-3.5 w-2/5 max-w-[240px] rounded-full am-shimmer" />
           <div className="pt-2 flex flex-wrap items-center gap-2.5">
-            <div className="h-9 w-28 rounded-none am-shimmer" />
-            <div className="h-9 w-24 rounded-none am-shimmer" />
-            <div className="h-9 w-9 rounded-none am-shimmer" />
+            <div className="h-9 w-28 rounded-full am-shimmer" />
+            <div className="h-9 w-24 rounded-full am-shimmer" />
+            <div className="h-9 w-9 rounded-full am-shimmer" />
           </div>
         </div>
       </div>

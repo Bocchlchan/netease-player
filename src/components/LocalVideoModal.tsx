@@ -78,7 +78,7 @@ function LocalVideoDialog({
             <button
               type="button"
               onClick={() => void window.electronAPI?.showItemInFolder(file.filePath)}
-              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-secondary)] am-press cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-secondary)] am-press cursor-pointer"
             >
               <FolderOpen className="w-3.5 h-3.5" />
               <span>在文件夹中显示</span>
@@ -88,7 +88,7 @@ function LocalVideoDialog({
             type="button"
             onClick={onClose}
             aria-label="关闭"
-            className="w-8 h-8 rounded-none hover:bg-[var(--am-bg-surface-hover)] inline-flex items-center justify-center text-[var(--am-text-secondary)] cursor-pointer"
+            className="w-8 h-8 rounded-full hover:bg-[var(--am-bg-surface-hover)] inline-flex items-center justify-center text-[var(--am-text-secondary)] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>

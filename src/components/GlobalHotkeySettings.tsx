@@ -114,7 +114,7 @@ export function GlobalHotkeySettings() {
               type="button"
               disabled={saving}
               onClick={() => void save({ ...DEFAULT_HOTKEYS, enabled: cfg.enabled }, '已恢复默认全局热键')}
-              className="h-7 px-2.5 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-secondary)] inline-flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-50"
+              className="h-7 px-3 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-secondary)] inline-flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-50"
             >
               <RotateCcw className="w-3 h-3" />
               <span>恢复默认</span>
@@ -159,11 +159,11 @@ export function GlobalHotkeySettings() {
                   <button
                     type="button"
                     onClick={() => setRecording(isRecording ? null : row.field)}
-                    className={`h-7 min-w-[126px] px-2.5 rounded-none text-xs font-mono transition-colors cursor-pointer ${
+                    className={`h-7 min-w-[126px] px-3 rounded-full text-xs font-mono transition-colors cursor-pointer ${
                       isRecording
-                        ? 'bg-[rgba(var(--am-accent-rgb),0.14)] border-b-2 border-[var(--am-accent)] text-[var(--am-accent)]'
+                        ? 'bg-[rgba(var(--am-accent-rgb),0.16)] text-[var(--am-accent)] shadow-[inset_0_0_0_1px_rgba(var(--am-accent-rgb),0.5)]'
                         : hasConflict
-                          ? 'bg-rose-500/10 border-l-2 border-rose-500 text-rose-500 hover:bg-rose-500/15'
+                          ? 'bg-rose-500/12 text-rose-500 hover:bg-rose-500/18'
                           : 'bg-[var(--am-bg-surface)] text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)]'
                     }`}
                   >
@@ -175,7 +175,7 @@ export function GlobalHotkeySettings() {
                       title="清除热键"
                       aria-label={`清除${row.label}热键`}
                       onClick={() => void save({ ...cfg, [row.field]: '' }, `已清除「${row.label}」热键`)}
-                      className="w-7 h-7 rounded-none hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] inline-flex items-center justify-center cursor-pointer transition-colors"
+                      className="w-7 h-7 rounded-full hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] inline-flex items-center justify-center cursor-pointer transition-colors"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>

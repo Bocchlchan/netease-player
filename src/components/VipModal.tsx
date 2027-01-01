@@ -117,7 +117,7 @@ function VipModalBody({ user }: { user: UserProfile }) {
         <button
           type="button"
           onClick={() => void load(false)}
-          className="h-8 px-4 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-primary)] cursor-pointer"
+          className="h-8 px-4 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-primary)] cursor-pointer"
         >
           重新加载
         </button>
@@ -199,7 +199,7 @@ function VipModalBody({ user }: { user: UserProfile }) {
           <button
             type="button"
             onClick={() => openExternalUrl('https://music.163.com/member')}
-            className="h-7 px-3.5 rounded-none bg-[var(--am-accent)] hover:brightness-110 text-[11.5px] font-medium text-[var(--am-accent-fg)] am-press cursor-pointer shrink-0 transition"
+            className="h-7 px-3.5 rounded-full bg-[var(--am-accent)] hover:brightness-110 text-[11.5px] font-medium text-[var(--am-accent-fg)] am-press cursor-pointer shrink-0 transition"
           >
             {tabActive ? '续费' : '开通'}
           </button>
@@ -284,7 +284,7 @@ function VipModalBody({ user }: { user: UserProfile }) {
                   type="button"
                   disabled={claimingId !== null}
                   onClick={() => void handleClaim([task.id], task.id)}
-                  className="h-6 px-3 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[11px] font-medium text-[var(--am-text-primary)] cursor-pointer shrink-0 disabled:opacity-45"
+                  className="h-6 px-3 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[11px] font-medium text-[var(--am-text-primary)] cursor-pointer shrink-0 disabled:opacity-45"
                 >
                   {claimingId === task.id ? '领取中' : '领取'}
                 </button>
@@ -307,13 +307,13 @@ function VipModalBody({ user }: { user: UserProfile }) {
           ) : null}
         </div>
         {perks.length > 0 ? (
-          <div className="divide-y divide-[var(--am-border-subtle)] max-h-[220px] overflow-y-auto">
+          <div className="p-2 space-y-0.5 max-h-[220px] overflow-y-auto">
             {perks.slice(0, 12).map((perk, idx) => (
               <button
                 key={`${perk.title}-${idx}`}
                 type="button"
                 onClick={() => openExternalUrl(perk.url || 'https://music.163.com/member')}
-                className="w-full px-5 py-2.5 rounded-none flex items-center justify-between gap-3 text-left hover:bg-[var(--am-bg-surface)] transition cursor-pointer"
+                className="w-full px-3 py-2 am-item flex items-center justify-between gap-3 text-left hover:bg-[var(--am-bg-surface)] transition cursor-pointer"
               >
                 <div className="min-w-0 flex-1">
                   <div className="text-[12.5px] font-medium text-[var(--am-text-primary)] truncate">
@@ -379,7 +379,7 @@ export function VipModal({ open, user, onClose }: VipModalProps) {
             type="button"
             aria-label="关闭会员中心"
             onClick={onClose}
-            className="w-7 h-7 rounded-none inline-flex items-center justify-center hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] am-press cursor-pointer shrink-0"
+            className="w-7 h-7 rounded-full inline-flex items-center justify-center hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] am-press cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>

@@ -113,7 +113,7 @@ export function ShareModal({
           <button
             type="button"
             onClick={handleClose}
-            className="w-7 h-7 rounded-none inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] cursor-pointer"
+            className="w-7 h-7 rounded-full inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -124,11 +124,11 @@ export function ShareModal({
             <SmoothImage
               src={normalizeImgUrl(activeTarget.cover, '120y120')}
               alt={activeTarget.title}
-              wrapperClassName="w-12 h-12 rounded-[4px] overflow-hidden shrink-0"
+              wrapperClassName="w-12 h-12 rounded-[10px] overflow-hidden shrink-0"
               className="w-full h-full object-cover"
             />
           ) : (
-            <div className="w-12 h-12 rounded-[4px] bg-[var(--am-bg-main)] flex items-center justify-center text-[var(--am-text-muted)] shrink-0">
+            <div className="w-12 h-12 rounded-[10px] bg-[var(--am-bg-main)] flex items-center justify-center text-[var(--am-text-muted)] shrink-0">
               <Share2 className="w-5 h-5" />
             </div>
           )}
@@ -154,12 +154,12 @@ export function ShareModal({
                 readOnly
                 value={activeTarget.url}
                 onFocus={(e) => e.currentTarget.select()}
-                className="flex-1 h-9 bg-[var(--am-bg-surface)] border-0 border-b border-[var(--am-border)] rounded-none px-3 text-xs font-mono text-[var(--am-text-secondary)] focus:outline-none"
+                className="flex-1 h-9 bg-[var(--am-bg-surface)] am-field px-3.5 text-xs font-mono text-[var(--am-text-secondary)] focus:outline-none"
               />
               <button
                 type="button"
                 onClick={() => void handleCopy()}
-                className="h-9 px-3.5 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-semibold text-[var(--am-text-primary)] inline-flex items-center gap-1.5 am-press cursor-pointer shrink-0"
+                className="h-9 px-4 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-semibold text-[var(--am-text-primary)] inline-flex items-center gap-1.5 am-press cursor-pointer shrink-0"
               >
                 {copied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
                 <span>{copied ? '已复制' : '复制链接'}</span>
@@ -176,7 +176,7 @@ export function ShareModal({
                 rows={3}
                 maxLength={140}
                 placeholder="说点什么吧（可选，最多 140 字）..."
-                className="w-full rounded-none bg-[var(--am-bg-surface)] border-0 border-b border-[var(--am-border)] focus:border-[var(--am-accent)] px-3 py-2 text-xs text-[var(--am-text-primary)] placeholder:text-[var(--am-text-faint)] resize-none focus:outline-none"
+                className="w-full am-field bg-[var(--am-bg-surface)] px-3.5 py-2 text-xs text-[var(--am-text-primary)] placeholder:text-[var(--am-text-faint)] resize-none focus:outline-none"
               />
               <div className="flex items-center justify-between">
                 <span className="text-[11px] text-[var(--am-text-faint)] tabular-nums">
@@ -185,7 +185,7 @@ export function ShareModal({
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="h-8 px-4 rounded-none bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] inline-flex items-center gap-1.5 am-press cursor-pointer disabled:opacity-60"
+                  className="h-8 px-4 rounded-full bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] inline-flex items-center gap-1.5 am-press cursor-pointer disabled:opacity-60"
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>{submitting ? '发布中...' : '发布动态'}</span>

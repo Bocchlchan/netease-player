@@ -60,7 +60,7 @@ export function ArtistDetailView({
   return (
     <div className="w-full space-y-8">
       <div>
-        <div className="relative rounded-none overflow-hidden bg-[var(--am-hero-bg)] border-y border-[var(--am-border-subtle)] p-7 flex flex-col sm:flex-row items-center gap-7">
+        <div className="relative am-plate overflow-hidden bg-[var(--am-hero-bg)] p-7 flex flex-col sm:flex-row items-center gap-7">
           {heroCover && (
             <div
               className="absolute inset-0 bg-cover bg-center scale-125 blur-3xl pointer-events-none"
@@ -155,14 +155,14 @@ export function ArtistDetailView({
               hideWhenEmpty
               className="mt-2 max-w-2xl block"
             />
-            <div className="mt-4 flex flex-wrap items-center justify-center sm:justify-start gap-1.5">
+            <div className="mt-4 flex flex-wrap items-center justify-center sm:justify-start gap-2">
               <button
                 onClick={() => {
                   if (activeArtist.hotSongs.length > 0) {
                     onPlaySongs(activeArtist.hotSongs[0], activeArtist.hotSongs)
                   }
                 }}
-                className="inline-flex items-center gap-2 px-5 py-2 rounded-none bg-[var(--am-accent)] hover:brightness-110 text-[13px] font-semibold text-[var(--am-accent-fg)] am-press cursor-pointer"
+                className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[var(--am-accent)] hover:brightness-110 text-[13px] font-semibold text-[var(--am-accent-fg)] am-press cursor-pointer"
               >
                 <Play className="w-3.5 h-3.5 fill-current" /> 播放热门歌曲
               </button>
@@ -172,14 +172,14 @@ export function ArtistDetailView({
                     playShuffled(activeArtist.hotSongs)
                   }
                 }}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[13px] font-semibold text-[var(--am-text-primary)] am-press cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[13px] font-semibold text-[var(--am-text-primary)] am-press cursor-pointer"
               >
                 <Shuffle className="w-3.5 h-3.5 text-[var(--am-accent)]" /> 随机播放
               </button>
               <button
                 onClick={() => onToggleFollowArtist(artist, isFollowed)}
                 disabled={followBusy}
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded-none text-[13px] font-semibold am-press cursor-pointer disabled:opacity-60 transition ${
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-[13px] font-semibold am-press cursor-pointer disabled:opacity-60 transition ${
                   isFollowed
                     ? 'bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)] hover:bg-[rgba(var(--am-accent-rgb),0.22)]'
                     : 'bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-primary)]'
@@ -206,7 +206,7 @@ export function ArtistDetailView({
                     url: `https://music.163.com/#/artist?id=${artist.id}`,
                   })
                 }
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[13px] font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[13px] font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer"
               >
                 <Share2 className="w-3.5 h-3.5" /> 分享
               </button>

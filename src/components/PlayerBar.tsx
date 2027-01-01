@@ -79,11 +79,11 @@ function PlaybackProgress({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="group/progress absolute left-9 right-0 bottom-0 h-[2px] bg-[var(--am-slider-track)]"
+      className="group/progress absolute left-10 right-2.5 bottom-[2px] h-[2.5px] rounded-full bg-[var(--am-slider-track)]"
     >
       {hasChorus && (
         <div
-          className="absolute top-0 bottom-0 bg-[rgba(var(--am-accent-rgb),0.34)] pointer-events-none"
+          className="absolute top-0 bottom-0 rounded-full bg-[rgba(var(--am-accent-rgb),0.34)] pointer-events-none"
           style={{
             left: `${chorusStartPct}%`,
             width: `${Math.max(1.5, chorusEndPct - chorusStartPct)}%`,
@@ -91,7 +91,7 @@ function PlaybackProgress({
         />
       )}
       <div
-        className="h-full bg-[var(--am-accent)] transition-all duration-150 relative z-10 pointer-events-none"
+        className="h-full rounded-full bg-[var(--am-accent)] transition-all duration-150 relative z-10 pointer-events-none"
         style={{ width: `${progressPct}%` }}
       >
         <span className="absolute right-0 -top-[2px] w-[2px] h-[6px] rounded-full bg-[var(--am-text-primary)]" />
@@ -327,7 +327,7 @@ export function PlayerBar({
           <button
             onClick={() => void prevSong()}
             title="上一首"
-            className="text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] am-press cursor-pointer p-1.5 rounded-none"
+            className="text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer p-1.5 rounded-full transition"
           >
             <SkipBack className="w-4 h-4 fill-current" />
           </button>
@@ -350,7 +350,7 @@ export function PlayerBar({
           <button
             onClick={() => void nextSong()}
             title="下一首"
-            className="text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] am-press cursor-pointer p-1.5 rounded-none"
+            className="text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer p-1.5 rounded-full transition"
           >
             <SkipForward className="w-4 h-4 fill-current" />
           </button>
@@ -380,7 +380,7 @@ export function PlayerBar({
             title={
               [audioMetaLine, activeHifi?.decodeLabel].filter(Boolean).join(' · ') || '切换音质'
             }
-            className="h-7 px-2.5 rounded-none text-[11px] font-medium bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-secondary)] am-press cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            className="h-7 px-3 rounded-full text-[11px] font-medium bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-secondary)] am-press cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
             <span className="max-w-20 truncate">{currentQualityLabel}</span>
             {currentSong && kbpsText && (
@@ -399,14 +399,14 @@ export function PlayerBar({
             <div
               className={`${
                 qualityMenu.closing ? 'am-popover-exit' : 'am-popover-enter'
-              } am-quality-menu am-shell-sm origin-top-left absolute left-0 top-9 w-64 overflow-y-auto overflow-x-hidden bg-[var(--am-bg-popover)] py-1.5 z-50`}
+              } am-quality-menu am-shell-sm origin-top-left absolute left-0 top-9 w-64 overflow-y-auto overflow-x-hidden bg-[var(--am-bg-popover)] p-1.5 z-50`}
             >
-              <div className="px-3.5 pt-1 pb-2.5 border-b border-[var(--am-border-subtle)] mb-1">
+              <div className="px-2 pt-1 pb-2.5 border-b border-[var(--am-border-subtle)] mb-1">
                 <div className="text-[10.5px] font-medium text-[var(--am-text-muted)] mb-1.5 flex items-center justify-between">
                   <span>音效</span>
                   {inRoom && <span className="text-[9.5px] text-[var(--am-text-faint)]">一起听中</span>}
                 </div>
-                <div className="grid grid-cols-3 divide-x divide-[var(--am-border-subtle)] bg-[var(--am-bg-surface)]">
+                <div className="grid grid-cols-3 gap-1 p-0.5 rounded-full bg-[var(--am-bg-surface)]">
                   {AUDIO_FX_OPTIONS.map((opt) => {
                     const active = fxMode === opt.id
                     const compact = opt.id === 'slowed_reverb' ? 'Slowed' : opt.id === 'nightcore' ? 'NC' : '原声'
@@ -423,7 +423,7 @@ export function PlayerBar({
                           }
                           showToastMessage(`已切换音效：${opt.label}`)
                         }}
-                        className={`h-6 rounded-none text-[10.5px] font-medium cursor-pointer transition ${
+                        className={`h-6 rounded-full text-[10.5px] font-medium cursor-pointer transition ${
                           active
                             ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)]'
                             : blocked
@@ -443,7 +443,7 @@ export function PlayerBar({
                     setReverbEnabled(next)
                     showToastMessage(next ? '已开启混响' : '已关闭混响')
                   }}
-                  className={`mt-1.5 w-full h-6 px-2 rounded-none text-[10.5px] font-medium cursor-pointer transition flex items-center justify-center ${
+                  className={`mt-1.5 w-full h-6 px-2 rounded-full text-[10.5px] font-medium cursor-pointer transition flex items-center justify-center ${
                     reverbEnabled
                       ? 'bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)]'
                       : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)]'
@@ -452,18 +452,18 @@ export function PlayerBar({
                   混响 Reverb
                 </button>
               </div>
-              <div className="px-3.5 py-1 text-[11px] font-medium text-[var(--am-text-muted)]">
+              <div className="px-2.5 py-1 text-[11px] font-medium text-[var(--am-text-muted)]">
                 {isLocal ? '本地音频信息' : '音频质量'}
               </div>
               {currentSong && audioMetaLine && (
-                <div className="px-3.5 py-1.5 border-b border-[var(--am-border-subtle)] bg-[var(--am-bg-surface)] text-[10px] text-[var(--am-text-secondary)] tabular-nums">
+                <div className="mx-1 mb-1 px-2.5 py-1.5 am-item bg-[var(--am-bg-surface)] text-[10px] text-[var(--am-text-secondary)] tabular-nums">
                   {audioMetaLine}
                 </div>
               )}
               {currentSong && '__TAURI_INTERNALS__' in window && (
                 <button
                   type="button"
-                  className="w-full cursor-pointer px-3.5 py-1.5 rounded-none text-left text-xs text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)]"
+                  className="w-full cursor-pointer px-2.5 py-1.5 am-item text-left text-xs text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)]"
                   onClick={() => {
                     setShowQualityMenu(false)
                     const { audioUrl, actualLevel, audioInfo } = usePlayerStore.getState()
@@ -480,7 +480,7 @@ export function PlayerBar({
                 </button>
               )}
               {activeHifi && (
-                <div className="my-1 px-3.5 py-2 border-y border-[var(--am-border-subtle)] bg-[var(--am-bg-surface)] space-y-1 text-[10px]">
+                <div className="mx-1 my-1 px-2.5 py-2 am-item bg-[var(--am-bg-surface)] space-y-1 text-[10px]">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold text-[var(--am-text-primary)]">
                       {activeHifi.mode}
@@ -537,7 +537,7 @@ export function PlayerBar({
                       setShowQualityMenu(false)
                       void setQuality(opt.value)
                     }}
-                    className={`w-full px-3.5 py-1.5 rounded-none text-left text-xs flex items-center justify-between transition ${
+                    className={`w-full px-2.5 py-1.5 am-item text-left text-xs flex items-center justify-between transition ${
                       supported
                         ? 'hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-secondary)] am-press cursor-pointer'
                         : 'text-[var(--am-text-faint)] opacity-45 cursor-not-allowed'
@@ -583,7 +583,7 @@ export function PlayerBar({
           if (currentSong) onToggleLyrics()
         }}
         title={currentSong ? '点击展开/收起歌词' : undefined}
-        className={`am-now-playing relative z-10 min-w-0 w-full h-9 bg-[var(--am-bg-lcd)] rounded-none flex items-center overflow-hidden app-no-drag transition ${
+        className={`am-now-playing am-lcd relative z-10 min-w-0 w-full h-9 bg-[var(--am-bg-lcd)] flex items-center overflow-hidden app-no-drag transition ${
           currentSong ? 'cursor-pointer hover:bg-[var(--am-bg-lcd-hover)]' : ''
         }`}
       >
@@ -593,23 +593,23 @@ export function PlayerBar({
             alt={currentSong?.name}
             priority="high"
             thumbSize={120}
-            wrapperClassName="w-9 h-9 shrink-0"
+            wrapperClassName="w-7 h-7 ml-1 rounded-[7px] shrink-0 overflow-hidden"
             className="w-full h-full object-cover"
           />
         ) : (
-          <div className="w-9 h-9 bg-[var(--am-bg-surface)] flex items-center justify-center text-[var(--am-text-muted)] shrink-0">
+          <div className="w-7 h-7 ml-1 rounded-[7px] bg-[var(--am-bg-surface)] flex items-center justify-center text-[var(--am-text-muted)] shrink-0">
             <Disc3 className="w-4 h-4" />
           </div>
         )}
 
-        <div className="min-w-10 shrink-0 h-full pb-[2px] flex flex-col items-center justify-center gap-0.5 pl-1">
+        <div className="min-w-10 shrink-0 h-full pb-[3px] flex flex-col items-center justify-center gap-0.5 pl-1">
           <button
             onClick={(e) => {
               e.stopPropagation()
               setPlayMode(playMode === 'shuffle' ? 'sequence' : 'shuffle')
             }}
             title={playMode === 'shuffle' ? '随机播放：已开启' : '随机播放：已关闭'}
-            className={`p-0.5 rounded-none transition cursor-pointer ${
+            className={`p-0.5 rounded-full transition cursor-pointer ${
               playMode === 'shuffle'
                 ? 'text-[var(--am-accent)]'
                 : 'text-[var(--am-text-faint)] hover:text-[var(--am-text-primary)]'
@@ -692,14 +692,14 @@ export function PlayerBar({
           )}
         </div>
 
-        <div className="min-w-10 shrink-0 h-full pb-[2px] flex flex-col items-center justify-center gap-0.5">
+        <div className="min-w-10 shrink-0 h-full pb-[3px] flex flex-col items-center justify-center gap-0.5">
           <button
             onClick={(e) => {
               e.stopPropagation()
               setPlayMode(playMode === 'loop' ? 'sequence' : 'loop')
             }}
             title={playMode === 'loop' ? '单曲循环：已开启' : '单曲循环：已关闭'}
-            className={`p-0.5 rounded-none transition cursor-pointer ${
+            className={`p-0.5 rounded-full transition cursor-pointer ${
               playMode === 'loop'
                 ? 'text-[var(--am-accent)]'
                 : 'text-[var(--am-text-faint)] hover:text-[var(--am-text-primary)]'
@@ -724,7 +724,7 @@ export function PlayerBar({
                 onToggleLike()
               }}
               title={isLiked ? '取消喜欢' : '喜欢'}
-              className={`w-6 h-6 rounded-none inline-flex items-center justify-center transition am-press cursor-pointer ${
+              className={`w-6 h-6 rounded-full inline-flex items-center justify-center transition am-press cursor-pointer ${
                 isLiked
                   ? 'text-[var(--am-accent)]'
                   : 'text-[var(--am-text-faint)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface)]'
@@ -746,7 +746,7 @@ export function PlayerBar({
             title="高级调音台"
             aria-label="高级调音台"
             aria-pressed={showTuning}
-            className={`w-7 h-7 rounded-none inline-flex items-center justify-center am-press cursor-pointer focus:outline-none shrink-0 transition ${
+            className={`w-7 h-7 rounded-full inline-flex items-center justify-center am-press cursor-pointer focus:outline-none shrink-0 transition ${
               showTuning
                 ? 'text-[var(--am-accent-fg)] bg-[var(--am-accent)]'
                 : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)]'
@@ -757,7 +757,7 @@ export function PlayerBar({
           <button
             onClick={onToggleQueue}
             title="当前播放列表"
-            className={`w-7 h-7 rounded-none inline-flex items-center justify-center am-press cursor-pointer focus:outline-none shrink-0 transition ${
+            className={`w-7 h-7 rounded-full inline-flex items-center justify-center am-press cursor-pointer focus:outline-none shrink-0 transition ${
               showQueue
                 ? 'text-[var(--am-accent-fg)] bg-[var(--am-accent)]'
                 : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)]'
@@ -770,7 +770,7 @@ export function PlayerBar({
             <button
               onClick={onToggleListenTogether}
               title={inListenTogetherRoom ? '一起听（房间中）' : '一起听'}
-              className={`w-7 h-7 rounded-none inline-flex items-center justify-center am-press cursor-pointer focus:outline-none shrink-0 transition ${
+              className={`w-7 h-7 rounded-full inline-flex items-center justify-center am-press cursor-pointer focus:outline-none shrink-0 transition ${
                 inListenTogetherRoom || showListenTogether
                   ? 'text-[var(--am-accent-fg)] bg-[var(--am-accent)]'
                   : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)]'
@@ -784,7 +784,7 @@ export function PlayerBar({
             <button
               onClick={onToggleDesktopLyric}
               title={desktopLyricOpen ? '关闭桌面歌词' : '开启桌面歌词'}
-              className={`w-7 h-7 rounded-none inline-flex items-center justify-center text-[11px] font-semibold am-press cursor-pointer focus:outline-none shrink-0 transition ${
+              className={`w-7 h-7 rounded-full inline-flex items-center justify-center text-[11px] font-semibold am-press cursor-pointer focus:outline-none shrink-0 transition ${
                 desktopLyricOpen
                   ? 'text-[var(--am-accent-fg)] bg-[var(--am-accent)]'
                   : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)]'
@@ -812,7 +812,7 @@ export function PlayerBar({
               <button
                 onClick={onToggleMiniMode}
                 title="迷你播放器"
-                className="w-7 h-7 rounded-none inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-accent)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer transition focus:outline-none"
+                className="w-7 h-7 rounded-full inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-accent)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer transition focus:outline-none"
               >
                 <Minimize2 className="w-3.5 h-3.5" />
               </button>
@@ -820,14 +820,14 @@ export function PlayerBar({
             <button
               onClick={() => void window.electronAPI?.windowMinimize()}
               title="最小化"
-              className="w-7 h-7 rounded-none inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-accent)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer transition focus:outline-none"
+              className="w-7 h-7 rounded-full inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-accent)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer transition focus:outline-none"
             >
               <Minus className="w-3.5 h-3.5" />
             </button>
             <button
               onClick={() => void window.electronAPI?.windowToggleMaximize()}
               title={isMaximized ? '还原' : '最大化'}
-              className="w-7 h-7 rounded-none inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-accent)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer transition focus:outline-none"
+              className="w-7 h-7 rounded-full inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-accent)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer transition focus:outline-none"
             >
               {isMaximized ? (
                 <Minimize2 className="w-3.5 h-3.5" />
@@ -838,7 +838,7 @@ export function PlayerBar({
             <button
               onClick={() => void window.electronAPI?.windowClose()}
               title="关闭"
-              className="w-7 h-7 rounded-none inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-white hover:bg-[var(--am-accent)] am-press cursor-pointer transition focus:outline-none"
+              className="w-7 h-7 rounded-full inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-white hover:bg-[var(--am-accent)] am-press cursor-pointer transition focus:outline-none"
             >
               <X className="w-3.5 h-3.5" />
             </button>

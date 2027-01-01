@@ -199,7 +199,7 @@ export function LyricPosterModal({
           <button
             type="button"
             onClick={onClose}
-            className="w-7 h-7 rounded-none inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] cursor-pointer"
+            className="w-7 h-7 rounded-full inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -211,7 +211,7 @@ export function LyricPosterModal({
               <img
                 src={previewUrl}
                 alt="歌词分享卡片预览"
-                className={`max-w-full max-h-[66vh] rounded-[5px] shadow-[var(--am-shadow-popover)] transition-opacity duration-200 ${
+                className={`max-w-full max-h-[66vh] rounded-[14px] shadow-[var(--am-shadow-popover)] transition-opacity duration-200 ${
                   rendering ? 'opacity-75' : 'opacity-100'
                 }`}
               />
@@ -225,14 +225,14 @@ export function LyricPosterModal({
               <div className="text-[11px] font-semibold text-[var(--am-text-muted)] uppercase tracking-wider">
                 卡片风格
               </div>
-              <div className="grid grid-cols-3 divide-x divide-[var(--am-border-subtle)] bg-[var(--am-bg-surface)]">
+              <div className="grid grid-cols-3 gap-1 p-1 rounded-full bg-[var(--am-bg-surface)]">
                 {POSTER_THEMES.map((item) => (
                   <button
                     key={item.id}
                     type="button"
                     title={item.desc}
                     onClick={() => setTheme(item.id)}
-                    className={`py-1.5 px-2 rounded-none text-xs font-medium am-press cursor-pointer transition ${
+                    className={`py-1.5 px-2 rounded-full text-xs font-medium am-press cursor-pointer transition ${
                       theme === item.id
                         ? 'bg-[var(--am-accent)] text-[var(--am-accent-fg)]'
                         : 'text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)]'
@@ -246,7 +246,7 @@ export function LyricPosterModal({
                 <button
                   type="button"
                   onClick={() => setShowCoverMeta((v) => !v)}
-                  className={`h-7 px-2.5 rounded-none text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer transition ${
+                  className={`h-7 px-3 rounded-full text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer transition ${
                     showCoverMeta
                       ? 'bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)]'
                       : 'bg-[var(--am-bg-surface)] text-[var(--am-text-muted)] hover:bg-[var(--am-bg-surface-hover)]'
@@ -259,7 +259,7 @@ export function LyricPosterModal({
                   <button
                     type="button"
                     onClick={() => setShowTranslation((v) => !v)}
-                    className={`h-7 px-2.5 rounded-none text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer transition ${
+                    className={`h-7 px-3 rounded-full text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer transition ${
                       showTranslation
                         ? 'bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)]'
                         : 'bg-[var(--am-bg-surface)] text-[var(--am-text-muted)] hover:bg-[var(--am-bg-surface-hover)]'
@@ -298,7 +298,7 @@ export function LyricPosterModal({
                   )}
                 </div>
               </div>
-              <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar divide-y divide-[var(--am-border-subtle)]/50 pb-4 am-fade-y-tight">
+              <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-2 space-y-0.5 pb-4 am-fade-y-tight">
                 {lyrics.length === 0 ? (
                   <div className="py-8 px-4 text-center text-xs text-[var(--am-text-faint)]">
                     暂无歌词，将直接生成纯音乐专辑封面卡片
@@ -312,10 +312,10 @@ export function LyricPosterModal({
                         key={`${line.time}-${idx}`}
                         type="button"
                         onClick={() => toggleIndex(idx)}
-                        className={`w-full px-4 py-2 rounded-none text-left border-l-2 transition cursor-pointer ${
+                        className={`w-full px-3 py-2 am-item text-left transition cursor-pointer ${
                           active
-                            ? 'bg-[rgba(var(--am-accent-rgb),0.12)] border-l-[var(--am-accent)] text-[var(--am-text-primary)]'
-                            : 'border-l-transparent hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-secondary)]'
+                            ? 'bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-text-primary)]'
+                            : 'hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-secondary)]'
                         }`}
                       >
                         <div className="text-xs font-medium leading-snug">
@@ -333,12 +333,12 @@ export function LyricPosterModal({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 divide-x divide-[var(--am-border-subtle)] border-t border-[var(--am-border-subtle)] shrink-0">
+            <div className="p-3 grid grid-cols-2 gap-2 border-t border-[var(--am-border-subtle)] shrink-0">
               <button
                 type="button"
                 disabled={!previewUrl || rendering}
                 onClick={() => void handleCopyImage()}
-                className="h-10 rounded-none hover:bg-[var(--am-bg-surface-hover)] text-xs font-semibold text-[var(--am-text-primary)] inline-flex items-center justify-center gap-1.5 am-press cursor-pointer disabled:opacity-50"
+                className="h-9 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-semibold text-[var(--am-text-primary)] inline-flex items-center justify-center gap-1.5 am-press cursor-pointer disabled:opacity-50"
               >
                 {copied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
                 <span>{copied ? '已复制' : '复制图片'}</span>
@@ -347,7 +347,7 @@ export function LyricPosterModal({
                 type="button"
                 disabled={!previewUrl || rendering}
                 onClick={() => void handleSaveImage()}
-                className="h-10 rounded-none bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] inline-flex items-center justify-center gap-1.5 am-press cursor-pointer disabled:opacity-50"
+                className="h-9 rounded-full bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] inline-flex items-center justify-center gap-1.5 am-press cursor-pointer disabled:opacity-50"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>保存 PNG</span>

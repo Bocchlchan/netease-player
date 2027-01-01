@@ -118,7 +118,7 @@ function RepairDialogContent({ file, onClose, onSuccess }: Props) {
             </p>
           </div>
           <button type="button" onClick={onClose} disabled={saving} aria-label="关闭"
-            className="w-7 h-7 rounded-none inline-flex items-center justify-center hover:bg-[var(--am-bg-surface-hover)] disabled:opacity-50 cursor-pointer shrink-0">
+            className="w-7 h-7 rounded-full inline-flex items-center justify-center hover:bg-[var(--am-bg-surface-hover)] disabled:opacity-50 cursor-pointer shrink-0">
             <X className="size-4" />
           </button>
         </header>
@@ -132,10 +132,10 @@ function RepairDialogContent({ file, onClose, onSuccess }: Props) {
             disabled={saving}
             aria-label="歌名或歌手"
             placeholder="输入歌名或歌手"
-            className="h-9 min-w-0 flex-1 rounded-none bg-[var(--am-bg-surface)] border-0 border-b border-[var(--am-border)] focus:border-[var(--am-accent)] px-3 focus:outline-none"
+            className="h-9 min-w-0 flex-1 am-field bg-[var(--am-bg-surface)] px-3.5 focus:outline-none"
           />
           <button type="submit" disabled={!query.trim() || saving}
-            className="rounded-none px-4 bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] disabled:opacity-50 cursor-pointer">
+            className="rounded-full px-4 bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] disabled:opacity-50 cursor-pointer">
             搜索
           </button>
         </form>
@@ -145,15 +145,15 @@ function RepairDialogContent({ file, onClose, onSuccess }: Props) {
           </p>
         )}
         {results && results.length > 0 && (
-          <div role="radiogroup" aria-label="选择对应歌曲" className="min-h-0 overflow-y-auto divide-y divide-[var(--am-border-subtle)]/60">
+          <div role="radiogroup" aria-label="选择对应歌曲" className="min-h-0 overflow-y-auto p-2 space-y-0.5">
             {results.map((song) => (
               <label key={song.id}
-                className="flex items-center gap-3 px-5 py-2.5 rounded-none cursor-pointer hover:bg-[var(--am-bg-surface-hover)] has-checked:bg-[rgba(var(--am-accent-rgb),0.12)] border-l-2 border-l-transparent has-checked:border-l-[var(--am-accent)]">
+                className="flex items-center gap-3 px-3 py-2 am-item cursor-pointer hover:bg-[var(--am-bg-surface-hover)] has-checked:bg-[rgba(var(--am-accent-rgb),0.14)]">
                 <input type="radio" name="repair-song" className="accent-[var(--am-accent)]"
                   checked={selected?.id === song.id} disabled={saving}
                   onChange={() => { setSelected(song); setError('') }} />
                 <SmoothImage src={getSongCover(song, '100y100')} alt=""
-                  wrapperClassName="size-10 shrink-0 rounded-[4px] overflow-hidden" className="size-full object-cover" />
+                  wrapperClassName="size-10 shrink-0 rounded-[8px] overflow-hidden" className="size-full object-cover" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[13px] font-medium" title={song.name}>{song.name}</p>
                   <p className="truncate mt-0.5 text-[var(--am-text-muted)]">
@@ -171,7 +171,7 @@ function RepairDialogContent({ file, onClose, onSuccess }: Props) {
             请核对版本。写入后会更新原文件的封面、歌词和歌曲信息。
           </p>
           <button type="button" disabled={!selected || saving} onClick={() => void save()}
-            className="inline-flex items-center gap-1.5 h-9 px-4 rounded-none bg-[var(--am-accent)] text-[var(--am-accent-fg)] font-semibold cursor-pointer disabled:opacity-50">
+            className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-[var(--am-accent)] text-[var(--am-accent-fg)] font-semibold cursor-pointer disabled:opacity-50">
             {saving && <Loader2 className="size-3.5 animate-spin" />}
             {saving ? '正在写入…' : '写入原文件'}
           </button>

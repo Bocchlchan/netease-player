@@ -255,13 +255,13 @@ export function AccountPopover({
         closing ? 'am-popover-exit' : 'am-popover-enter'
       } am-shell origin-top-right absolute right-0 top-7 w-[368px] max-w-[calc(100vw-24px)] bg-[var(--am-bg-popover)] overflow-hidden p-0 z-50 text-[var(--am-text-primary)]`}
     >
-      <div className="grid grid-cols-4 divide-x divide-[var(--am-border-subtle)] border-b border-[var(--am-border-subtle)]">
+      <div className="grid grid-cols-4 gap-1 p-1.5 border-b border-[var(--am-border-subtle)]">
         {statItems.map((item) => (
           <button
             key={item.label}
             type="button"
             onClick={item.onClick}
-            className="flex flex-col items-center gap-0.5 px-1 py-2.5 rounded-none hover:bg-[var(--am-bg-surface-hover)] transition cursor-pointer"
+            className="flex flex-col items-center gap-0.5 px-1 py-2 am-item hover:bg-[var(--am-bg-surface-hover)] transition cursor-pointer"
           >
             <span className="text-[14px] font-bold leading-tight tabular-nums text-[var(--am-text-primary)]">
               <AnimatedNumber
@@ -329,7 +329,7 @@ export function AccountPopover({
               type="button"
               disabled={signingIn || checkin.dailySigned}
               onClick={() => void handleSigninClick()}
-              className={`h-7 w-full rounded-none text-[11px] font-semibold inline-flex items-center justify-center gap-1 transition-all duration-250 cursor-pointer am-press disabled:cursor-default ${
+              className={`h-7 w-full rounded-full text-[11px] font-semibold inline-flex items-center justify-center gap-1 transition-all duration-250 cursor-pointer am-press disabled:cursor-default ${
                 checkin.dailySigned
                   ? 'bg-[var(--am-bg-surface)] text-[var(--am-text-muted)]'
                   : 'bg-[var(--am-accent)] text-[var(--am-accent-fg)] hover:brightness-110'
@@ -427,7 +427,7 @@ export function AccountPopover({
                   void handleVinylClick()
                 }
               }}
-              className={`h-7 w-full rounded-none text-[11px] font-semibold inline-flex items-center justify-center gap-1 transition-all duration-250 cursor-pointer am-press disabled:cursor-default ${
+              className={`h-7 w-full rounded-full text-[11px] font-semibold inline-flex items-center justify-center gap-1 transition-all duration-250 cursor-pointer am-press disabled:cursor-default ${
                 checkin.vinylSigned
                   ? 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
                   : 'bg-[var(--am-accent)] text-[var(--am-accent-fg)] hover:brightness-110'
@@ -445,14 +445,14 @@ export function AccountPopover({
         </div>
       </div>
 
-      <div className="py-1.5">
+      <div className="p-1.5 space-y-0.5">
         <button
           type="button"
           onClick={() => {
             onClose()
             onOpenVip()
           }}
-          className="w-full h-8 px-3.5 rounded-none text-left text-[12px] hover:bg-[var(--am-bg-surface-hover)] flex items-center gap-2.5 transition cursor-pointer"
+          className="w-full h-8 px-2.5 am-item text-left text-[12px] hover:bg-[var(--am-bg-surface-hover)] flex items-center gap-2.5 transition cursor-pointer"
         >
           <Crown className="w-3.5 h-3.5 text-[var(--am-text-secondary)] shrink-0" />
           <span className="flex-1 truncate">我的会员</span>
@@ -468,7 +468,7 @@ export function AccountPopover({
             onClose()
             onOpenProfile('overview')
           }}
-          className="w-full h-8 px-3.5 rounded-none text-left text-[12px] hover:bg-[var(--am-bg-surface-hover)] flex items-center gap-2.5 transition cursor-pointer"
+          className="w-full h-8 px-2.5 am-item text-left text-[12px] hover:bg-[var(--am-bg-surface-hover)] flex items-center gap-2.5 transition cursor-pointer"
         >
           <UserIcon className="w-3.5 h-3.5 text-[var(--am-text-secondary)] shrink-0" />
           <span className="flex-1">个人主页</span>
@@ -481,14 +481,14 @@ export function AccountPopover({
             onClose()
             onOpenInbox()
           }}
-          className="w-full h-8 px-3.5 rounded-none text-left text-[12px] hover:bg-[var(--am-bg-surface-hover)] flex items-center gap-2.5 transition cursor-pointer"
+          className="w-full h-8 px-2.5 am-item text-left text-[12px] hover:bg-[var(--am-bg-surface-hover)] flex items-center gap-2.5 transition cursor-pointer"
         >
           <Bell className="w-3.5 h-3.5 text-[var(--am-text-secondary)] shrink-0" />
           <span className="flex-1">消息中心</span>
           <ChevronRight className="w-3.5 h-3.5 text-[var(--am-text-faint)] shrink-0" />
         </button>
 
-        <div className="my-1 border-t border-[var(--am-border-subtle)]" />
+        <div className="my-1 mx-2 border-t border-[var(--am-border-subtle)]" />
 
         <button
           type="button"
@@ -496,19 +496,19 @@ export function AccountPopover({
             onClose()
             onOpenProfileSettings()
           }}
-          className="w-full h-8 px-3.5 rounded-none text-left text-[12px] hover:bg-[var(--am-bg-surface-hover)] flex items-center gap-2.5 transition cursor-pointer"
+          className="w-full h-8 px-2.5 am-item text-left text-[12px] hover:bg-[var(--am-bg-surface-hover)] flex items-center gap-2.5 transition cursor-pointer"
         >
           <UserCog className="w-3.5 h-3.5 text-[var(--am-text-secondary)] shrink-0" />
           <span className="flex-1">个人信息设置</span>
           <ChevronRight className="w-3.5 h-3.5 text-[var(--am-text-faint)] shrink-0" />
         </button>
 
-        <div className="my-1 border-t border-[var(--am-border-subtle)]" />
+        <div className="my-1 mx-2 border-t border-[var(--am-border-subtle)]" />
 
         <button
           type="button"
           onClick={() => setShowAccounts((prev) => !prev)}
-          className="w-full h-8 px-3.5 rounded-none text-left text-[12px] hover:bg-[var(--am-bg-surface-hover)] flex items-center gap-2.5 transition cursor-pointer"
+          className="w-full h-8 px-2.5 am-item text-left text-[12px] hover:bg-[var(--am-bg-surface-hover)] flex items-center gap-2.5 transition cursor-pointer"
         >
           <ArrowLeftRight className="w-3.5 h-3.5 text-[var(--am-text-secondary)] shrink-0" />
           <span className="flex-1">切换账号</span>
@@ -534,7 +534,7 @@ export function AccountPopover({
         >
           <div className="overflow-hidden">
             <div
-              className={`my-1 bg-[var(--am-bg-surface)] border-y border-[var(--am-border-subtle)] py-1 transition-transform duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              className={`my-1 bg-[var(--am-bg-surface)] am-item p-1 space-y-0.5 transition-transform duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                 showAccounts ? 'translate-y-0' : '-translate-y-1.5'
               }`}
             >
@@ -543,7 +543,7 @@ export function AccountPopover({
                 return (
                   <div
                     key={acc.userId}
-                    className="group flex items-center gap-2 px-3.5 py-1.5 rounded-none hover:bg-[var(--am-bg-surface-hover)]"
+                    className="group flex items-center gap-2 px-2.5 py-1.5 am-item hover:bg-[var(--am-bg-surface-hover)]"
                   >
                     <button
                       type="button"
@@ -572,7 +572,7 @@ export function AccountPopover({
                         title="移除此本地会话"
                         aria-label={`移除账号 ${acc.nickname}`}
                         onClick={() => void handleRemoveAccount(acc.userId)}
-                        className="p-1 rounded-none text-[var(--am-text-faint)] hover:text-red-400 hover:bg-[var(--am-bg-surface)] opacity-0 group-hover:opacity-100 focus:opacity-100 transition cursor-pointer shrink-0"
+                        className="p-1 rounded-full text-[var(--am-text-faint)] hover:text-red-400 hover:bg-[var(--am-bg-surface)] opacity-0 group-hover:opacity-100 focus:opacity-100 transition cursor-pointer shrink-0"
                       >
                         <Trash2 className="w-3 h-3" />
                       </button>
@@ -586,7 +586,7 @@ export function AccountPopover({
                   onClose()
                   onOpenLogin()
                 }}
-                className="w-full h-7 px-3.5 rounded-none text-left text-[11px] font-medium text-[var(--am-accent)] hover:bg-[var(--am-bg-surface-hover)] inline-flex items-center gap-1.5 cursor-pointer"
+                className="w-full h-7 px-2.5 am-item text-left text-[11px] font-medium text-[var(--am-accent)] hover:bg-[var(--am-bg-surface-hover)] inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>添加或登录新账号</span>
@@ -601,7 +601,7 @@ export function AccountPopover({
             onClose()
             onLogout()
           }}
-          className="w-full h-8 px-3.5 rounded-none text-left text-[12px] hover:bg-[var(--am-bg-surface-hover)] flex items-center gap-2.5 text-[var(--am-text-secondary)] hover:text-red-400 transition cursor-pointer"
+          className="w-full h-8 px-2.5 am-item text-left text-[12px] hover:bg-[var(--am-bg-surface-hover)] flex items-center gap-2.5 text-[var(--am-text-secondary)] hover:text-red-400 transition cursor-pointer"
         >
           <LogOut className="w-3.5 h-3.5 shrink-0" />
           <span>退出登录</span>

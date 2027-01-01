@@ -211,7 +211,7 @@ export function LyricCoverStage({
 
   return (
     <div
-      className={`relative h-full max-w-full aspect-square overflow-hidden rounded-[5px] bg-white/[0.06] shadow-[0_26px_68px_rgba(0,0,0,0.58)] transition-[transform,scale,opacity] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] transform-gpu ${
+      className={`relative h-full max-w-full aspect-square overflow-hidden rounded-[clamp(14px,1.8vw,22px)] bg-white/[0.06] shadow-[0_26px_68px_rgba(0,0,0,0.58)] transition-[transform,scale,opacity] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] transform-gpu ${
         !drawerVisible
           ? 'scale-[0.94] opacity-0'
           : isPlaying

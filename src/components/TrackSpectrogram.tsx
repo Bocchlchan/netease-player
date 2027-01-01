@@ -201,7 +201,7 @@ export function TrackSpectrogram({
           <p className="mt-0.5 truncate text-xs text-[var(--am-text-muted)]">{songName}</p>
         </div>
         <button type="button" onClick={() => setClosing(true)} aria-label="关闭"
-          className="cursor-pointer rounded-none w-8 h-8 inline-flex items-center justify-center text-[var(--am-text-muted)] transition-colors hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)] shrink-0">
+          className="cursor-pointer rounded-full w-8 h-8 inline-flex items-center justify-center text-[var(--am-text-muted)] transition-colors hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)] shrink-0">
           <X className="size-4" />
         </button>
       </header>
@@ -228,7 +228,7 @@ export function TrackSpectrogram({
               <span key={ratio}>{spectrum ? `${+(spectrum.sampleRate * ratio / 2000).toFixed(2)} kHz` : ''}</span>
             ))}
           </div>
-          <div className="relative overflow-hidden rounded-none bg-[#080a0e]">
+          <div className="relative overflow-hidden rounded-[12px] bg-[#080a0e]">
             <canvas
               ref={canvas}
               width={spectrum?.columns || 1}

@@ -27,7 +27,7 @@ export function MiniPlayer({
 
   return (
     <div className="h-screen w-screen flex items-center gap-3 px-3.5 bg-[var(--am-bg-topbar)] text-[var(--am-text-primary)] app-drag relative overflow-hidden select-none">
-      <div className="w-14 h-14 rounded-[4px] overflow-hidden bg-[var(--am-bg-surface)] shrink-0">
+      <div className="w-14 h-14 rounded-[10px] overflow-hidden bg-[var(--am-bg-surface)] shrink-0 shadow-[var(--am-shadow-card)]">
         {cover ? (
           <SmoothImage src={cover} alt={title} wrapperClassName="w-full h-full" className="w-full h-full object-cover" />
         ) : (
@@ -45,7 +45,7 @@ export function MiniPlayer({
             type="button"
             onClick={() => void prevSong()}
             title="上一首"
-            className="w-6 h-6 rounded-none inline-flex items-center justify-center text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer"
+            className="w-6 h-6 rounded-full inline-flex items-center justify-center text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer"
           >
             <SkipBack className="w-3.5 h-3.5 fill-current" />
           </button>
@@ -54,7 +54,7 @@ export function MiniPlayer({
             disabled={!currentSong}
             onClick={togglePlay}
             title={isPlaying ? '暂停' : '播放'}
-            className="w-6 h-6 rounded-none inline-flex items-center justify-center text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] disabled:opacity-40 am-press cursor-pointer"
+            className="w-6 h-6 rounded-full inline-flex items-center justify-center text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] disabled:opacity-40 am-press cursor-pointer"
           >
             {isPlaying ? <Pause className="w-3.5 h-3.5 fill-current" /> : <Play className="w-3.5 h-3.5 fill-current ml-0.5" />}
           </button>
@@ -62,7 +62,7 @@ export function MiniPlayer({
             type="button"
             onClick={() => void nextSong()}
             title="下一首"
-            className="w-6 h-6 rounded-none inline-flex items-center justify-center text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer"
+            className="w-6 h-6 rounded-full inline-flex items-center justify-center text-[var(--am-text-secondary)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer"
           >
             <SkipForward className="w-3.5 h-3.5 fill-current" />
           </button>
@@ -71,7 +71,7 @@ export function MiniPlayer({
               type="button"
               onClick={onToggleLike}
               title={isLiked ? '取消喜欢' : '喜欢'}
-              className={`w-6 h-6 rounded-none inline-flex items-center justify-center hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer ${
+              className={`w-6 h-6 rounded-full inline-flex items-center justify-center hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer ${
                 isLiked ? 'text-[var(--am-accent)]' : 'text-[var(--am-text-muted)]'
               }`}
             >
@@ -86,7 +86,7 @@ export function MiniPlayer({
           type="button"
           onClick={onExit}
           title="退出迷你模式"
-          className="w-6 h-6 rounded-none inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer"
+          className="w-6 h-6 rounded-full inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] am-press cursor-pointer"
         >
           <Maximize2 className="w-3 h-3" />
         </button>
@@ -94,7 +94,7 @@ export function MiniPlayer({
           type="button"
           onClick={() => void window.electronAPI?.windowClose()}
           title="关闭"
-          className="w-6 h-6 rounded-none inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-white hover:bg-[var(--am-accent)] am-press cursor-pointer"
+          className="w-6 h-6 rounded-full inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-white hover:bg-[var(--am-accent)] am-press cursor-pointer"
         >
           <X className="w-3 h-3" />
         </button>

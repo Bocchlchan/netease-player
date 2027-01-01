@@ -632,12 +632,12 @@ export function LyricDrawer({
       )}
 
       <div className="group relative z-20 mx-3 sm:mx-5 mb-2 flex shrink-0 justify-end">
-        <div className="am-lyric-tools inline-flex items-center gap-0.5 max-w-full overflow-x-auto no-scrollbar whitespace-nowrap px-3 py-0.5 am-lozenge bg-black/32 backdrop-blur-md opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-300">
+        <div className="am-lyric-tools inline-flex items-center gap-0.5 max-w-full overflow-x-auto no-scrollbar whitespace-nowrap p-1 rounded-full bg-black/32 backdrop-blur-md shadow-[0_8px_28px_rgba(0,0,0,0.32),0_0_0_0.5px_rgba(255,255,255,0.12)] opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-300">
           {onOpenSimilar && (
             <button
               onClick={onOpenSimilar}
               title="相似歌曲与歌单推荐"
-              className="h-7 px-2 rounded-none inline-flex items-center gap-1 text-[11px] font-medium am-press cursor-pointer transition text-white/60 hover:text-white hover:bg-white/[0.08] focus:outline-none"
+              className="h-7 px-2.5 rounded-full inline-flex items-center gap-1 text-[11px] font-medium am-press cursor-pointer transition text-white/60 hover:text-white hover:bg-white/[0.1] focus:outline-none"
             >
               <Sparkles className="w-3.5 h-3.5" />
               <span>相似</span>
@@ -650,7 +650,7 @@ export function LyricDrawer({
                 seekManually(songChorus.startSec)
               }}
               title={`空降副歌（${formatChorusClock(songChorus.startSec)} - ${formatChorusClock(songChorus.endSec)}）`}
-              className="h-7 px-2 rounded-none inline-flex items-center gap-1 text-[11px] font-medium am-press cursor-pointer transition text-white/70 hover:text-white hover:bg-white/[0.08] focus:outline-none"
+              className="h-7 px-2.5 rounded-full inline-flex items-center gap-1 text-[11px] font-medium am-press cursor-pointer transition text-white/70 hover:text-white hover:bg-white/[0.1] focus:outline-none"
             >
               <Flame className="w-3.5 h-3.5 text-[var(--am-accent)]" />
               <span className="tabular-nums">副歌 {formatChorusClock(songChorus.startSec)}</span>
@@ -660,7 +660,7 @@ export function LyricDrawer({
             <button
               onClick={() => onOpenPoster(activeIdx >= 0 ? activeIdx : 0)}
               title="生成歌词分享卡片图片"
-              className="h-7 px-2 rounded-none inline-flex items-center gap-1 text-[11px] font-medium am-press cursor-pointer transition text-white/60 hover:text-white hover:bg-white/[0.08] focus:outline-none"
+              className="h-7 px-2.5 rounded-full inline-flex items-center gap-1 text-[11px] font-medium am-press cursor-pointer transition text-white/60 hover:text-white hover:bg-white/[0.1] focus:outline-none"
             >
               <ImageIcon className="w-3.5 h-3.5" />
               <span>海报</span>
@@ -670,7 +670,7 @@ export function LyricDrawer({
             <button
               onClick={onOpenMemory}
               title="回忆坐标（第一次听这首歌）"
-              className="h-7 px-2 rounded-none inline-flex items-center gap-1 text-[11px] font-medium am-press cursor-pointer transition text-white/60 hover:text-white hover:bg-white/[0.08] focus:outline-none"
+              className="h-7 px-2.5 rounded-full inline-flex items-center gap-1 text-[11px] font-medium am-press cursor-pointer transition text-white/60 hover:text-white hover:bg-white/[0.1] focus:outline-none"
             >
               <History className="w-3.5 h-3.5" />
               <span>回忆</span>
@@ -680,7 +680,7 @@ export function LyricDrawer({
             <button
               onClick={onOpenComments}
               title="查看评论"
-              className="h-7 px-2 rounded-none inline-flex items-center gap-1 text-[11px] font-medium am-press cursor-pointer transition text-white/60 hover:text-white hover:bg-white/[0.08] focus:outline-none"
+              className="h-7 px-2.5 rounded-full inline-flex items-center gap-1 text-[11px] font-medium am-press cursor-pointer transition text-white/60 hover:text-white hover:bg-white/[0.1] focus:outline-none"
             >
               <MessageSquare className="w-3.5 h-3.5" />
               <span>评论</span>
@@ -695,7 +695,7 @@ export function LyricDrawer({
                   ? '歌词由刮削器补全，点击重新匹配'
                   : '当前为逐行歌词，点击尝试从多源匹配逐字歌词'
               }
-              className="h-7 px-2 rounded-none inline-flex items-center gap-1 text-[11px] font-medium am-press cursor-pointer transition text-white/70 hover:text-white hover:bg-white/[0.08] focus:outline-none disabled:opacity-50"
+              className="h-7 px-2.5 rounded-full inline-flex items-center gap-1 text-[11px] font-medium am-press cursor-pointer transition text-white/70 hover:text-white hover:bg-white/[0.1] focus:outline-none disabled:opacity-50"
             >
               <Search className="w-3 h-3" />
               <span>
@@ -711,10 +711,10 @@ export function LyricDrawer({
             <button
               onClick={() => setShowTranslation(!showTranslation)}
               title={showTranslation ? '关闭歌词翻译' : '开启歌词翻译'}
-              className={`h-7 px-2 rounded-none inline-flex items-center gap-1 text-[11px] font-medium am-press cursor-pointer transition focus:outline-none ${
+              className={`h-7 px-2.5 rounded-full inline-flex items-center gap-1 text-[11px] font-medium am-press cursor-pointer transition focus:outline-none ${
                 showTranslation
-                  ? 'text-white font-semibold bg-white/[0.14]'
-                  : 'text-white/60 hover:text-white hover:bg-white/[0.08]'
+                  ? 'text-white font-semibold bg-white/[0.16]'
+                  : 'text-white/60 hover:text-white hover:bg-white/[0.1]'
               }`}
             >
               <Languages className="w-3.5 h-3.5" />
@@ -725,7 +725,7 @@ export function LyricDrawer({
               disabled={isTranslatingLyric}
               onClick={() => void translateCurrentSongLyrics({ manual: true })}
               title="使用必应翻译生成中文译文"
-              className="h-7 px-2 rounded-none inline-flex items-center gap-1 text-[11px] font-medium am-press cursor-pointer transition text-white/70 hover:text-white hover:bg-white/[0.08] focus:outline-none disabled:opacity-50"
+              className="h-7 px-2.5 rounded-full inline-flex items-center gap-1 text-[11px] font-medium am-press cursor-pointer transition text-white/70 hover:text-white hover:bg-white/[0.1] focus:outline-none disabled:opacity-50"
             >
               <Languages className="w-3.5 h-3.5" />
               <span>{isTranslatingLyric ? '翻译中...' : '必应翻译'}</span>
@@ -735,10 +735,10 @@ export function LyricDrawer({
             <button
               onClick={() => setShowRomaji(!showRomaji)}
               title={showRomaji ? '关闭罗马音' : '开启罗马音'}
-              className={`h-7 px-2 rounded-none inline-flex items-center text-[11px] font-medium am-press cursor-pointer transition focus:outline-none ${
+              className={`h-7 px-2.5 rounded-full inline-flex items-center text-[11px] font-medium am-press cursor-pointer transition focus:outline-none ${
                 showRomaji
-                  ? 'text-white font-semibold bg-white/[0.14]'
-                  : 'text-white/60 hover:text-white hover:bg-white/[0.08]'
+                  ? 'text-white font-semibold bg-white/[0.16]'
+                  : 'text-white/60 hover:text-white hover:bg-white/[0.1]'
               }`}
             >
               音
@@ -749,14 +749,14 @@ export function LyricDrawer({
               <button
                 onClick={() => adjustLyricOffset(-0.5)}
                 title="歌词延后 0.5 秒"
-                className="w-6 h-6 rounded-none inline-flex items-center justify-center text-white/60 hover:text-white hover:bg-white/[0.08] cursor-pointer"
+                className="w-6 h-6 rounded-full inline-flex items-center justify-center text-white/60 hover:text-white hover:bg-white/[0.1] cursor-pointer"
               >
                 <Minus className="w-3 h-3" />
               </button>
               <button
                 onClick={resetLyricOffset}
                 title="点击重置歌词时间偏移"
-                className="px-1.5 h-6 rounded-none text-[10px] font-mono tabular-nums text-white/75 hover:text-white hover:bg-white/[0.08] cursor-pointer"
+                className="px-1.5 h-6 rounded-full text-[10px] font-mono tabular-nums text-white/75 hover:text-white hover:bg-white/[0.1] cursor-pointer"
               >
                 {lyricOffsetSec === 0
                   ? '0.0s'
@@ -765,7 +765,7 @@ export function LyricDrawer({
               <button
                 onClick={() => adjustLyricOffset(0.5)}
                 title="歌词提前 0.5 秒"
-                className="w-6 h-6 rounded-none inline-flex items-center justify-center text-white/60 hover:text-white hover:bg-white/[0.08] cursor-pointer"
+                className="w-6 h-6 rounded-full inline-flex items-center justify-center text-white/60 hover:text-white hover:bg-white/[0.1] cursor-pointer"
               >
                 <Plus className="w-3 h-3" />
               </button>

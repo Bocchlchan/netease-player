@@ -71,7 +71,7 @@ function FontRow({ target, families }: { target: FontTarget; families: string[] 
         />
         <button type="button" onClick={() => input.current?.click()} disabled={busy}
           aria-label={'导入' + label} title="导入 TTF、OTF、WOFF 或 WOFF2 字体，最大 32 MB"
-          className="h-8 px-2.5 inline-flex gap-1 items-center rounded-none bg-[var(--am-bg-surface)] text-xs text-[var(--am-text-secondary)] cursor-pointer hover:bg-[var(--am-bg-surface-hover)]">
+          className="h-8 px-3 inline-flex gap-1 items-center rounded-full bg-[var(--am-bg-surface)] text-xs text-[var(--am-text-secondary)] cursor-pointer hover:bg-[var(--am-bg-surface-hover)]">
           <FileUp className="w-3.5 h-3.5" />{busy ? '载入中' : '导入'}
         </button>
         <input type="file" ref={input} hidden accept=".ttf,.otf,.woff,.woff2" onChange={(e) => {

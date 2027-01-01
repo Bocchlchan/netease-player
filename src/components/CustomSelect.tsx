@@ -126,7 +126,7 @@ export function CustomSelect<T extends string = string>({
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={toggleOpen}
-        className={`h-8 max-w-full px-3 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] border-b border-[var(--am-border)] text-xs font-medium text-[var(--am-text-primary)] inline-flex items-center justify-between gap-2 cursor-pointer transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(var(--am-accent-rgb),0.55)] disabled:opacity-50 disabled:cursor-default ${className}`}
+        className={`h-8 max-w-full px-3.5 am-btn bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] shadow-[inset_0_0_0_0.5px_var(--am-shell-rim)] text-xs font-medium text-[var(--am-text-primary)] inline-flex items-center justify-between gap-2 cursor-pointer transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(var(--am-accent-rgb),0.55)] disabled:opacity-50 disabled:cursor-default ${className}`}
       >
         <span className="truncate">{activeOption?.label ?? ''}</span>
         <ChevronDown
@@ -161,7 +161,7 @@ export function CustomSelect<T extends string = string>({
             <div
               role="listbox"
               aria-label={ariaLabel}
-              className={`min-h-0 flex-1 overflow-y-auto py-1.5 ${
+              className={`min-h-0 flex-1 overflow-y-auto p-1.5 space-y-0.5 ${
                 placement.scrollable ? 'am-fade-y-tight' : ''
               }`}
             >
@@ -178,10 +178,10 @@ export function CustomSelect<T extends string = string>({
                       onChange(opt.value)
                       setOpen(false)
                     }}
-                    className={`w-full px-3.5 py-1.5 rounded-none flex items-center justify-between gap-2 text-xs text-left cursor-pointer transition ${
+                    className={`w-full px-2.5 py-1.5 am-item flex items-center justify-between gap-2 text-xs text-left cursor-pointer transition ${
                       selected
-                        ? 'bg-[var(--am-seg-track)] border-l-2 border-[var(--am-accent)] text-[var(--am-text-primary)] font-semibold'
-                        : 'border-l-2 border-transparent text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
+                        ? 'bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)] font-semibold'
+                        : 'text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
                     }`}
                   >
                     <span className="truncate flex items-center gap-2">

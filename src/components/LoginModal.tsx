@@ -230,7 +230,7 @@ export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
           <button
             aria-label="关闭登录"
             onClick={handleClose}
-            className="w-7 h-7 rounded-none inline-flex items-center justify-center hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] am-press cursor-pointer shrink-0"
+            className="w-7 h-7 rounded-full inline-flex items-center justify-center hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] am-press cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -255,7 +255,7 @@ export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
           {mode === 'qr' ? (
             <>
               <div className="mt-5 flex justify-center">
-                <div className="w-52 h-52 rounded-none bg-white p-2 flex items-center justify-center relative overflow-hidden">
+                <div className="w-52 h-52 rounded-[16px] bg-white p-2.5 flex items-center justify-center relative overflow-hidden shadow-[var(--am-shadow-card)]">
                   {qrState.image ? (
                     <img src={qrState.image} alt="登录二维码" className="w-full h-full object-contain" />
                   ) : !qrState.retry && (
@@ -283,7 +283,7 @@ export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
                   type="button"
                   disabled={loggingIn || webLoginStatus === 'verifying'}
                   onClick={() => void handleImportOfficial()}
-                  className="w-full h-9 rounded-none bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 am-press"
+                  className="w-full h-9 rounded-full bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 am-press"
                 >
                   {loggingIn ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Smartphone className="w-3.5 h-3.5" />}
                   <span>一键导入本机官方客户端登录态</span>
@@ -293,7 +293,7 @@ export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
                 type="button"
                 disabled={webLoginStatus === 'verifying'}
                 onClick={() => void handleOpenWebLogin()}
-                className="w-full h-9 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-primary)] inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 am-press"
+                className="w-full h-9 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-primary)] inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 am-press"
               >
                 {webLoginStatus === 'verifying' ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -325,7 +325,7 @@ export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
                     value={cookieInput}
                     onChange={(e) => setCookieInput(e.target.value)}
                     placeholder="MUSIC_U=...; __csrf=..."
-                    className="w-full h-9 bg-[var(--am-bg-surface)] border-0 border-b border-[var(--am-border)] focus:border-[var(--am-accent)] rounded-none px-3 text-xs text-[var(--am-text-primary)] focus:outline-none"
+                    className="w-full h-9 bg-[var(--am-bg-surface)] am-field px-3.5 text-xs text-[var(--am-text-primary)] focus:outline-none"
                   />
                   <p className="text-[11px] text-[var(--am-text-faint)] leading-relaxed">
                     仅保存在本地客户端会话中；官方客户端 Cookie 受系统加密保护，推荐使用上方官方网页登录自动获取。
@@ -334,7 +334,7 @@ export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
                 <button
                   type="submit"
                   disabled={loggingIn || webLoginStatus === 'verifying'}
-                  className="w-full h-9 mt-2 rounded-none bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] cursor-pointer disabled:opacity-60"
+                  className="w-full h-9 mt-2 rounded-full bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] cursor-pointer disabled:opacity-60"
                 >
                   {loggingIn ? '验证中...' : '登录'}
                 </button>
@@ -348,7 +348,7 @@ export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
                 </label>
                 <div className="flex items-center gap-2">
                   <div className="relative w-20 shrink-0">
-                    <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-[var(--am-text-muted)] select-none">
+                    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-[var(--am-text-muted)] select-none">
                       +
                     </span>
                     <input
@@ -359,7 +359,7 @@ export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
                       value={countryCode}
                       onChange={(e) => setCountryCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
                       placeholder="86"
-                      className="w-full h-9 bg-[var(--am-bg-surface)] border-0 border-b border-[var(--am-border)] focus:border-[var(--am-accent)] rounded-none pl-6 pr-2.5 text-xs text-[var(--am-text-primary)] tabular-nums focus:outline-none"
+                      className="w-full h-9 bg-[var(--am-bg-surface)] am-field pl-6 pr-2.5 text-xs text-[var(--am-text-primary)] tabular-nums focus:outline-none"
                     />
                   </div>
                   <input
@@ -367,7 +367,7 @@ export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="请输入手机号"
-                    className="flex-1 min-w-0 h-9 bg-[var(--am-bg-surface)] border-0 border-b border-[var(--am-border)] focus:border-[var(--am-accent)] rounded-none px-3 text-xs text-[var(--am-text-primary)] focus:outline-none"
+                    className="flex-1 min-w-0 h-9 bg-[var(--am-bg-surface)] am-field px-3.5 text-xs text-[var(--am-text-primary)] focus:outline-none"
                   />
                 </div>
               </div>
@@ -379,13 +379,13 @@ export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
                     value={captcha}
                     onChange={(e) => setCaptcha(e.target.value)}
                     placeholder="请输入验证码"
-                    className="flex-1 h-9 bg-[var(--am-bg-surface)] border-0 border-b border-[var(--am-border)] focus:border-[var(--am-accent)] rounded-none px-3 text-xs text-[var(--am-text-primary)] focus:outline-none"
+                    className="flex-1 h-9 bg-[var(--am-bg-surface)] am-field px-3.5 text-xs text-[var(--am-text-primary)] focus:outline-none"
                   />
                   <button
                     type="button"
                     disabled={sendingCode || countdown > 0}
                     onClick={() => void handleSendCode()}
-                    className="h-9 px-3 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-primary)] cursor-pointer disabled:opacity-50 shrink-0 tabular-nums"
+                    className="h-9 px-3.5 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-primary)] cursor-pointer disabled:opacity-50 shrink-0 tabular-nums"
                   >
                     {countdown > 0 ? `${countdown}s` : sendingCode ? '发送中...' : '获取验证码'}
                   </button>
@@ -394,7 +394,7 @@ export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
               <button
                 type="submit"
                 disabled={loggingIn}
-                className="w-full h-9 mt-2 rounded-none bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] cursor-pointer disabled:opacity-60"
+                className="w-full h-9 mt-2 rounded-full bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] cursor-pointer disabled:opacity-60"
               >
                 {loggingIn ? '登录中...' : '登录'}
               </button>

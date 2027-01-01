@@ -57,7 +57,7 @@ export function ExpandableDescription({
         type="button"
         onClick={() => setOpen(true)}
         title="点击查看完整简介"
-        className={`-mx-2 px-2 py-1 rounded-none border-l-2 border-l-transparent hover:border-l-[var(--am-accent)] hover:bg-[var(--am-bg-surface)] hover:text-[var(--am-text-secondary)] text-left text-xs text-[var(--am-text-muted)] leading-relaxed cursor-pointer transition-colors ${className}`}
+        className={`-mx-2 px-2.5 py-1 am-item hover:bg-[var(--am-bg-surface)] hover:text-[var(--am-text-secondary)] text-left text-xs text-[var(--am-text-muted)] leading-relaxed cursor-pointer transition-colors ${className}`}
       >
         <span className={lineClampClass}>{trimmed}</span>
       </button>
@@ -83,7 +83,7 @@ export function ExpandableDescription({
                 type="button"
                 onClick={() => setOpen(false)}
                 aria-label="关闭简介弹窗"
-                className="w-7 h-7 rounded-none inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] cursor-pointer shrink-0"
+                className="w-7 h-7 rounded-full inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -97,7 +97,7 @@ export function ExpandableDescription({
               <button
                 type="button"
                 onClick={() => void handleCopy()}
-                className="h-8 px-3.5 rounded-none bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] inline-flex items-center gap-1.5 am-press cursor-pointer"
+                className="h-8 px-4 rounded-full bg-[var(--am-accent)] hover:brightness-110 text-xs font-semibold text-[var(--am-accent-fg)] inline-flex items-center gap-1.5 am-press cursor-pointer"
               >
                 <Copy className="w-3.5 h-3.5" />
                 <span>复制简介</span>

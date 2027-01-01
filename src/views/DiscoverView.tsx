@@ -118,10 +118,10 @@ export function FeaturedView({
                 key={cat}
                 type="button"
                 onClick={() => onSelectSquareCat(cat)}
-                className={`px-3 py-1 rounded-none border-b-2 text-xs font-medium am-press cursor-pointer transition ${
+                className={`px-3.5 py-1 rounded-full text-xs font-medium am-press cursor-pointer transition ${
                   squareCat === cat
-                    ? 'bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)] border-b-[var(--am-accent)]'
-                    : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] border-b-transparent hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
+                    ? 'bg-[rgba(var(--am-accent-rgb),0.15)] text-[var(--am-accent)] font-semibold'
+                    : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
                 }`}
               >
                 {cat}
@@ -140,10 +140,10 @@ export function FeaturedView({
                   key={opt.value}
                   type="button"
                   onClick={() => onSelectArtistFilter(opt.value, artistType)}
-                  className={`px-2.5 py-1 rounded-none border-b-2 text-xs font-medium cursor-pointer transition ${
+                  className={`px-3 py-1 rounded-full text-xs font-medium cursor-pointer transition ${
                     artistArea === opt.value
-                      ? 'bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)] border-b-[var(--am-accent)]'
-                      : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] border-b-transparent hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
+                      ? 'bg-[rgba(var(--am-accent-rgb),0.15)] text-[var(--am-accent)] font-semibold'
+                      : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
                   }`}
                 >
                   {opt.label}
@@ -156,10 +156,10 @@ export function FeaturedView({
                   key={opt.value}
                   type="button"
                   onClick={() => onSelectArtistFilter(artistArea, opt.value)}
-                  className={`px-2.5 py-1 rounded-none border-b-2 text-xs font-medium cursor-pointer transition ${
+                  className={`px-3 py-1 rounded-full text-xs font-medium cursor-pointer transition ${
                     artistType === opt.value
-                      ? 'bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)] border-b-[var(--am-accent)]'
-                      : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] border-b-transparent hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
+                      ? 'bg-[rgba(var(--am-accent-rgb),0.15)] text-[var(--am-accent)] font-semibold'
+                      : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
                   }`}
                 >
                   {opt.label}
@@ -351,13 +351,13 @@ export function FollowingView({
                       查看全部 ({follows.length})
                     </button>
                   </div>
-                  <div className="divide-y divide-[var(--am-border-subtle)]">
+                  <div className="space-y-0.5">
                     {follows.slice(0, 8).map((u) => (
                       <button
                         key={u.userId}
                         type="button"
                         onClick={() => onOpenUserProfile?.(u.userId)}
-                        className="w-full px-2 py-1.5 rounded-none hover:bg-[var(--am-bg-surface-hover)] flex items-center gap-2.5 text-left transition cursor-pointer"
+                        className="w-full px-2 py-1.5 am-item hover:bg-[var(--am-bg-surface-hover)] flex items-center gap-2.5 text-left transition cursor-pointer"
                       >
                         <SmoothImage
                           src={normalizeImgUrl(u.avatarUrl, '80y80')}

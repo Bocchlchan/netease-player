@@ -83,7 +83,7 @@ function LevelModalBody({
         <button
           type="button"
           onClick={load}
-          className="h-8 px-4 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-primary)] cursor-pointer"
+          className="h-8 px-4 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-primary)] cursor-pointer"
         >
           重新加载
         </button>
@@ -118,9 +118,9 @@ function LevelModalBody({
             <AnimatedNumber value={percent} suffix="%" duration={560} />
           </span>
         </div>
-        <div className="h-[3px] bg-[var(--am-slider-track)] overflow-hidden">
+        <div className="h-1.5 rounded-full bg-[var(--am-slider-track)] overflow-hidden">
           <div
-            className="h-full bg-[var(--am-accent)] transition-all duration-500"
+            className="h-full rounded-full bg-[var(--am-accent)] transition-all duration-500"
             style={{ width: `${percent}%` }}
           />
         </div>
@@ -140,9 +140,9 @@ function LevelModalBody({
                 / {info.nextPlayCount}
               </span>
             </div>
-            <div className="h-[3px] bg-[var(--am-slider-track)] overflow-hidden">
+            <div className="h-1.5 rounded-full bg-[var(--am-slider-track)] overflow-hidden">
               <div
-                className="h-full bg-[var(--am-accent)] transition-all duration-500"
+                className="h-full rounded-full bg-[var(--am-accent)] transition-all duration-500"
                 style={{ width: `${playPct}%` }}
               />
             </div>
@@ -169,9 +169,9 @@ function LevelModalBody({
                 / {info.nextLoginCount}
               </span>
             </div>
-            <div className="h-[3px] bg-[var(--am-slider-track)] overflow-hidden">
+            <div className="h-1.5 rounded-full bg-[var(--am-slider-track)] overflow-hidden">
               <div
-                className="h-full bg-[var(--am-accent)] transition-all duration-500"
+                className="h-full rounded-full bg-[var(--am-accent)] transition-all duration-500"
                 style={{ width: `${loginPct}%` }}
               />
             </div>
@@ -238,7 +238,7 @@ export function LevelModal({ open, user, fallbackLevel, onClose }: LevelModalPro
             type="button"
             aria-label="关闭等级详情"
             onClick={onClose}
-            className="w-7 h-7 rounded-none inline-flex items-center justify-center hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] am-press cursor-pointer shrink-0"
+            className="w-7 h-7 rounded-full inline-flex items-center justify-center hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] am-press cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>

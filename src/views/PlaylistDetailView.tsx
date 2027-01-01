@@ -152,7 +152,7 @@ export function PlaylistDetailView({
           src={normalizeImgUrl(activePlaylist.coverImgUrl, '400y400')}
           alt={activePlaylist.name}
           priority="high"
-          wrapperClassName="w-40 @xl:w-56 max-w-full aspect-square rounded-[5px] overflow-hidden shrink-0"
+          wrapperClassName="w-40 @xl:w-56 max-w-full aspect-square rounded-[16px] shadow-[var(--am-shadow-card)] overflow-hidden shrink-0"
           className="w-full h-full object-cover"
         />
         <div className="min-w-0 pb-1 flex-1">
@@ -181,20 +181,20 @@ export function PlaylistDetailView({
             text={activePlaylist.description}
             className="mt-2 max-w-2xl"
           />
-          <div className="mt-5 flex flex-wrap items-center gap-1.5">
+          <div className="mt-5 flex flex-wrap items-center gap-2">
             <button
               onClick={() => {
                 if (displayedTracks.length > 0) {
                   onPlaySongs(displayedTracks[0], displayedTracks)
                 }
               }}
-              className="inline-flex items-center gap-2 px-6 py-2 rounded-none bg-[var(--am-accent)] hover:brightness-110 text-[13px] font-semibold text-[var(--am-accent-fg)] am-press cursor-pointer"
+              className="inline-flex items-center gap-2 px-6 py-2 rounded-full bg-[var(--am-accent)] hover:brightness-110 text-[13px] font-semibold text-[var(--am-accent-fg)] am-press cursor-pointer"
             >
               <Play className="w-3.5 h-3.5 fill-current" /> 播放
             </button>
             <button
               onClick={() => playShuffled(displayedTracks)}
-              className="inline-flex items-center gap-2 px-5 py-2 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[13px] font-semibold text-[var(--am-text-primary)] am-press cursor-pointer"
+              className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[13px] font-semibold text-[var(--am-text-primary)] am-press cursor-pointer"
             >
               <Shuffle className="w-3.5 h-3.5 text-[var(--am-accent)]" /> 随机播放
             </button>
@@ -202,7 +202,7 @@ export function PlaylistDetailView({
               <button
                 onClick={onStartHeartbeat}
                 disabled={startingHeartbeat}
-                className={`inline-flex items-center gap-2 px-5 py-2 rounded-none text-[13px] font-semibold am-press cursor-pointer disabled:opacity-60 ${
+                className={`inline-flex items-center gap-2 px-5 py-2 rounded-full text-[13px] font-semibold am-press cursor-pointer disabled:opacity-60 ${
                   isHeartbeatMode
                     ? 'bg-[rgba(var(--am-accent-rgb),0.16)] text-[var(--am-accent)]'
                     : 'bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-primary)]'
@@ -221,13 +221,13 @@ export function PlaylistDetailView({
                 <>
                   <button
                     onClick={() => onEditPlaylist(activePlaylist)}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[13px] font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer"
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[13px] font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer"
                   >
                     <Pencil className="w-3.5 h-3.5" /> 编辑歌单
                   </button>
                   <button
                     onClick={() => onDeletePlaylist(activePlaylist)}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-none bg-[var(--am-bg-surface)] hover:bg-rose-500/15 hover:text-rose-500 text-[13px] font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer"
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--am-bg-surface)] hover:bg-rose-500/15 hover:text-rose-500 text-[13px] font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" /> 删除
                   </button>
@@ -236,7 +236,7 @@ export function PlaylistDetailView({
             ) : (
               <button
                 onClick={() => onToggleSubscribePlaylist(activePlaylist)}
-                className={`inline-flex items-center gap-2 px-5 py-2 rounded-none text-[13px] font-semibold am-press cursor-pointer ${
+                className={`inline-flex items-center gap-2 px-5 py-2 rounded-full text-[13px] font-semibold am-press cursor-pointer ${
                   activePlaylist.subscribed
                     ? 'bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)]'
                     : 'bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-secondary)]'
@@ -249,7 +249,7 @@ export function PlaylistDetailView({
             <button
               onClick={() => onDownloadAll(displayedTracks)}
               disabled={displayedTracks.length === 0}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[13px] font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[13px] font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer disabled:opacity-50"
             >
               <Download className="w-3.5 h-3.5" /> 下载全部
             </button>
@@ -264,7 +264,7 @@ export function PlaylistDetailView({
                   url: `https://music.163.com/#/playlist?id=${activePlaylist.id}`,
                 })
               }
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[13px] font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[13px] font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer"
             >
               <Share2 className="w-3.5 h-3.5" /> 分享
             </button>
@@ -277,7 +277,7 @@ export function PlaylistDetailView({
                   subtitle: activePlaylist.creator?.nickname,
                 })
               }
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[13px] font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[13px] font-semibold text-[var(--am-text-secondary)] am-press cursor-pointer"
             >
               <MessageSquare className="w-3.5 h-3.5" /> 评论
             </button>
@@ -288,13 +288,13 @@ export function PlaylistDetailView({
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-2 flex-wrap">
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-[var(--am-text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-[var(--am-text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={filterText}
               onChange={(e) => setFilterText(e.target.value)}
               placeholder="搜索歌单内歌曲..."
-              className="w-52 h-8 bg-[var(--am-bg-surface)] border-0 border-b border-[var(--am-border)] focus:border-[var(--am-accent)] rounded-none pl-8 pr-3 text-xs text-[var(--am-text-primary)] placeholder:text-[var(--am-text-faint)] focus:outline-none"
+              className="w-52 h-8 bg-[var(--am-bg-surface)] rounded-full pl-8 pr-3.5 text-xs text-[var(--am-text-primary)] placeholder:text-[var(--am-text-faint)] shadow-[inset_0_0_0_0.5px_var(--am-shell-rim)] focus:shadow-[inset_0_0_0_1.5px_rgba(var(--am-accent-rgb),0.72)] focus:outline-none transition-shadow"
             />
           </div>
           <SegmentedTabs<'default' | 'name' | 'artist' | 'duration'>
@@ -317,14 +317,14 @@ export function PlaylistDetailView({
               type="button"
               disabled={activePlaylist.tracks.length === 0}
               onClick={() => setShowExportMenu((v) => !v)}
-              className="h-8 px-3 rounded-none inline-flex items-center gap-1.5 text-xs font-medium am-press cursor-pointer bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)] disabled:opacity-50"
+              className="h-8 px-3.5 rounded-full inline-flex items-center gap-1.5 text-xs font-medium am-press cursor-pointer bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)] disabled:opacity-50"
             >
               <FileDown className="w-3.5 h-3.5" />
               <span>导出</span>
             </button>
             {exportMenu.rendered && (
               <div
-                className={`am-shell-sm overflow-hidden absolute right-0 mt-1.5 z-30 w-28 bg-[var(--am-bg-popover)] py-1.5 ${
+                className={`am-shell-sm overflow-hidden absolute right-0 mt-1.5 z-30 w-32 bg-[var(--am-bg-popover)] p-1.5 space-y-0.5 ${
                   exportMenu.closing ? 'am-popover-exit' : 'am-popover-enter'
                 }`}
               >
@@ -333,7 +333,7 @@ export function PlaylistDetailView({
                     key={fmt}
                     type="button"
                     onClick={() => void handleExportPlaylist(fmt)}
-                    className="w-full h-8 px-3 rounded-none text-left text-xs font-medium text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] cursor-pointer"
+                    className="w-full h-8 px-2.5 am-item text-left text-xs font-medium text-[var(--am-text-primary)] hover:bg-[var(--am-bg-surface-hover)] cursor-pointer transition-colors"
                   >
                     导出为 {fmt.toUpperCase()}
                   </button>
@@ -347,7 +347,7 @@ export function PlaylistDetailView({
               setBatchMode((v) => !v)
               setSelectedIds(new Set())
             }}
-            className={`h-8 px-3 rounded-none inline-flex items-center gap-1.5 text-xs font-medium am-press cursor-pointer transition ${
+            className={`h-8 px-3.5 rounded-full inline-flex items-center gap-1.5 text-xs font-medium am-press cursor-pointer transition ${
               batchMode
                 ? 'bg-[rgba(var(--am-accent-rgb),0.14)] text-[var(--am-accent)]'
                 : 'bg-[var(--am-bg-surface)] text-[var(--am-text-secondary)] hover:bg-[var(--am-bg-surface-hover)] hover:text-[var(--am-text-primary)]'
@@ -360,7 +360,7 @@ export function PlaylistDetailView({
       </div>
 
       {batchMode && (
-        <div className="mb-3 px-3.5 py-2 am-plate border-l-2 border-l-[var(--am-accent)] bg-[var(--am-bg-surface)] flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="mb-3 px-4 py-2.5 am-plate bg-[var(--am-bg-surface)] flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -386,7 +386,7 @@ export function PlaylistDetailView({
               onClick={() => {
                 if (selectedSongs.length > 0) onPlaySongs(selectedSongs[0], selectedSongs)
               }}
-              className="h-7 px-2.5 rounded-none bg-[var(--am-accent)] text-[var(--am-accent-fg)] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
+              className="h-7 px-3 rounded-full bg-[var(--am-accent)] text-[var(--am-accent-fg)] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
             >
               <Play className="w-3 h-3 fill-current" /> 播放选中
             </button>
@@ -394,7 +394,7 @@ export function PlaylistDetailView({
               type="button"
               disabled={selectedSongs.length === 0}
               onClick={() => onAddSongsToPlaylist(selectedSongs)}
-              className="h-7 px-2.5 rounded-none bg-[var(--am-bg-main)] hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-primary)] font-medium inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
+              className="h-7 px-3 rounded-full bg-[var(--am-bg-main)] hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-primary)] font-medium inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
             >
               <FolderPlus className="w-3 h-3" /> 收藏到歌单
             </button>
@@ -402,7 +402,7 @@ export function PlaylistDetailView({
               type="button"
               disabled={selectedSongs.length === 0}
               onClick={() => onDownloadAll(selectedSongs)}
-              className="h-7 px-2.5 rounded-none bg-[var(--am-bg-main)] hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-primary)] font-medium inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
+              className="h-7 px-3 rounded-full bg-[var(--am-bg-main)] hover:bg-[var(--am-bg-surface-hover)] text-[var(--am-text-primary)] font-medium inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
             >
               <Download className="w-3 h-3" /> 下载选中
             </button>
@@ -414,7 +414,7 @@ export function PlaylistDetailView({
                   onRemoveSongsFromPlaylist(activePlaylist.id, selectedSongs)
                   setSelectedIds(new Set())
                 }}
-                className="h-7 px-2.5 rounded-none bg-rose-500/15 text-rose-500 font-medium inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                className="h-7 px-3 rounded-full bg-rose-500/15 text-rose-500 font-medium inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
               >
                 <Trash2 className="w-3 h-3" /> 移出歌单
               </button>

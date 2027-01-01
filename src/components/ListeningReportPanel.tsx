@@ -108,7 +108,7 @@ function DailyBarChart({
                   className="group relative flex-1 h-full flex items-end justify-center cursor-pointer focus:outline-none"
                 >
                   <span
-                    className={`w-full transition-all duration-300 ease-out rounded-none ${
+                    className={`w-full transition-all duration-300 ease-out rounded-t-full ${
                       isMonth ? 'max-w-[10px]' : 'max-w-[28px]'
                     } ${
                       bar.minutes <= 0
@@ -234,7 +234,7 @@ export function ListeningReportPanel({
         <button
           type="button"
           onClick={onRequireLogin}
-          className="inline-flex items-center gap-1.5 h-8 px-4 rounded-none bg-[var(--am-accent)] text-[var(--am-accent-fg)] text-[12px] font-medium hover:brightness-110 am-press cursor-pointer"
+          className="inline-flex items-center gap-1.5 h-8 px-4 rounded-full bg-[var(--am-accent)] text-[var(--am-accent-fg)] text-[12px] font-medium hover:brightness-110 am-press cursor-pointer"
         >
           <LogIn className="w-3.5 h-3.5" />
           <span>立即登录</span>
@@ -262,7 +262,7 @@ export function ListeningReportPanel({
         <button
           type="button"
           onClick={() => setReloadNonce((n) => n + 1)}
-          className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-primary)] cursor-pointer"
+          className="inline-flex items-center gap-1.5 h-8 px-4 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-xs font-medium text-[var(--am-text-primary)] cursor-pointer"
         >
           <RefreshCw className="w-3.5 h-3.5" />
           <span>重试</span>
@@ -278,7 +278,7 @@ export function ListeningReportPanel({
         <button
           type="button"
           onClick={onRequireLogin}
-          className="inline-flex items-center gap-1.5 h-8 px-4 rounded-none bg-[var(--am-accent)] text-[var(--am-accent-fg)] text-xs font-medium cursor-pointer"
+          className="inline-flex items-center gap-1.5 h-8 px-4 rounded-full bg-[var(--am-accent)] text-[var(--am-accent-fg)] text-xs font-medium cursor-pointer"
         >
           重新登录
         </button>
@@ -339,7 +339,7 @@ export function ListeningReportPanel({
             onClick={() => setReloadNonce((n) => n + 1)}
             title="刷新足迹"
             aria-label="刷新听歌足迹"
-            className="w-8 h-8 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] inline-flex items-center justify-center text-[var(--am-text-secondary)] am-press cursor-pointer disabled:opacity-45"
+            className="w-8 h-8 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] inline-flex items-center justify-center text-[var(--am-text-secondary)] am-press cursor-pointer disabled:opacity-45"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
           </button>
@@ -353,7 +353,7 @@ export function ListeningReportPanel({
               type="button"
               onClick={() => setPeriodOffset((n) => n - 1)}
               aria-label={period === 'week' ? '上一周' : '上一月'}
-              className="w-7 h-7 rounded-none hover:bg-[var(--am-bg-surface)] inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] cursor-pointer transition"
+              className="w-7 h-7 rounded-full hover:bg-[var(--am-bg-surface)] inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] cursor-pointer transition"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -365,7 +365,7 @@ export function ListeningReportPanel({
               disabled={periodOffset >= 0}
               onClick={() => setPeriodOffset((n) => Math.min(0, n + 1))}
               aria-label={period === 'week' ? '下一周' : '下一月'}
-              className="w-7 h-7 rounded-none hover:bg-[var(--am-bg-surface)] inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] cursor-pointer transition disabled:opacity-30 disabled:pointer-events-none"
+              className="w-7 h-7 rounded-full hover:bg-[var(--am-bg-surface)] inline-flex items-center justify-center text-[var(--am-text-muted)] hover:text-[var(--am-text-primary)] cursor-pointer transition disabled:opacity-30 disabled:pointer-events-none"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -483,7 +483,7 @@ export function ListeningReportPanel({
                       <button
                         type="button"
                         onClick={() => onPlaySongs(item.topSong!, [item.topSong!])}
-                        className="inline-flex items-center gap-2 h-8 px-3 rounded-none bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[12px] font-medium text-[var(--am-text-primary)] cursor-pointer shrink-0 transition"
+                        className="inline-flex items-center gap-2 h-8 px-3.5 rounded-full bg-[var(--am-bg-surface)] hover:bg-[var(--am-bg-surface-hover)] text-[12px] font-medium text-[var(--am-text-primary)] cursor-pointer shrink-0 transition"
                       >
                         <Play className="w-3 h-3 fill-current text-[var(--am-accent)]" />
                         <span className="max-w-[160px] truncate">{item.topSong.name}</span>
@@ -540,16 +540,15 @@ export function ListeningReportPanel({
               全部播放
             </button>
           </div>
-          <div className="py-1">
+          <div className="p-1.5 space-y-0.5">
             {report.todaySongs.slice(0, 10).map((entry, idx) => (
               <div key={`${entry.song.id}-${idx}`}>
-                {idx > 0 && <div className="ml-[68px] mr-5 h-px bg-[var(--am-border-subtle)]" />}
                 <button
                   type="button"
                   onClick={() => onPlaySongs(entry.song, todaySongList)}
-                  className="group w-full px-5 h-[52px] rounded-none flex items-center gap-3 text-left hover:bg-[var(--am-bg-surface)] transition-colors cursor-pointer"
+                  className="group w-full px-3.5 h-[52px] am-item flex items-center gap-3 text-left hover:bg-[var(--am-bg-surface)] transition-colors cursor-pointer"
                 >
-                  <div className="relative w-9 h-9 rounded-[4px] overflow-hidden shrink-0">
+                  <div className="relative w-9 h-9 rounded-[8px] overflow-hidden shrink-0">
                     <SmoothImage
                       src={getSongCover(entry.song, '100y100')}
                       alt={entry.song.name}
@@ -596,19 +595,18 @@ export function ListeningReportPanel({
               全部播放
             </button>
           </div>
-          <div className="py-1">
+          <div className="p-1.5 space-y-0.5">
             {rankPreview.slice(0, 12).map((item, idx) => (
               <div key={`${item.song.id}-${idx}`}>
-                {idx > 0 && <div className="ml-[92px] mr-5 h-px bg-[var(--am-border-subtle)]" />}
                 <button
                   type="button"
                   onClick={() => onPlaySongs(item.song, rankSongs)}
-                  className="group w-full px-5 h-[52px] rounded-none flex items-center gap-3 text-left hover:bg-[var(--am-bg-surface)] transition-colors cursor-pointer"
+                  className="group w-full px-3.5 h-[52px] am-item flex items-center gap-3 text-left hover:bg-[var(--am-bg-surface)] transition-colors cursor-pointer"
                 >
                   <span className="w-5 text-right text-[12px] tabular-nums text-[var(--am-text-faint)] shrink-0">
                     {idx + 1}
                   </span>
-                  <div className="relative w-9 h-9 rounded-[4px] overflow-hidden shrink-0">
+                  <div className="relative w-9 h-9 rounded-[8px] overflow-hidden shrink-0">
                     <SmoothImage
                       src={getSongCover(item.song, '100y100')}
                       alt={item.song.name}
@@ -649,7 +647,7 @@ export function ListeningReportPanel({
               {report.topArtists[0]?.fromOfficialReport ? '来自云端报告' : `来自${periodLabel}排行`}
             </span>
           </div>
-          <div className="am-plate bg-[var(--am-bg-card)] grid grid-cols-2 sm:grid-cols-4 divide-x divide-y divide-[var(--am-border-subtle)]">
+          <div className="am-plate bg-[var(--am-bg-card)] p-2 grid grid-cols-2 sm:grid-cols-4 gap-1">
             {report.topArtists.map((ar, idx) => (
               <button
                 key={`${ar.id}-${ar.name}-${idx}`}
@@ -658,7 +656,7 @@ export function ListeningReportPanel({
                 onClick={() => {
                   if (ar.id > 0) onOpenArtist(ar.id)
                 }}
-                className="flex items-center gap-3 px-4 py-3 rounded-none hover:bg-[var(--am-bg-surface)] text-left am-press cursor-pointer disabled:cursor-default transition"
+                className="flex items-center gap-3 px-3 py-2.5 am-item hover:bg-[var(--am-bg-surface)] text-left am-press cursor-pointer disabled:cursor-default transition"
               >
                 {ar.picUrl ? (
                   <SmoothImage
@@ -712,7 +710,7 @@ export function ListeningReportPanel({
                     type="button"
                     onClick={() => onPlaySongs(item.topSong!, [item.topSong!])}
                     aria-label={`播放《${item.topSong.name}》`}
-                    className="w-7 h-7 rounded-none hover:bg-[var(--am-bg-surface-hover)] inline-flex items-center justify-center text-[var(--am-accent)] shrink-0 cursor-pointer transition"
+                    className="w-7 h-7 rounded-full hover:bg-[var(--am-bg-surface-hover)] inline-flex items-center justify-center text-[var(--am-accent)] shrink-0 cursor-pointer transition"
                   >
                     <Play className="w-3.5 h-3.5 fill-current translate-x-[0.5px]" />
                   </button>
